@@ -71,17 +71,16 @@ export class GeminiContentService {
   private ai: GoogleGenAI | null = null;
 
   private readonly model =
-    process.env.GEMINI_CONTENT_MODEL?.trim() || 'gemini-2.5-flash';
+    process.env.GEMINI_CONTENT_MODEL?.trim() || 'gemini-3.8-flash';
 
   private readonly candidateModels: string[] = [
     process.env.GEMINI_CONTENT_MODEL?.trim(),
+    'gemini-3.8-flash',
     'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
   ].filter((m, i, arr): m is string => Boolean(m) && arr.indexOf(m) === i);
 
-  private static readonly PER_ATTEMPT_TIMEOUT_MS = 10_000;
-  private static readonly TOTAL_GENERATION_TIMEOUT_MS = 20_000;
+  private static readonly PER_ATTEMPT_TIMEOUT_MS = 12_000;
+  private static readonly TOTAL_GENERATION_TIMEOUT_MS = 22_000;
 
   constructor() {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -217,14 +216,16 @@ export class GeminiContentService {
     );
 
     let lastError: unknown;
+    let primaryNonNotFoundError: unknown;
 
     for (const currentModel of this.candidateModels) {
       const remainingMs = deadline - Date.now();
       if (remainingMs < 1500) {
         lastError =
+          primaryNonNotFoundError ||
           lastError ||
           new Error(
-            "Délai d'attente dépassé (20s) lors de l'appel à Gemini AI.",
+            "Délai d'attente dépassé (22s) lors de l'appel à Gemini AI.",
           );
         break;
       }
@@ -246,6 +247,14 @@ export class GeminiContentService {
         const msg = err instanceof Error ? err.message : String(err);
         const cause = (err as any)?.cause?.message || (err as any)?.cause;
         const fullMsg = cause ? `${msg} (cause: ${cause})` : msg;
+        const isNotFound =
+          msg.includes('404') ||
+          msg.includes('NOT_FOUND') ||
+          msg.toLowerCase().includes('no longer available');
+
+        if (!isNotFound && !primaryNonNotFoundError) {
+          primaryNonNotFoundError = err;
+        }
 
         this.logger.warn(
           `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (${fullMsg}). Passage au suivant ou arrêt.`,
@@ -253,7 +262,9 @@ export class GeminiContentService {
       }
     }
 
-    throw new Error(this.formatGeminiError(lastError));
+    throw new Error(
+      this.formatGeminiError(primaryNonNotFoundError || lastError),
+    );
   }
 
   private async callModelWithTimeout(
@@ -287,6 +298,8 @@ export class GeminiContentService {
           config: {
             temperature: 0.85,
             responseMimeType: 'application/json',
+            thinkingConfig: { thinkingBudget: 0 },
+            httpOptions: { timeout: timeoutMs },
             abortSignal: controller.signal,
           },
         }),
