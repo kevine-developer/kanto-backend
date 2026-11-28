@@ -6,9 +6,14 @@ import { HttpExceptionFilter } from './http-exception.filter.js';
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-function createMockHost(method = 'GET', url = '/test') {
+function createMockHost(
+  method = 'GET',
+  url = '/test',
+  headers: Record<string, string> = {},
+) {
   const json = jest.fn();
-  const status = jest.fn().mockReturnValue({ json });
+  const send = jest.fn();
+  const status = jest.fn().mockReturnValue({ json, send });
   const setHeader = jest.fn();
 
   const response = { status, setHeader };
@@ -17,6 +22,7 @@ function createMockHost(method = 'GET', url = '/test') {
     originalUrl: url,
     url,
     ip: '127.0.0.1',
+    headers,
   };
 
   const host = {
@@ -26,7 +32,7 @@ function createMockHost(method = 'GET', url = '/test') {
     }),
   } as unknown as ArgumentsHost;
 
-  return { host, json, status, request };
+  return { host, json, send, setHeader, status, request };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -219,6 +225,106 @@ describe('HttpExceptionFilter', () => {
 
       const response = json.mock.calls[0][0];
       expect(response.details).toBeUndefined();
+    });
+  });
+
+  describe('Navigation web HTML (app-kanto, auth-kanto, api-kanto)', () => {
+    it('rend une page HTML 404 éditoriale avec noindex sur app-kanto.gastsar.fr', () => {
+      const { host, status, send, json, setHeader } = createMockHost(
+        'GET',
+        '/page-inexistante',
+        {
+          host: 'app-kanto.gastsar.fr',
+          accept: 'text/html,application/xhtml+xml',
+        },
+      );
+
+      filter.catch(
+        new HttpException('Cannot GET /page-inexistante', HttpStatus.NOT_FOUND),
+        host,
+      );
+
+      expect(status).toHaveBeenCalledWith(404);
+      expect(json).not.toHaveBeenCalled();
+      expect(setHeader).toHaveBeenCalledWith(
+        'Content-Type',
+        'text/html; charset=utf-8',
+      );
+      expect(setHeader).toHaveBeenCalledWith(
+        'X-Robots-Tag',
+        'noindex, nofollow',
+      );
+      const html = send.mock.calls[0][0] as string;
+      expect(html).toContain('<!DOCTYPE html>');
+      expect(html).toContain('Page introuvable');
+      expect(html).toContain('/pages/help');
+    });
+
+    it('rend une page HTML 404 dédiée auth sur auth-kanto.gastsar.fr avec lien app mobile et portail', () => {
+      const { host, status, send, json } = createMockHost(
+        'GET',
+        '/lien-inconnu?token=secret123',
+        {
+          host: 'auth-kanto.gastsar.fr',
+          accept: 'text/html',
+        },
+      );
+
+      filter.catch(
+        new HttpException('Cannot GET /lien-inconnu', HttpStatus.NOT_FOUND),
+        host,
+      );
+
+      expect(status).toHaveBeenCalledWith(404);
+      expect(json).not.toHaveBeenCalled();
+      const html = send.mock.calls[0][0] as string;
+      expect(html).toContain('kantomg://login');
+      expect(html).toContain('https://app-kanto.gastsar.fr/');
+      // Ne doit jamais exposer le query parameter secret dans le HTML
+      expect(html).not.toContain('secret123');
+    });
+
+    it('échappe les tentatives XSS dans le chemin affiché sur la page 404', () => {
+      const { host, send } = createMockHost(
+        'GET',
+        '/<script>alert(1)</script>',
+        {
+          host: 'app-kanto.gastsar.fr',
+          accept: 'text/html',
+        },
+      );
+
+      filter.catch(new HttpException('Not found', HttpStatus.NOT_FOUND), host);
+
+      const html = send.mock.calls[0][0] as string;
+      expect(html).not.toContain('<script>alert(1)</script>');
+      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    });
+
+    it('conserve une réponse JSON stricte sur /api/* même avec Accept: text/html', () => {
+      const { host, status, json, send } = createMockHost(
+        'GET',
+        '/api/items/inexistant',
+        {
+          host: 'api-kanto.gastsar.fr',
+          accept: 'text/html,application/json',
+        },
+      );
+
+      filter.catch(
+        new HttpException('Item introuvable', HttpStatus.NOT_FOUND),
+        host,
+      );
+
+      expect(status).toHaveBeenCalledWith(404);
+      expect(send).not.toHaveBeenCalled();
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          statusCode: 404,
+          message: 'Item introuvable',
+        }),
+      );
     });
   });
 });

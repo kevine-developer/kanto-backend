@@ -7,6 +7,17 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import {
+  extractHost,
+  isAdminDomain,
+  isAppDomain,
+  isAuthDomain,
+  isAuthPath,
+} from '../security/domain-routing.util.js';
+import {
+  ErrorPageDomainContext,
+  renderPublicErrorPage,
+} from '../web/error-page.view.js';
 
 /**
  * Patterns de paths associés aux scanners de sécurité automatisés (bots).
@@ -57,7 +68,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    let status = HttpStatus.INTERNAL_SERVER_ERROR;
+    let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Une erreur interne est survenue sur le serveur.';
     let error = 'Internal Server Error';
     let details: unknown = null;
@@ -113,6 +124,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
     }
 
+    if (this.shouldRenderHtmlError(request, requestPath)) {
+      const domainContext = this.resolveDomainContext(request, requestPath);
+      const html = renderPublicErrorPage({
+        statusCode: status,
+        path: requestPath,
+        domainContext,
+      });
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.setHeader(
+        'Cache-Control',
+        'no-store, no-cache, must-revalidate',
+      );
+      response.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      response.status(status).send(html);
+      return;
+    }
+
     const errorResponse = {
       success: false,
       statusCode: status,
@@ -125,5 +153,74 @@ export class HttpExceptionFilter implements ExceptionFilter {
     };
 
     response.status(status).json(errorResponse);
+  }
+
+  private shouldRenderHtmlError(
+    request: Request,
+    requestPath: string,
+  ): boolean {
+    const method = (request.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') {
+      return false;
+    }
+
+    const pathname = requestPath.split('?')[0].toLowerCase();
+    if (
+      pathname.startsWith('/api/') ||
+      pathname === '/api' ||
+      pathname.startsWith('/graphql') ||
+      pathname.startsWith('/health') ||
+      pathname.startsWith('/uploads/') ||
+      pathname.startsWith('/.well-known/') ||
+      pathname === '/logo.png' ||
+      pathname.startsWith('/favicon.') ||
+      pathname.startsWith('/fonts/') ||
+      pathname === '/robots.txt' ||
+      pathname === '/sitemap.xml' ||
+      pathname === '/llms.txt'
+    ) {
+      return false;
+    }
+
+    const headers = request.headers || {};
+    const xRequestedWith = String(
+      headers['x-requested-with'] || '',
+    ).toLowerCase();
+    if (xRequestedWith === 'xmlhttprequest') {
+      return false;
+    }
+
+    const accept = String(headers.accept || '').toLowerCase();
+    const htmlIdx = accept.indexOf('text/html');
+    if (htmlIdx === -1) {
+      return false;
+    }
+
+    const jsonIdx = accept.indexOf('application/json');
+    if (jsonIdx !== -1 && jsonIdx < htmlIdx) {
+      return false;
+    }
+
+    return true;
+  }
+
+  private resolveDomainContext(
+    request: Request,
+    requestPath: string,
+  ): ErrorPageDomainContext {
+    const host = extractHost(request);
+    if (isAuthDomain(host) || isAuthPath(requestPath)) {
+      return 'auth';
+    }
+    if (isAdminDomain(host)) {
+      return 'admin';
+    }
+    if (isAppDomain(host)) {
+      return 'app';
+    }
+    if (host.includes('api-kanto') || host.startsWith('api.')) {
+      return 'api';
+    }
+    return 'app';
   }
 }
