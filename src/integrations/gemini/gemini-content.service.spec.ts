@@ -80,7 +80,25 @@ describe('GeminiContentService', () => {
     expect(fallback.imageUrl).toBeUndefined();
   });
 
-  it('remonte une erreur claire si Gemini échoue en 503 ou timeout sans bloquer', async () => {
+  it('remonte une erreur claire si Gemini échoue en 503 ou 504 sans boucler indéfiniment', async () => {
+    const mockGenerateContent = jest
+      .fn<any>()
+      .mockRejectedValue(
+        new Error(
+          '{"error":{"code":504,"message":"Deadline expired before operation could complete.","status":"DEADLINE_EXCEEDED"}}',
+        ),
+      );
+    (service as any).ai = {
+      models: { generateContent: mockGenerateContent },
+    };
+
+    await expect(
+      service.generateBannerContent('culture malgache', 'BILINGUAL'),
+    ).rejects.toThrow('504 DEADLINE_EXCEEDED');
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it('effectue au maximum une tentative de reprise rapide sur 503 puis remonte l’erreur', async () => {
     const mockGenerateContent = jest
       .fn<any>()
       .mockRejectedValue(
@@ -95,29 +113,6 @@ describe('GeminiContentService', () => {
     await expect(
       service.generateBannerContent('culture malgache', 'BILINGUAL'),
     ).rejects.toThrow('temporairement surchargé (erreur 503');
-    // Un seul appel par modèle candidat (gemini-3.8-flash + repli gemini-2.5-flash)
     expect(mockGenerateContent).toHaveBeenCalledTimes(2);
-  });
-
-  it('conserve l’erreur 503 du modèle principal si le modèle de repli retourne 404', async () => {
-    const mockGenerateContent = jest
-      .fn<any>()
-      .mockRejectedValueOnce(
-        new Error(
-          '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}',
-        ),
-      )
-      .mockRejectedValueOnce(
-        new Error(
-          '{"error":{"code":404,"message":"This model models/gemini-2.5-flash is no longer available.","status":"NOT_FOUND"}}',
-        ),
-      );
-    (service as any).ai = {
-      models: { generateContent: mockGenerateContent },
-    };
-
-    await expect(
-      service.generateBannerContent('culture malgache', 'BILINGUAL'),
-    ).rejects.toThrow('temporairement surchargé (erreur 503');
   });
 });

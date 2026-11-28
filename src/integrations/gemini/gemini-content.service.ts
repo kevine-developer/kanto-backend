@@ -76,11 +76,10 @@ export class GeminiContentService {
   private readonly candidateModels: string[] = [
     process.env.GEMINI_CONTENT_MODEL?.trim(),
     'gemini-3.8-flash',
-    'gemini-2.5-flash',
   ].filter((m, i, arr): m is string => Boolean(m) && arr.indexOf(m) === i);
 
-  private static readonly PER_ATTEMPT_TIMEOUT_MS = 12_000;
-  private static readonly TOTAL_GENERATION_TIMEOUT_MS = 22_000;
+  private static readonly PER_ATTEMPT_TIMEOUT_MS = 35_000;
+  private static readonly TOTAL_GENERATION_TIMEOUT_MS = 45_000;
 
   constructor() {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -225,40 +224,77 @@ export class GeminiContentService {
           primaryNonNotFoundError ||
           lastError ||
           new Error(
-            "Délai d'attente dépassé (22s) lors de l'appel à Gemini AI.",
+            "Délai d'attente dépassé (45s) lors de l'appel à Gemini AI.",
           );
         break;
       }
 
-      const attemptTimeoutMs = Math.min(
-        GeminiContentService.PER_ATTEMPT_TIMEOUT_MS,
-        remainingMs,
-      );
-
-      try {
-        const rawText = await this.callModelWithTimeout(
-          currentModel,
-          prompt,
-          attemptTimeoutMs,
-        );
-        return this.parseResponse(rawText, theme, languageMode);
-      } catch (err: unknown) {
-        lastError = err;
-        const msg = err instanceof Error ? err.message : String(err);
-        const cause = (err as any)?.cause?.message || (err as any)?.cause;
-        const fullMsg = cause ? `${msg} (cause: ${cause})` : msg;
-        const isNotFound =
-          msg.includes('404') ||
-          msg.includes('NOT_FOUND') ||
-          msg.toLowerCase().includes('no longer available');
-
-        if (!isNotFound && !primaryNonNotFoundError) {
-          primaryNonNotFoundError = err;
+      const maxAttemptsForModel = 2;
+      for (let attempt = 1; attempt <= maxAttemptsForModel; attempt++) {
+        const innerRemainingMs = deadline - Date.now();
+        if (innerRemainingMs < 1500) {
+          break;
         }
 
-        this.logger.warn(
-          `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (${fullMsg}). Passage au suivant ou arrêt.`,
+        const attemptTimeoutMs = Math.min(
+          GeminiContentService.PER_ATTEMPT_TIMEOUT_MS,
+          innerRemainingMs,
         );
+
+        try {
+          const rawText = await this.callModelWithTimeout(
+            currentModel,
+            prompt,
+            attemptTimeoutMs,
+          );
+          return this.parseResponse(rawText, theme, languageMode);
+        } catch (err: unknown) {
+          lastError = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          const cause = (err as any)?.cause?.message || (err as any)?.cause;
+          const fullMsg = cause ? `${msg} (cause: ${cause})` : msg;
+          const lowerMsg = fullMsg.toLowerCase();
+
+          const isNotFound =
+            msg.includes('404') ||
+            msg.includes('NOT_FOUND') ||
+            lowerMsg.includes('no longer available');
+
+          if (!isNotFound && !primaryNonNotFoundError) {
+            primaryNonNotFoundError = err;
+          }
+
+          if (isNotFound) {
+            this.logger.warn(
+              `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (404). Passage au suivant.`,
+            );
+            break;
+          }
+
+          const isQuickTransient =
+            msg.includes('503') ||
+            msg.includes('UNAVAILABLE') ||
+            lowerMsg.includes('high demand') ||
+            lowerMsg.includes('econnreset');
+
+          const timeLeftAfter = deadline - Date.now();
+          if (
+            isQuickTransient &&
+            attempt < maxAttemptsForModel &&
+            timeLeftAfter > 8000
+          ) {
+            this.logger.warn(
+              `⚠️ [GeminiContent] Surcharge temporaire sur "${currentModel}" (tentative ${attempt}/${maxAttemptsForModel}), nouvel essai dans 1500ms...`,
+            );
+            await new Promise((res) => setTimeout(res, 1500));
+            continue;
+          }
+
+          this.logger.warn(
+            `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (${fullMsg}). Arrêt.`,
+          );
+          break;
+        }
       }
     }
 
@@ -299,7 +335,6 @@ export class GeminiContentService {
             temperature: 0.85,
             responseMimeType: 'application/json',
             thinkingConfig: { thinkingBudget: 0 },
-            httpOptions: { timeout: timeoutMs },
             abortSignal: controller.signal,
           },
         }),
@@ -330,6 +365,14 @@ export class GeminiContentService {
     const combined = `${rawMsg} ${cause}`.toLowerCase();
 
     if (
+      combined.includes('504') ||
+      combined.includes('deadline_exceeded') ||
+      combined.includes('deadline expired')
+    ) {
+      return 'Le serveur Gemini a dépassé son délai de réponse (erreur 504 DEADLINE_EXCEEDED). Veuillez réessayer dans un moment.';
+    }
+
+    if (
       combined.includes('délai d’attente dépassé') ||
       combined.includes("délai d'attente dépassé") ||
       combined.includes('headers timeout') ||
@@ -337,7 +380,7 @@ export class GeminiContentService {
       combined.includes('aborted') ||
       combined.includes('timeout')
     ) {
-      return "Délai d'attente dépassé : le service Gemini met trop de temps à répondre (Headers Timeout / 20s max).";
+      return "Délai d'attente dépassé (45s max) : le service Gemini met trop de temps à répondre.";
     }
 
     if (
