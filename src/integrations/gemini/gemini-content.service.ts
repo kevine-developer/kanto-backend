@@ -71,15 +71,17 @@ export class GeminiContentService {
   private ai: GoogleGenAI | null = null;
 
   private readonly model =
-    process.env.GEMINI_CONTENT_MODEL || 'gemini-3.8-flash';
+    process.env.GEMINI_CONTENT_MODEL?.trim() || 'gemini-2.5-flash';
 
   private readonly candidateModels: string[] = [
-    process.env.GEMINI_CONTENT_MODEL,
-    'gemini-3.8-flash',
-    'gemini-3.8-flash-lite',
+    process.env.GEMINI_CONTENT_MODEL?.trim(),
     'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
     'gemini-2.0-flash',
   ].filter((m, i, arr): m is string => Boolean(m) && arr.indexOf(m) === i);
+
+  private static readonly PER_ATTEMPT_TIMEOUT_MS = 10_000;
+  private static readonly TOTAL_GENERATION_TIMEOUT_MS = 20_000;
 
   constructor() {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -181,16 +183,20 @@ export class GeminiContentService {
       }
     }
 
-    return this.applyLanguageMode(base, languageMode);
+    return {
+      ...this.applyLanguageMode(base, languageMode),
+      imageUrl: undefined,
+    };
   }
 
   /**
    * Génère le contenu d'une bannière marketing via Gemini selon le mode de langue choisi.
-   * Retourne un objet structuré prêt à être inséré en base de données.
+   * Respecte un timeout strict (10s par tentative, 20s au total) pour éviter tout blocage
+   * et remonte une erreur explicite si le service est indisponible.
    *
    * @param theme - Le thème marketing à utiliser pour la génération
    * @param languageMode - 'MG_ONLY' | 'BILINGUAL' | 'FR_ONLY'
-   * @throws Error si la génération échoue ou si le JSON retourné est invalide
+   * @throws Error si la génération échoue, expire ou si le JSON retourné est invalide
    */
   async generateBannerContent(
     theme: string,
@@ -198,11 +204,13 @@ export class GeminiContentService {
   ): Promise<GeneratedBannerContent> {
     if (!this.ai) {
       throw new Error(
-        '[GeminiContent] Service non initialisé (GEMINI_API_KEY manquante)',
+        'Service Gemini non initialisé (GEMINI_API_KEY manquante).',
       );
     }
 
     const prompt = this.buildPrompt(theme, languageMode);
+    const deadline =
+      Date.now() + GeminiContentService.TOTAL_GENERATION_TIMEOUT_MS;
 
     this.logger.log(
       `🎨 [GeminiContent] Génération bannière marketing — thème : "${theme}" (${languageMode})`,
@@ -211,64 +219,131 @@ export class GeminiContentService {
     let lastError: unknown;
 
     for (const currentModel of this.candidateModels) {
-      const maxRetries = 3;
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-          const response = await this.ai.models.generateContent({
-            model: currentModel,
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            config: {
-              temperature: 0.85,
-              responseMimeType: 'application/json',
-            },
-          });
-
-          const rawText =
-            response.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-
-          return this.parseResponse(rawText, theme, languageMode);
-        } catch (err: unknown) {
-          lastError = err;
-          const msg = err instanceof Error ? err.message : String(err);
-          const cause = (err as any)?.cause?.message || (err as any)?.cause;
-          const fullMsg = cause ? `${msg} (cause: ${cause})` : msg;
-
-          const isTemporary =
-            msg.includes('503') ||
-            msg.includes('UNAVAILABLE') ||
-            msg.includes('high demand') ||
-            msg.includes('429') ||
-            msg.includes('fetch failed') ||
-            msg.includes('ECONNRESET') ||
-            msg.includes('ETIMEDOUT') ||
-            msg.includes('ENOTFOUND');
-
-          // Sur erreur 404 (modèle déprécié ou non trouvé), pas de retry : passage immédiat au modèle suivant
-          if (msg.includes('404') || msg.includes('NOT_FOUND')) {
-            this.logger.warn(
-              `⚠️ [GeminiContent] Modèle "${currentModel}" non disponible (404/NOT_FOUND). Essai du modèle suivant...`,
-            );
-            break;
-          }
-
-          if (isTemporary && attempt < maxRetries) {
-            const delayMs = attempt * 2000 + Math.floor(Math.random() * 500);
-            this.logger.warn(
-              `⚠️ [GeminiContent] Tentative ${attempt}/${maxRetries} échouée sur modèle "${currentModel}" (${fullMsg}). Nouvelle tentative dans ${delayMs}ms...`,
-            );
-            await new Promise((res) => setTimeout(res, delayMs));
-            continue;
-          }
-
-          this.logger.warn(
-            `⚠️ [GeminiContent] Modèle "${currentModel}" non disponible après ${attempt} tentative(s) (${fullMsg}). Essai du modèle suivant...`,
+      const remainingMs = deadline - Date.now();
+      if (remainingMs < 1500) {
+        lastError =
+          lastError ||
+          new Error(
+            "Délai d'attente dépassé (20s) lors de l'appel à Gemini AI.",
           );
-          break;
-        }
+        break;
+      }
+
+      const attemptTimeoutMs = Math.min(
+        GeminiContentService.PER_ATTEMPT_TIMEOUT_MS,
+        remainingMs,
+      );
+
+      try {
+        const rawText = await this.callModelWithTimeout(
+          currentModel,
+          prompt,
+          attemptTimeoutMs,
+        );
+        return this.parseResponse(rawText, theme, languageMode);
+      } catch (err: unknown) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        const cause = (err as any)?.cause?.message || (err as any)?.cause;
+        const fullMsg = cause ? `${msg} (cause: ${cause})` : msg;
+
+        this.logger.warn(
+          `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (${fullMsg}). Passage au suivant ou arrêt.`,
+        );
       }
     }
 
-    throw lastError;
+    throw new Error(this.formatGeminiError(lastError));
+  }
+
+  private async callModelWithTimeout(
+    model: string,
+    prompt: string,
+    timeoutMs: number,
+  ): Promise<string> {
+    if (!this.ai) {
+      throw new Error('Service Gemini non initialisé.');
+    }
+
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(
+          new Error(
+            `Délai d'attente dépassé (${Math.round(timeoutMs / 1000)}s) sur le modèle "${model}".`,
+          ),
+        );
+      }, timeoutMs);
+    });
+
+    try {
+      const response = await Promise.race([
+        this.ai.models.generateContent({
+          model,
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          config: {
+            temperature: 0.85,
+            responseMimeType: 'application/json',
+            abortSignal: controller.signal,
+          },
+        }),
+        timeoutPromise,
+      ]);
+
+      return response.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  private formatGeminiError(err: unknown): string {
+    const rawMsg =
+      err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+    const rawCause =
+      err && typeof err === 'object' && 'cause' in err
+        ? (err as { cause?: unknown }).cause
+        : undefined;
+    const cause =
+      rawCause instanceof Error
+        ? rawCause.message
+        : typeof rawCause === 'string'
+          ? rawCause
+          : '';
+    const combined = `${rawMsg} ${cause}`.toLowerCase();
+
+    if (
+      combined.includes('délai d’attente dépassé') ||
+      combined.includes("délai d'attente dépassé") ||
+      combined.includes('headers timeout') ||
+      combined.includes('etimedout') ||
+      combined.includes('aborted') ||
+      combined.includes('timeout')
+    ) {
+      return "Délai d'attente dépassé : le service Gemini met trop de temps à répondre (Headers Timeout / 20s max).";
+    }
+
+    if (
+      combined.includes('503') ||
+      combined.includes('unavailable') ||
+      combined.includes('high demand')
+    ) {
+      return 'Le modèle Gemini est temporairement surchargé (erreur 503 — indisponibilité passagère). Veuillez réessayer dans un moment.';
+    }
+
+    if (combined.includes('429') || combined.includes('resource_exhausted')) {
+      return 'Quota de requêtes Gemini temporairement atteint (erreur 429).';
+    }
+
+    if (combined.includes('fetch failed') || combined.includes('enotfound')) {
+      return 'Connexion réseau impossible vers le service Gemini (fetch failed).';
+    }
+
+    return rawMsg || 'Erreur inconnue lors de la génération Gemini.';
   }
 
   // ─── Privé ─────────────────────────────────────────────────────────────────
@@ -295,6 +370,7 @@ Génère un objet JSON STRICT avec exactement ces champs (aucun champ supplémen
 
 RÈGLES IMPORTANTES :
 - Tous les textes doivent être rédigés EXCLUSIVEMENT en malagasy officiel (IMERINA), naturel et grammaticalement irréprochable. Aucun mot français ni anglais.
+- Ne génère aucune image ni URL d'image (le fond visuel utilise le Design System Kanto).
 - L'accentColor doit être différente de #F59E0B (déjà utilisée).
 - Le ton doit être chaleureux, culturel et engageant.
 - Retourne UNIQUEMENT le JSON, sans texte avant ou après.`;
@@ -318,6 +394,7 @@ Génère un objet JSON STRICT avec exactement ces champs (aucun champ supplémen
 
 RÈGLES IMPORTANTES :
 - Tous les textes doivent être rédigés EXCLUSIVEMENT en français clair, soigné et accessible.
+- Ne génère aucune image ni URL d'image (le fond visuel utilise le Design System Kanto).
 - L'accentColor doit être différente de #F59E0B (déjà utilisée).
 - Le ton doit être chaleureux, culturel et engageant.
 - Retourne UNIQUEMENT le JSON, sans texte avant ou après.`;
@@ -345,6 +422,7 @@ Génère un objet JSON STRICT avec exactement ces champs (aucun champ supplémen
 RÈGLES IMPORTANTES :
 - Le texte malgache doit être en malagasy officiel (IMERINA), naturel et correct grammaticalement.
 - Évite les anglicismes et les accents étrangers en malgache.
+- Ne génère aucune image ni URL d'image (le fond visuel utilise le Design System Kanto).
 - L'accentColor doit être différente de #F59E0B (déjà utilisée).
 - Le ton doit être chaleureux, culturel et engageant.
 - Retourne UNIQUEMENT le JSON, sans texte avant ou après.`;

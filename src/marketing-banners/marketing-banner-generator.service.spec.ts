@@ -294,5 +294,33 @@ describe('MarketingBannerGeneratorService (Tolérance aux pannes et Repli cultur
       'BILINGUAL',
     );
     expect(result.message).toContain(customTheme);
+    expect(prisma.marketingBanner.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        imageUrl: '',
+      }),
+    });
+  });
+
+  it('arrête la génération manuelle (force=true) et retourne l’erreur claire en cas d’échec ou timeout Gemini', async () => {
+    geminiContent.generateBannerContent.mockRejectedValue(
+      new Error('Délai d’attente dépassé (20s) lors de l’appel à Gemini AI.'),
+    );
+
+    const result = await service.generateAndSaveBanner({ force: true });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('Délai d’attente dépassé');
+    expect(prisma.marketingBanner.create).not.toHaveBeenCalled();
+    expect(geminiContent.getFallbackBannerContent).not.toHaveBeenCalled();
+  });
+
+  it('arrête la génération manuelle (force=true) si GEMINI_API_KEY est absente', async () => {
+    geminiContent.isConfigured.mockReturnValue(false);
+
+    const result = await service.generateAndSaveBanner({ force: true });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('GEMINI_API_KEY');
+    expect(prisma.marketingBanner.create).not.toHaveBeenCalled();
   });
 });

@@ -60,8 +60,8 @@ export class CreateMarketingBannerDto {
   ctaMg?: string;
 
   @IsString()
-  @IsNotEmpty()
-  imageUrl: string;
+  @IsOptional()
+  imageUrl?: string;
 
   @IsString()
   @IsNotEmpty()

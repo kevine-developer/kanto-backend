@@ -156,7 +156,7 @@ export class MarketingBannersService implements OnModuleInit {
         descriptionMg: localized.descriptionMg ?? rest.descriptionMg,
         ctaFr: localized.ctaFr || 'Découvrir',
         ctaMg: localized.ctaMg || 'Hizaha',
-        imageUrl: rest.imageUrl,
+        imageUrl: rest.imageUrl?.trim() || '',
         deepLink: rest.deepLink,
         accentColor: rest.accentColor || '#F59E0B',
         orderIndex,
