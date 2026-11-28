@@ -127,8 +127,15 @@ export class MarketingBannerGeneratorService {
       `🤖 [BannerGenerator] Démarrage génération bannière marketing — thème: "${theme}" (${languageMode})`,
     );
 
-    // 1. Si la clé Gemini n'est pas configurée, bascule directe sur le fallback
+    // 1. Si la clé Gemini n'est pas configurée
     if (!this.geminiContent.isConfigured()) {
+      if (force) {
+        return {
+          success: false,
+          message:
+            'Clé GEMINI_API_KEY non configurée sur le serveur : génération IA impossible.',
+        };
+      }
       this.logger.warn(
         `⚠️ [BannerGenerator] GEMINI_API_KEY non configurée — utilisation du catalogue culturel de secours pour "${theme}".`,
       );
@@ -139,7 +146,7 @@ export class MarketingBannerGeneratorService {
       return await this.saveBanner(fallbackContent, theme, true, languageMode);
     }
 
-    // 2. Tentative avec Gemini AI
+    // 2. Tentative avec Gemini AI (timeout borné)
     try {
       const content = await this.geminiContent.generateBannerContent(
         theme,
@@ -151,11 +158,21 @@ export class MarketingBannerGeneratorService {
       const cause = (err as any)?.cause?.message || (err as any)?.cause;
       const fullMsg = cause ? `${message} (cause: ${cause})` : message;
 
+      if (force) {
+        this.logger.warn(
+          `⚠️ [BannerGenerator] Échec génération manuelle IA Gemini (${fullMsg}) sur le thème "${theme}". Arrêt avec remontée d’erreur.`,
+        );
+        return {
+          success: false,
+          message: `Échec de la génération IA : ${message}`,
+        };
+      }
+
       this.logger.warn(
         `⚠️ [BannerGenerator] Échec génération IA Gemini (${fullMsg}) sur le thème "${theme}". Bascule résiliente sur le catalogue culturel de secours.`,
       );
 
-      // 3. Repli résilient sur le catalogue culturel de secours
+      // 3. Repli résilient pour l'automatisation planifiée (cron)
       const fallbackContent = this.geminiContent.getFallbackBannerContent(
         theme,
         languageMode,
@@ -183,10 +200,8 @@ export class MarketingBannerGeneratorService {
     });
     const orderIndex = (highest?.orderIndex ?? -1) + 1;
 
-    // Image d'illustration adaptée au thème si fournie, sinon image par défaut
-    const imageUrl =
-      content.imageUrl ||
-      'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=800&q=80';
+    // Aucune génération d'image : fond Design System Kanto MG par défaut (imageUrl vide)
+    const imageUrl = '';
 
     const banner = await this.prisma.marketingBanner.create({
       data: {

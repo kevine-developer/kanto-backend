@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
 import { GeminiContentService } from './gemini-content.service.js';
 
@@ -76,5 +77,25 @@ describe('GeminiContentService', () => {
     expect(fallback.badgeMg).toBe(fallback.badgeFr);
     expect(fallback.descriptionMg).toBe(fallback.descriptionFr);
     expect(fallback.ctaMg).toBe(fallback.ctaFr);
+    expect(fallback.imageUrl).toBeUndefined();
+  });
+
+  it('remonte une erreur claire si Gemini échoue en 503 ou timeout sans bloquer', async () => {
+    const mockGenerateContent = jest
+      .fn<any>()
+      .mockRejectedValue(
+        new Error(
+          '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}',
+        ),
+      );
+    (service as any).ai = {
+      models: { generateContent: mockGenerateContent },
+    };
+
+    await expect(
+      service.generateBannerContent('culture malgache', 'BILINGUAL'),
+    ).rejects.toThrow('temporairement surchargé (erreur 503');
+    // Un seul appel par modèle candidat (sans 3 retries cumulés sur un modèle saturé)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
   });
 });
