@@ -80,7 +80,7 @@ describe('GeminiContentService', () => {
     expect(fallback.imageUrl).toBeUndefined();
   });
 
-  it('remonte une erreur claire si Gemini échoue en 503 ou 504 sans boucler indéfiniment', async () => {
+  it('remonte une erreur claire si Gemini échoue en 504 DEADLINE_EXCEEDED sans boucler', async () => {
     const mockGenerateContent = jest
       .fn<any>()
       .mockRejectedValue(
@@ -95,24 +95,48 @@ describe('GeminiContentService', () => {
     await expect(
       service.generateBannerContent('culture malgache', 'BILINGUAL'),
     ).rejects.toThrow('504 DEADLINE_EXCEEDED');
-    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    // Une seule tentative par modèle actif (sans boucle de retries sur un modèle bloqué)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(5);
   });
 
-  it('effectue au maximum une tentative de reprise rapide sur 503 puis remonte l’erreur', async () => {
-    const mockGenerateContent = jest
+  it('bascule immédiatement sur un modèle Flash-Lite via Interactions API si gemini-3.8-flash est en 503', async () => {
+    const mockInteractionsCreate = jest
       .fn<any>()
-      .mockRejectedValue(
+      .mockRejectedValueOnce(
         new Error(
           '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}',
         ),
-      );
+      )
+      .mockResolvedValueOnce({
+        output_text: JSON.stringify({
+          badgeFr: 'PATRIMOINE',
+          badgeMg: 'HAREN-TSAINA',
+          titleFr: 'Découvrez la culture malgache',
+          titleMg: 'Fantaro ny kolontsaina malagasy',
+          descriptionFr: 'Explorez proverbes, contes et histoires.',
+          descriptionMg: 'Tsidiho ny ohabolana sy ny angano.',
+          ctaFr: 'Découvrir',
+          ctaMg: 'Hijery',
+          accentColor: '#4A6741',
+        }),
+      });
     (service as any).ai = {
-      models: { generateContent: mockGenerateContent },
+      interactions: { create: mockInteractionsCreate },
+      models: { generateContent: jest.fn() },
     };
 
-    await expect(
-      service.generateBannerContent('culture malgache', 'BILINGUAL'),
-    ).rejects.toThrow('temporairement surchargé (erreur 503');
-    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    const result = await service.generateBannerContent(
+      'culture malgache',
+      'BILINGUAL',
+    );
+
+    expect(result.titleFr).toBe('Découvrez la culture malgache');
+    expect(mockInteractionsCreate).toHaveBeenCalledTimes(2);
+    expect(mockInteractionsCreate.mock.calls[0][0].model).toBe(
+      'gemini-3.8-flash',
+    );
+    expect(mockInteractionsCreate.mock.calls[1][0].model).toBe(
+      'gemini-3.5-flash-lite',
+    );
   });
 });
