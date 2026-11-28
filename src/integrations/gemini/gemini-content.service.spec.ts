@@ -95,7 +95,29 @@ describe('GeminiContentService', () => {
     await expect(
       service.generateBannerContent('culture malgache', 'BILINGUAL'),
     ).rejects.toThrow('temporairement surchargé (erreur 503');
-    // Un seul appel par modèle candidat (sans 3 retries cumulés sur un modèle saturé)
-    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
+    // Un seul appel par modèle candidat (gemini-3.8-flash + repli gemini-2.5-flash)
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+  });
+
+  it('conserve l’erreur 503 du modèle principal si le modèle de repli retourne 404', async () => {
+    const mockGenerateContent = jest
+      .fn<any>()
+      .mockRejectedValueOnce(
+        new Error(
+          '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}',
+        ),
+      )
+      .mockRejectedValueOnce(
+        new Error(
+          '{"error":{"code":404,"message":"This model models/gemini-2.5-flash is no longer available.","status":"NOT_FOUND"}}',
+        ),
+      );
+    (service as any).ai = {
+      models: { generateContent: mockGenerateContent },
+    };
+
+    await expect(
+      service.generateBannerContent('culture malgache', 'BILINGUAL'),
+    ).rejects.toThrow('temporairement surchargé (erreur 503');
   });
 });
