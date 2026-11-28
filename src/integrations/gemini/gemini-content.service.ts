@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
   FALLBACK_BANNER_THEMES,
   FallbackBannerThemeContent,
@@ -76,10 +76,14 @@ export class GeminiContentService {
   private readonly candidateModels: string[] = [
     process.env.GEMINI_CONTENT_MODEL?.trim(),
     'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-flash-lite-latest',
+    'gemini-flash-latest',
   ].filter((m, i, arr): m is string => Boolean(m) && arr.indexOf(m) === i);
 
-  private static readonly PER_ATTEMPT_TIMEOUT_MS = 35_000;
-  private static readonly TOTAL_GENERATION_TIMEOUT_MS = 45_000;
+  private static readonly PER_ATTEMPT_TIMEOUT_MS = 18_000;
+  private static readonly TOTAL_GENERATION_TIMEOUT_MS = 50_000;
 
   constructor() {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -224,77 +228,43 @@ export class GeminiContentService {
           primaryNonNotFoundError ||
           lastError ||
           new Error(
-            "Délai d'attente dépassé (45s) lors de l'appel à Gemini AI.",
+            "Délai d'attente dépassé (50s) lors de l'appel à Gemini AI.",
           );
         break;
       }
 
-      const maxAttemptsForModel = 2;
-      for (let attempt = 1; attempt <= maxAttemptsForModel; attempt++) {
-        const innerRemainingMs = deadline - Date.now();
-        if (innerRemainingMs < 1500) {
-          break;
-        }
+      const attemptTimeoutMs = Math.min(
+        GeminiContentService.PER_ATTEMPT_TIMEOUT_MS,
+        remainingMs,
+      );
 
-        const attemptTimeoutMs = Math.min(
-          GeminiContentService.PER_ATTEMPT_TIMEOUT_MS,
-          innerRemainingMs,
+      try {
+        const rawText = await this.callModelWithTimeout(
+          currentModel,
+          prompt,
+          languageMode,
+          attemptTimeoutMs,
         );
+        return this.parseResponse(rawText, theme, languageMode);
+      } catch (err: unknown) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        const cause = (err as any)?.cause?.message || (err as any)?.cause;
+        const fullMsg = cause ? `${msg} (cause: ${cause})` : msg;
+        const lowerMsg = fullMsg.toLowerCase();
 
-        try {
-          const rawText = await this.callModelWithTimeout(
-            currentModel,
-            prompt,
-            attemptTimeoutMs,
-          );
-          return this.parseResponse(rawText, theme, languageMode);
-        } catch (err: unknown) {
-          lastError = err;
-          const msg = err instanceof Error ? err.message : String(err);
-          const cause = (err as any)?.cause?.message || (err as any)?.cause;
-          const fullMsg = cause ? `${msg} (cause: ${cause})` : msg;
-          const lowerMsg = fullMsg.toLowerCase();
+        const isNotFound =
+          msg.includes('404') ||
+          msg.includes('NOT_FOUND') ||
+          lowerMsg.includes('no longer available');
 
-          const isNotFound =
-            msg.includes('404') ||
-            msg.includes('NOT_FOUND') ||
-            lowerMsg.includes('no longer available');
-
-          if (!isNotFound && !primaryNonNotFoundError) {
-            primaryNonNotFoundError = err;
-          }
-
-          if (isNotFound) {
-            this.logger.warn(
-              `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (404). Passage au suivant.`,
-            );
-            break;
-          }
-
-          const isQuickTransient =
-            msg.includes('503') ||
-            msg.includes('UNAVAILABLE') ||
-            lowerMsg.includes('high demand') ||
-            lowerMsg.includes('econnreset');
-
-          const timeLeftAfter = deadline - Date.now();
-          if (
-            isQuickTransient &&
-            attempt < maxAttemptsForModel &&
-            timeLeftAfter > 8000
-          ) {
-            this.logger.warn(
-              `⚠️ [GeminiContent] Surcharge temporaire sur "${currentModel}" (tentative ${attempt}/${maxAttemptsForModel}), nouvel essai dans 1500ms...`,
-            );
-            await new Promise((res) => setTimeout(res, 1500));
-            continue;
-          }
-
-          this.logger.warn(
-            `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (${fullMsg}). Arrêt.`,
-          );
-          break;
+        if (!isNotFound && !primaryNonNotFoundError) {
+          primaryNonNotFoundError = err;
         }
+
+        this.logger.warn(
+          `⚠️ [GeminiContent] Modèle "${currentModel}" indisponible (${fullMsg}). Passage immédiat au modèle suivant.`,
+        );
       }
     }
 
@@ -306,6 +276,7 @@ export class GeminiContentService {
   private async callModelWithTimeout(
     model: string,
     prompt: string,
+    languageMode: BannerLanguageMode,
     timeoutMs: number,
   ): Promise<string> {
     if (!this.ai) {
@@ -327,6 +298,65 @@ export class GeminiContentService {
     });
 
     try {
+      // 1. Utiliser l'API Interactions recommandée par Google lorsque disponible
+      if (typeof this.ai.interactions?.create === 'function') {
+        try {
+          const interaction = await Promise.race([
+            this.ai.interactions.create(
+              {
+                model,
+                input: prompt,
+                stream: false,
+                store: false,
+                generation_config: {
+                  thinking_level: 'minimal',
+                  max_output_tokens: 600,
+                },
+                response_format: {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: this.buildBannerJsonSchema(languageMode),
+                },
+              },
+              {
+                timeout: timeoutMs,
+                maxRetries: 0,
+                fetchOptions: { signal: controller.signal },
+              },
+            ),
+            timeoutPromise,
+          ]);
+
+          const text =
+            interaction &&
+            typeof interaction === 'object' &&
+            'output_text' in interaction &&
+            typeof interaction.output_text === 'string'
+              ? interaction.output_text
+              : '';
+          if (text.trim()) {
+            return text;
+          }
+        } catch (interErr: unknown) {
+          const interMsg =
+            interErr instanceof Error
+              ? interErr.message.toLowerCase()
+              : typeof interErr === 'string'
+                ? interErr.toLowerCase()
+                : '';
+          const isUnsupportedFormat =
+            interMsg.includes('invalid_argument') ||
+            interMsg.includes('400') ||
+            interMsg.includes('schema');
+          // Si le modèle est saturé (503), expiré (504/timeout) ou introuvable (404), propager directement
+          // pour basculer sans attendre sur le modèle suivant.
+          if (!isUnsupportedFormat) {
+            throw interErr;
+          }
+        }
+      }
+
+      // 2. Fallback / exécution directe via models.generateContent (avec thinking MINIMAL)
       const response = await Promise.race([
         this.ai.models.generateContent({
           model,
@@ -334,7 +364,7 @@ export class GeminiContentService {
           config: {
             temperature: 0.85,
             responseMimeType: 'application/json',
-            thinkingConfig: { thinkingBudget: 0 },
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
             abortSignal: controller.signal,
           },
         }),
@@ -347,6 +377,39 @@ export class GeminiContentService {
         clearTimeout(timer);
       }
     }
+  }
+
+  private buildBannerJsonSchema(
+    languageMode: BannerLanguageMode,
+  ): Record<string, unknown> {
+    const required =
+      languageMode === 'MG_ONLY'
+        ? ['badgeMg', 'titleMg', 'descriptionMg', 'ctaMg', 'accentColor']
+        : languageMode === 'FR_ONLY'
+          ? ['badgeFr', 'titleFr', 'descriptionFr', 'ctaFr', 'accentColor']
+          : [
+              'badgeFr',
+              'badgeMg',
+              'titleFr',
+              'titleMg',
+              'descriptionFr',
+              'descriptionMg',
+              'ctaFr',
+              'ctaMg',
+              'accentColor',
+            ];
+
+    const properties: Record<string, { type: string }> = {};
+    for (const key of required) {
+      properties[key] = { type: 'string' };
+    }
+
+    return {
+      type: 'object',
+      properties,
+      required,
+      additionalProperties: false,
+    };
   }
 
   private formatGeminiError(err: unknown): string {
@@ -380,7 +443,7 @@ export class GeminiContentService {
       combined.includes('aborted') ||
       combined.includes('timeout')
     ) {
-      return "Délai d'attente dépassé (45s max) : le service Gemini met trop de temps à répondre.";
+      return "Délai d'attente dépassé (50s max) : le service Gemini met trop de temps à répondre.";
     }
 
     if (
