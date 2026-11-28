@@ -108,7 +108,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     // Ignorer silencieusement les 404 provenant de scanners de sécurité automatisés
     const requestPath = request.originalUrl || request.url;
     const isScannerBot =
-      status === HttpStatus.NOT_FOUND &&
+      status === Number(HttpStatus.NOT_FOUND) &&
       SCANNER_BOT_PATTERNS.some((pattern) => pattern.test(requestPath));
 
     // Logger au niveau adapté (sauf pour les bots scanners)
