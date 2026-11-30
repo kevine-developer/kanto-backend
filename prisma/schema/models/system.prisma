@@ -120,3 +120,13 @@ model AppVersion {
   @@index([version])
   @@map("app_versions")
 }
+
+model AppUiLanguageConfig {
+  id               String   @id @default("default")
+  enabledUiLocales String[] @default(["fr", "mg"])
+  defaultUiLocale  String   @default("fr")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("app_ui_language_configs")
+}

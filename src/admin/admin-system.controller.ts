@@ -1,4 +1,5 @@
 import { LocksService } from '../locks/locks.service.js';
+import { UpdateAppUiLanguagesDto } from '../locks/dto/update-app-ui-languages.dto.js';
 import {
   Body,
   Controller,
@@ -156,7 +157,7 @@ export class AdminSystemController {
   }
 
   @Put('languages')
-  async updateAppLanguages(@Body() body: { fr?: boolean; mg?: boolean }) {
+  async updateAppLanguages(@Body() body: UpdateAppUiLanguagesDto) {
     return this.locksService.updateAppLanguages(body);
   }
 }

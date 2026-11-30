@@ -105,6 +105,8 @@ export function createPrismaMock() {
     // Misc
     theme: createModelMock(),
     lock: createModelMock(),
+    moduleLock: createModelMock(),
+    appUiLanguageConfig: createModelMock(),
     notification: createModelMock(),
     contributionAuditLog: createModelMock(),
     contentReport: createModelMock(),

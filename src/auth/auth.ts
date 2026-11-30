@@ -610,6 +610,18 @@ export const auth = betterAuth({
         defaultValue: '1.0',
         input: true,
       },
+      uiLocale: {
+        type: 'string',
+        required: false,
+        defaultValue: 'fr',
+        input: true,
+      },
+      preferredContentLanguages: {
+        type: 'string[]',
+        required: false,
+        defaultValue: ['mg', 'fr'],
+        input: true,
+      },
     },
     changeEmail: {
       enabled: true,

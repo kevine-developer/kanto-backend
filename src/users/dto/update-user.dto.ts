@@ -1,4 +1,13 @@
-import { IsEmail, IsOptional, IsString, Matches } from 'class-validator';
+import {
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsEmail,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class UpdateUserDto {
@@ -24,4 +33,17 @@ export class UpdateUserDto {
   @IsString()
   @IsOptional()
   image?: string;
+
+  @IsOptional()
+  @IsIn(['fr', 'mg'], {
+    message: "La langue d'interface (uiLocale) doit être 'fr' ou 'mg'.",
+  })
+  uiLocale?: 'fr' | 'mg';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique()
+  @IsIn(['fr', 'mg'], { each: true })
+  preferredContentLanguages?: ('fr' | 'mg')[];
 }
