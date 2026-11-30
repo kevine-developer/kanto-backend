@@ -105,6 +105,9 @@ export class DeeplinkController {
               '/classement*',
               '/ugc/*',
               '/deck/*',
+              '/event/*',
+              '/events/*',
+              '/events',
               '/invite/*',
               '/parrainage/*',
               '/ref/*',
@@ -996,6 +999,7 @@ export class DeeplinkController {
     'games',
     'communaute',
     'categories',
+    'events',
   ])
   handleCategoryHub(@Req() req: Request, @Res() res: Response): void {
     const rawPath = req.path.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -1054,6 +1058,10 @@ export class DeeplinkController {
         title: 'Toutes les Catégories Culturelles',
         desc: 'Accédez à l’ensemble du patrimoine et des trésors Kanto MG.',
       },
+      events: {
+        title: 'Événements & Fanamby Kanto',
+        desc: 'Découvrez les défis culturels, concours et événements communautaires Kanto MG.',
+      },
     };
 
     const info = titles[rawPath] || {
@@ -1079,6 +1087,85 @@ export class DeeplinkController {
         fullQueryString: qs,
         title: `${info.title} — Kanto MG`,
         description: info.desc,
+        content,
+      }),
+    );
+  }
+
+  // ─── 12b. Événements Culturels & Fanamby (/event/:id, /events/:id) ──────────
+
+  @Get(['event/:id', 'events/:id'])
+  async handleEvent(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    let content: DeeplinkContentDetails = {
+      categoryLabel: 'Événement & Fanamby',
+      badge: 'Hetsika Kanto',
+      title: 'Événement Kanto MG',
+      textMg: 'Hetsika sy fifaninanana ara-kolontsaina ao amin’ny Kanto MG.',
+      textFr:
+        'Participez à cet événement culturel et relevez le défi avec la communauté Kanto MG.',
+      author: 'Kanto MG',
+      metaInfo: 'Événement Culturel',
+    };
+
+    if (this.prisma?.event && id) {
+      try {
+        const event = await this.prisma.event.findFirst({
+          where: {
+            OR: [{ id }, { slug: id }],
+            status: { not: 'DRAFT' },
+          },
+          include: {
+            partner: { select: { name: true } },
+          },
+        });
+
+        if (event) {
+          const eventTitle = event.titleFr || event.titleMg;
+          const dateLabel = event.startDate
+            ? new Date(event.startDate).toLocaleDateString('fr-FR', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })
+            : undefined;
+          const metaParts = [event.location, dateLabel].filter(Boolean);
+
+          content = {
+            categoryLabel: 'Événement Culturel',
+            badge: event.category || 'Hetsika Kanto',
+            title: eventTitle,
+            textMg: event.shortDescMg || event.descriptionMg || event.titleMg,
+            textFr: event.shortDescFr || event.descriptionFr || event.titleFr,
+            author: event.partner?.name || 'Kanto MG',
+            metaInfo:
+              metaParts.length > 0
+                ? metaParts.join(' · ')
+                : 'Communauté Kanto MG',
+          };
+        } else {
+          content.isNotFound = true;
+        }
+      } catch (err) {
+        this.logger.warn(`Erreur récupération événement ${id}: ${err}`);
+      }
+    }
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(
+      renderDeeplinkGatewayPage({
+        path: `event/${id}`,
+        fullQueryString: qs,
+        title: content.title
+          ? `${content.title} — Kanto MG`
+          : 'Événement Culturel — Kanto MG',
+        description:
+          content.textFr ||
+          'Découvrez cet événement culturel sur l’application Kanto MG.',
         content,
       }),
     );

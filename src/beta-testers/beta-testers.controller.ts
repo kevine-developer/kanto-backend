@@ -112,6 +112,7 @@ export class BetaTestersController {
     @Res() res: Response,
     @Query('email') email?: string,
     @Query('token') token?: string,
+    @Req() req?: Request,
   ): Promise<void> {
     if (tab === 'feedback') {
       return res.redirect(
@@ -119,6 +120,13 @@ export class BetaTestersController {
         '/feedback' + (email ? `?email=${encodeURIComponent(email)}` : ''),
       );
     }
+
+    const requestPath = (req?.path || '').toLowerCase().replace(/\/+$/, '');
+    const isDownloadRoute =
+      requestPath.endsWith('/download') ||
+      tab === 'download' ||
+      from === 'deeplink' ||
+      Boolean(target);
 
     const [testerCount, config] = await Promise.all([
       this.betaTestersService.getPublicTesterCount(),
@@ -141,7 +149,9 @@ export class BetaTestersController {
           tab === 'download' ||
           tab === 'unsubscribe'
             ? tab
-            : 'register',
+            : isDownloadRoute
+              ? 'download'
+              : 'register',
         initialEmail: email,
         unsubscribeToken: token,
       }),

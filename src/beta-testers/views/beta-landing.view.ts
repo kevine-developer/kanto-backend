@@ -46,6 +46,8 @@ export function renderBetaLandingPage(
     ? escapeHtml(options.errorMessage)
     : '';
   const tokenVal = escapeHtml(options?.unsubscribeToken || '');
+  const fromDeeplink = Boolean(options?.fromDeeplink);
+  const safeTargetPath = sanitizeDeepLinkTargetPath(options?.targetPath);
 
   const countBadgeText =
     count > 0
@@ -67,6 +69,8 @@ export function renderBetaLandingPage(
     emailVal,
     errorVal,
     tokenVal,
+    fromDeeplink,
+    targetPath: escapeHtml(safeTargetPath),
     currentYear,
   });
 
@@ -179,6 +183,27 @@ ${bodyHtml}
 }
 
 export { renderBetaWaitlistScript } from './beta-landing.script.js';
+
+function sanitizeDeepLinkTargetPath(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  let cleaned = raw
+    .trim()
+    .replace(/^kantomg:\/\//i, '')
+    .replace(/^kanto:\/\//i, '');
+  cleaned = cleaned.replace(/^\/+/, '');
+  if (!cleaned) return '';
+  if (
+    /[\r\n\t\0\\]/.test(cleaned) ||
+    cleaned.includes('..') ||
+    /^[a-zA-Z0-9+.-]+:/.test(cleaned)
+  ) {
+    return '';
+  }
+  if (!/^[a-zA-Z0-9_.\-~%!$&'()*+,;=:@/?#]+$/.test(cleaned)) {
+    return '';
+  }
+  return cleaned;
+}
 
 function escapeHtml(str: string): string {
   return str

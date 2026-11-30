@@ -194,6 +194,56 @@ describe('BetaTestersController', () => {
         '/feedback?email=test%40kanto.mg',
       );
     });
+
+    it('doit activer initialTab="download" et la bannière deeplink sur /download?from=deeplink', async () => {
+      const res = {
+        setHeader: jest.fn(),
+        send: jest.fn(),
+      } as unknown as Response;
+      const req = { path: '/download' } as unknown as Request;
+
+      await controller.getBetaLandingPage(
+        'deeplink',
+        'proverbe/prov_123',
+        undefined,
+        res,
+        undefined,
+        undefined,
+        req,
+      );
+
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('data-initial-tab="download"'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('deeplink-download-notice'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('kantomg://proverbe/prov_123'),
+      );
+    });
+
+    it('doit rejeter une cible deeplink malveillante dans targetPath', async () => {
+      const res = {
+        setHeader: jest.fn(),
+        send: jest.fn(),
+      } as unknown as Response;
+      const req = { path: '/download' } as unknown as Request;
+
+      await controller.getBetaLandingPage(
+        'deeplink',
+        'javascript:alert(1)',
+        undefined,
+        res,
+        undefined,
+        undefined,
+        req,
+      );
+
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('javascript:alert'),
+      );
+    });
   });
 
   describe('register', () => {
