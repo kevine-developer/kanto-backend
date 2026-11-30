@@ -309,7 +309,7 @@ export class GeminiContentService {
                 stream: false,
                 store: false,
                 generation_config: {
-                  thinking_level: 'minimal',
+                  thinking_level: 'low',
                   max_output_tokens: 600,
                 },
                 response_format: {
@@ -364,7 +364,7 @@ export class GeminiContentService {
           config: {
             temperature: 0.85,
             responseMimeType: 'application/json',
-            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             abortSignal: controller.signal,
           },
         }),
