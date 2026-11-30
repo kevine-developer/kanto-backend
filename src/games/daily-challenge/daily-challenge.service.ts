@@ -248,7 +248,7 @@ export class DailyChallengeService {
         type: DailyChallengeType.RIDDLE,
         titleFr: 'Défi du jour • Devinette Ancestrale',
         titleMg: 'Fanamby anio • Ankamantatra',
-        badgeLabelFr: 'ANKAMANTATRA • +15 XP',
+        badgeLabelFr: 'DEVINETTE • +15 XP',
         badgeLabelMg: 'ANKAMANTATRA • +15 XP',
         id: question.id,
         promptFr: question.riddleFr || question.riddleMg,

@@ -19,6 +19,8 @@ export interface BetaLandingContentOptions {
   emailVal: string;
   errorVal: string;
   tokenVal: string;
+  fromDeeplink?: boolean;
+  targetPath?: string;
   currentYear: number;
 }
 
@@ -27,15 +29,18 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
     legalBaseUrl,
     supportEmail,
     countBadgeText,
+    initialTab,
     emailVal,
     errorVal,
+    fromDeeplink,
+    targetPath,
     currentYear,
   } = opt;
 
   return `
   ${renderPublicHeader({ activePath: '/', isLanding: true })}
 
-  <main id="main-content">
+  <main id="main-content" data-initial-tab="${initialTab}" data-from-deeplink="${fromDeeplink ? '1' : '0'}">
     <!-- ═══════════════════════════════════════════════════════════════════════ -->
     <!-- OUVERTURE ÉDITORIALE ASYMÉTRIQUE & ACCÈS BÊTA                          -->
     <!-- ═══════════════════════════════════════════════════════════════════════ -->
@@ -274,6 +279,19 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
     <!-- ═══════════════════════════════════════════════════════════════════════ -->
     <section class="section-step section-download-step" id="telechargement" aria-labelledby="step-download-title">
       <div class="step-container">
+        ${
+          fromDeeplink
+            ? `
+        <div class="confirmed-notice" id="deeplink-download-notice" role="status" style="margin-bottom: 20px;">
+          <strong>Lien Kanto détecté :</strong> installez l'application Kanto MG ci-dessous sur Android ou iPhone pour ouvrir directement ce contenu.${
+            targetPath
+              ? ` <a href="kantomg://${targetPath}" class="link-inline" style="margin-left: 6px;">Déjà installée ? Réessayer l'ouverture ↗</a>`
+              : ''
+          }
+        </div>
+        `
+            : ''
+        }
         <div class="step-header">
           <div class="step-header-left">
             <span class="editorial-kicker">Accès aux préversions</span>

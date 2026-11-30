@@ -138,6 +138,10 @@ export function isPublicPagePath(pathname: string): boolean {
     cleanPath === '/confidentialite' ||
     cleanPath === '/mentions-legales' ||
     cleanPath === '/cookies' ||
+    cleanPath === '/download' ||
+    cleanPath === '/rejoindre-beta' ||
+    cleanPath === '/testers' ||
+    cleanPath === '/events' ||
     cleanPath === '/robots.txt' ||
     cleanPath === '/sitemap.xml' ||
     cleanPath === '/llms.txt'
@@ -154,7 +158,9 @@ export function isPublicPagePath(pathname: string): boolean {
     cleanPath.startsWith('/tononkalo') ||
     cleanPath.startsWith('/raki-teny') ||
     cleanPath.startsWith('/histoire') ||
-    cleanPath.startsWith('/feedback')
+    cleanPath.startsWith('/feedback') ||
+    cleanPath.startsWith('/event/') ||
+    cleanPath.startsWith('/events/')
   ) {
     return true;
   }

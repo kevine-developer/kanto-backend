@@ -86,6 +86,19 @@ export function renderBetaWaitlistScript(): string {
     if (cardDlAndroid) cardDlAndroid.classList.add('is-detected');
   }
 
+  // ─── AFFICHAGE DIRECT DE LA SECTION TÉLÉCHARGEMENT (/download / QR) ───────
+  var mainEl = document.getElementById('main-content');
+  var initTabAttr = mainEl ? (mainEl.getAttribute('data-initial-tab') || '') : '';
+  var isDownloadEntry = initTabAttr === 'download' || /\\/download\\/?$/i.test(window.location.pathname || '');
+  if (isDownloadEntry && (!window.location.hash || window.location.hash === '#telechargement')) {
+    var dlSection = document.getElementById('telechargement');
+    if (dlSection && typeof dlSection.scrollIntoView === 'function') {
+      setTimeout(function() {
+        dlSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 90);
+    }
+  }
+
   // ─── BASCULE PLATEFORME : ANDROID (GOOGLE GROUPS) VS IOS (TESTFLIGHT) ─────
   var cardAndroid = document.getElementById('card-android');
   var cardIos = document.getElementById('card-ios');

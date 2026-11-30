@@ -51,7 +51,12 @@ export function renderDeeplinkGatewayPage(
   const nativeSchemeUrl = `kantomg://${cleanPath}${qs}`;
   const canonicalUrl =
     options.canonicalUrl || `https://app-kanto.gastsar.fr/${cleanPath}${qs}`;
-  const downloadUrl = `https://app-kanto.gastsar.fr/download`;
+  const isDownloadGateway =
+    cleanPath.toLowerCase() === 'download' || cleanPath.toLowerCase() === 'app';
+  const targetWithQuery = `${cleanPath}${qs}`;
+  const downloadUrl = isDownloadGateway
+    ? 'https://app-kanto.gastsar.fr/beta#telechargement'
+    : `https://app-kanto.gastsar.fr/download?from=deeplink&target=${encodeURIComponent(targetWithQuery)}`;
 
   const pageTitle =
     options.title || 'Kanto MG • Haisoratra sy Fahendrena Malagasy';
@@ -698,6 +703,14 @@ export function renderDeeplinkGatewayPage(
           <span>Installer l'application Kanto MG</span>
         </a>
       </div>
+
+      ${
+        !isDownloadGateway
+          ? `<p id="deeplink-redirect-status" aria-live="polite" style="display:none; margin-top: 12px; font-size: 12.5px; color: var(--kanto-text-muted); text-align: center;">
+               Ouverture de Kanto MG… Si l'application n'est pas installée, vous allez être redirigé vers l'interface de téléchargement.
+             </p>`
+          : ''
+      }
     </div>
 
     <div class="footer-text">
@@ -718,19 +731,59 @@ export function renderDeeplinkGatewayPage(
 
   <script>
     (function() {
-      var nativeUrl = "${nativeSchemeUrl}";
-      var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      var nativeUrl = ${JSON.stringify(nativeSchemeUrl).replace(/</g, '\\u003c')};
+      var downloadUrl = ${JSON.stringify(downloadUrl).replace(/</g, '\\u003c')};
+      var shouldAutoRedirect = ${isDownloadGateway ? 'false' : 'true'};
+      var ua = navigator.userAgent || '';
+      var isIos = /iPhone|iPad|iPod/i.test(ua);
+      var isAndroid = /Android/i.test(ua);
+      var isMobile = isAndroid || isIos;
+      var isInAppOrThirdPartyIos = /CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|WhatsApp/i.test(ua);
 
-      // Si l'utilisateur est sur smartphone, tentative douce de déclenchement du deep link sans bloquer la vue web
       if (isMobile && nativeUrl) {
-        var triggerTimer = setTimeout(function() {
-          try {
-            window.location.href = nativeUrl;
-          } catch(e) {}
-        }, 120);
+        var statusEl = document.getElementById('deeplink-redirect-status');
+        if (statusEl && shouldAutoRedirect) {
+          statusEl.style.display = 'block';
+        }
 
-        window.addEventListener('pagehide', function() {
-          clearTimeout(triggerTimer);
+        var appOpened = false;
+        var triggerTimer = null;
+        var fallbackTimer = null;
+
+        function markAppOpened() {
+          appOpened = true;
+          if (triggerTimer) clearTimeout(triggerTimer);
+          if (fallbackTimer) clearTimeout(fallbackTimer);
+        }
+
+        // Sur Android (et navigateurs tiers iOS), tenter le schéma natif ;
+        // sur iOS Safari pur, Universal Links aurait déjà ouvert l'app si elle était installée,
+        // donc on évite l'alerte Safari "adresse invalide" avant de rediriger vers /download.
+        if (isAndroid || isInAppOrThirdPartyIos) {
+          triggerTimer = setTimeout(function() {
+            try {
+              window.location.href = nativeUrl;
+            } catch(e) {}
+          }, 120);
+        }
+
+        if (shouldAutoRedirect && downloadUrl) {
+          var delayMs = isIos && !isInAppOrThirdPartyIos ? 800 : 1600;
+          fallbackTimer = setTimeout(function() {
+            if (!appOpened && !document.hidden) {
+              try {
+                window.location.replace(downloadUrl);
+              } catch(e) {
+                window.location.href = downloadUrl;
+              }
+            }
+          }, delayMs);
+        }
+
+        window.addEventListener('pagehide', markAppOpened);
+        window.addEventListener('blur', markAppOpened);
+        document.addEventListener('visibilitychange', function() {
+          if (document.hidden) markAppOpened();
         });
       }
     })();

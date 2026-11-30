@@ -86,7 +86,12 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
           applinks: expect.objectContaining({
             details: expect.arrayContaining([
               expect.objectContaining({
-                paths: expect.arrayContaining(['/p/*', '/u/*']),
+                paths: expect.arrayContaining([
+                  '/p/*',
+                  '/u/*',
+                  '/event/*',
+                  '/events/*',
+                ]),
               }),
             ]),
           }),
@@ -124,6 +129,10 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
       expect(sentHtml).toContain('Les liens de parenté sont comme');
       expect(sentHtml).toContain('kantomg://proverbe/prov_123');
       expect(sentHtml).toContain("Ouvrir dans l'application Kanto");
+      expect(sentHtml).toContain(
+        'https://app-kanto.gastsar.fr/download?from=deeplink&amp;target=proverbe%2Fprov_123',
+      );
+      expect(sentHtml).toContain('var shouldAutoRedirect = true;');
     });
 
     it('doit afficher une page propre si le proverbe est introuvable', async () => {
@@ -328,6 +337,45 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
       expect(sentHtml).toContain('Quiz Géographie Malgache');
       expect(sentHtml).toContain('10 Fanontaniana');
       expect(sentHtml).toContain('kantomg://ugc/deck_1');
+    });
+  });
+
+  describe('7. Événements (/event/:id, /events) et non-boucle /download', () => {
+    it('doit servir la passerelle d événement /event/:id avec redirection téléchargement', async () => {
+      prismaMock.event = {
+        findFirst: jest.fn().mockImplementation(() =>
+          Promise.resolve({
+            id: 'evt_1',
+            slug: 'fety-2026',
+            titleFr: 'Festival Kanto 2026',
+            titleMg: 'Fety Kanto 2026',
+            shortDescFr: 'Grande rencontre culturelle malgache',
+            shortDescMg: 'Fihaonana ara-kolontsaina lehibe',
+            location: 'Antananarivo',
+            startDate: new Date('2026-08-15T10:00:00Z'),
+            partner: { name: 'Kanto Partners' },
+          }),
+        ),
+      };
+
+      mockReq.url = '/event/evt_1';
+      await controller.handleEvent('evt_1', mockReq, mockRes);
+
+      const sentHtml = mockRes.send.mock.calls[0][0];
+      expect(sentHtml).toContain('Festival Kanto 2026');
+      expect(sentHtml).toContain('kantomg://event/evt_1');
+      expect(sentHtml).toContain(
+        'https://app-kanto.gastsar.fr/download?from=deeplink&amp;target=event%2Fevt_1',
+      );
+      expect(sentHtml).toContain('var shouldAutoRedirect = true;');
+    });
+
+    it('ne doit pas créer de boucle de redirection automatique sur /download', () => {
+      mockReq.url = '/download';
+      controller.handleDownload(mockReq, mockRes);
+
+      const sentHtml = mockRes.send.mock.calls[0][0];
+      expect(sentHtml).toContain('var shouldAutoRedirect = false;');
     });
   });
 });
