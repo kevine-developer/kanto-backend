@@ -22,6 +22,8 @@ model User {
   deactivatedAt       DateTime?        // Date de demande de désactivation / suppression
   deletionScheduledAt DateTime?        // Date de suppression définitive (now + 30 jours)
   suspendedUntil      DateTime?        // Date de fin de suspension temporaire
+  uiLocale            String?          @default("fr") // Langue de l'interface préférée ('fr' | 'mg')
+  preferredContentLanguages String[]   @default(["mg", "fr"]) // Langues préférées de consultation des contenus (indépendant de l'UI)
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 

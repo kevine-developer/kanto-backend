@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { UsersService } from './users.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import { UpdateLanguagePreferencesDto } from './dto/update-language-preferences.dto.js';
 import { UploadAvatarDto } from './dto/upload-avatar.dto.js';
 import { AddPasswordDto } from './dto/add-password.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
@@ -51,6 +52,30 @@ export class UsersController {
   @UseGuards(AuthGuard)
   updateMe(@Body() body: UpdateUserDto, @Session() session: UserSession) {
     return this.usersService.updateMe(session.user.id, body);
+  }
+
+  /**
+   * Récupère les préférences linguistiques séparées de l'utilisateur connecté
+   * (uiLocale résolue avec repli admin vs preferredContentLanguages indépendantes).
+   */
+  @Get('me/preferences')
+  @UseGuards(AuthGuard)
+  getMyPreferences(@Session() session: UserSession) {
+    return this.usersService.getMyLanguagePreferences(session.user.id);
+  }
+
+  /**
+   * Met à jour les préférences linguistiques de l'utilisateur connecté
+   * en validant uiLocale contre les langues d'interface actives tout en laissant
+   * preferredContentLanguages totalement indépendantes.
+   */
+  @Patch('me/preferences')
+  @UseGuards(AuthGuard)
+  updateMyPreferences(
+    @Body() body: UpdateLanguagePreferencesDto,
+    @Session() session: UserSession,
+  ) {
+    return this.usersService.updateMyLanguagePreferences(session.user.id, body);
   }
 
   @Post('me/avatar')

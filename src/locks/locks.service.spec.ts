@@ -20,6 +20,10 @@ describe('LocksService — Gestion des langues d’application', () => {
         count: jest.fn(),
       },
       $executeRawUnsafe: jest.fn().mockResolvedValue(1),
+      appUiLanguageConfig: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+      },
     };
 
     redisMock = {
@@ -159,8 +163,33 @@ describe('LocksService — Gestion des langues d’application', () => {
       expect(res.fr).toBe(true);
       expect(res.mg).toBe(false);
       expect(res.activeLanguages).toEqual(['fr']);
+      expect(res.enabledUiLocales).toEqual(['fr']);
+      expect(res.defaultUiLocale).toBe('fr');
       expect(prismaMock.moduleLock.upsert).toHaveBeenCalledTimes(2);
-      expect(redisMock.del).toHaveBeenCalled();
+      expect(redisMock.del).toHaveBeenCalledWith('module_locks:public');
+      expect(redisMock.del).toHaveBeenCalledWith('ui_languages:config');
+    });
+
+    it('permet de définir mg comme langue UI par défaut lorsque fr et mg sont actifs', async () => {
+      prismaMock.appUiLanguageConfig.findUnique.mockResolvedValueOnce({
+        id: 'default',
+        enabledUiLocales: ['fr', 'mg'],
+        defaultUiLocale: 'fr',
+      });
+      prismaMock.moduleLock.upsert.mockResolvedValue({});
+
+      const res = await service.updateAppLanguages({
+        enabledUiLocales: ['fr', 'mg'],
+        defaultUiLocale: 'mg',
+      });
+
+      expect(res.enabledUiLocales).toEqual(['fr', 'mg']);
+      expect(res.defaultUiLocale).toBe('mg');
+      expect(res.defaultLanguage).toBe('mg');
+      // Aucun cache de contenu n'est invalidé
+      expect(redisMock.del).not.toHaveBeenCalledWith(
+        expect.stringMatching(/conte|item|proverb|kabary|learning/i),
+      );
     });
   });
 

@@ -18,6 +18,7 @@ import {
   IsString,
 } from 'class-validator';
 import { LocksService } from './locks.service.js';
+import { UpdateAppUiLanguagesDto } from './dto/update-app-ui-languages.dto.js';
 import { AuthGuard, Roles } from '../auth/index.js';
 import { Throttle } from '@nestjs/throttler';
 
@@ -131,7 +132,7 @@ export class AdminLocksController {
   }
 
   @Put('languages/status')
-  async updateAppLanguages(@Body() body: { fr?: boolean; mg?: boolean }) {
+  async updateAppLanguages(@Body() body: UpdateAppUiLanguagesDto) {
     return this.locksService.updateAppLanguages(body);
   }
 

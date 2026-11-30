@@ -648,9 +648,12 @@ export class AppController {
       return this.locksService.getAppLanguages();
     }
     return {
+      enabledUiLocales: ['fr', 'mg'],
+      defaultUiLocale: 'fr',
       fr: true,
       mg: true,
       activeLanguages: ['fr', 'mg'],
+      defaultLanguage: 'fr',
     };
   }
 }

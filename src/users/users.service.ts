@@ -14,7 +14,17 @@ import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service
 import { ResendService } from '../integrations/resend/resend.service.js';
 import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import { UpdateLanguagePreferencesDto } from './dto/update-language-preferences.dto.js';
 import { DeleteAccountDto } from './dto/delete-account.dto.js';
+import { LocksService } from '../locks/locks.service.js';
+import {
+  type AppUiLanguageConfigDto,
+  formatAppUiLanguageConfig,
+  normalizeLocale,
+  normalizePreferredContentLanguages,
+  parseStrictLocalesList,
+  resolveEffectiveUiLocale,
+} from '../common/utils/language-preferences.util.js';
 import { FriendshipStatus } from '../../generated/prisma/client.js';
 
 @Injectable()
@@ -27,6 +37,8 @@ export class UsersService {
     private readonly resendService: ResendService,
     @Optional()
     private readonly eventNotificationService?: EventNotificationService,
+    @Optional()
+    private readonly locksService?: LocksService,
   ) {}
 
   async getMyStats(userId: string) {
@@ -53,6 +65,8 @@ export class UsersService {
           image: true,
           role: true,
           tier: true,
+          uiLocale: true,
+          preferredContentLanguages: true,
           termsAcceptedAt: true,
           termsVersion: true,
           createdAt: true,
@@ -368,7 +382,149 @@ export class UsersService {
     };
   }
 
+  private async getUiLanguageConfig(): Promise<AppUiLanguageConfigDto> {
+    if (this.locksService) {
+      return this.locksService.getAppLanguages();
+    }
+    try {
+      const stored = await (this.prisma as any).appUiLanguageConfig?.findUnique(
+        {
+          where: { id: 'default' },
+        },
+      );
+      if (stored) {
+        return formatAppUiLanguageConfig(
+          stored.enabledUiLocales,
+          stored.defaultUiLocale,
+        );
+      }
+    } catch {
+      // Fallback par défaut pour contextes sans table config
+    }
+    return formatAppUiLanguageConfig(['fr', 'mg'], 'fr');
+  }
+
+  private async validateUiLocaleIfProvided(
+    uiLocale?: string,
+  ): Promise<'fr' | 'mg' | undefined> {
+    if (uiLocale === undefined) return undefined;
+    const normalized = normalizeLocale(uiLocale);
+    if (!normalized) {
+      throw new BadRequestException(
+        `Langue d'interface invalide : "${uiLocale}". Valeurs autorisées : 'fr', 'mg'.`,
+      );
+    }
+    const config = await this.getUiLanguageConfig();
+    if (!config.enabledUiLocales.includes(normalized)) {
+      throw new BadRequestException(
+        `La langue d'interface "${normalized}" est actuellement désactivée par l'administration.`,
+      );
+    }
+    return normalized;
+  }
+
+  async getMyLanguagePreferences(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        uiLocale: true,
+        preferredContentLanguages: true,
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Utilisateur non trouvé');
+    }
+
+    const config = await this.getUiLanguageConfig();
+    const resolvedUi = resolveEffectiveUiLocale(user.uiLocale, config);
+    const preferredContentLanguages = normalizePreferredContentLanguages(
+      user.preferredContentLanguages,
+    );
+
+    return {
+      uiLocale: resolvedUi.requestedUiLocale,
+      effectiveUiLocale: resolvedUi.effectiveUiLocale,
+      wasFallbackApplied: resolvedUi.wasFallbackApplied,
+      enabledUiLocales: config.enabledUiLocales,
+      defaultUiLocale: config.defaultUiLocale,
+      preferredContentLanguages,
+      primaryContentLanguage: preferredContentLanguages[0],
+    };
+  }
+
+  async updateMyLanguagePreferences(
+    userId: string,
+    dto: UpdateLanguagePreferencesDto,
+  ) {
+    const validatedUiLocale = await this.validateUiLocaleIfProvided(
+      dto.uiLocale,
+    );
+
+    let validatedContentLanguages: ('fr' | 'mg')[] | undefined;
+    if (dto.preferredContentLanguages !== undefined) {
+      validatedContentLanguages = parseStrictLocalesList(
+        dto.preferredContentLanguages,
+        'preferredContentLanguages',
+      );
+      if (validatedContentLanguages.length === 0) {
+        throw new BadRequestException(
+          'Au moins une langue de contenu préférée doit rester sélectionnée.',
+        );
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(validatedUiLocale !== undefined && { uiLocale: validatedUiLocale }),
+        ...(validatedContentLanguages !== undefined && {
+          preferredContentLanguages: validatedContentLanguages,
+        }),
+      },
+      select: {
+        id: true,
+        uiLocale: true,
+        preferredContentLanguages: true,
+      },
+    });
+
+    const config = await this.getUiLanguageConfig();
+    const resolvedUi = resolveEffectiveUiLocale(updated.uiLocale, config);
+    const preferredContentLanguages = normalizePreferredContentLanguages(
+      updated.preferredContentLanguages,
+    );
+
+    return {
+      success: true,
+      uiLocale: resolvedUi.requestedUiLocale,
+      effectiveUiLocale: resolvedUi.effectiveUiLocale,
+      wasFallbackApplied: resolvedUi.wasFallbackApplied,
+      enabledUiLocales: config.enabledUiLocales,
+      defaultUiLocale: config.defaultUiLocale,
+      preferredContentLanguages,
+      primaryContentLanguage: preferredContentLanguages[0],
+    };
+  }
+
   async updateMe(userId: string, dto: UpdateUserDto) {
+    const validatedUiLocale = await this.validateUiLocaleIfProvided(
+      dto.uiLocale,
+    );
+    let validatedContentLanguages: ('fr' | 'mg')[] | undefined;
+    if (dto.preferredContentLanguages !== undefined) {
+      validatedContentLanguages = parseStrictLocalesList(
+        dto.preferredContentLanguages,
+        'preferredContentLanguages',
+      );
+      if (validatedContentLanguages.length === 0) {
+        throw new BadRequestException(
+          'Au moins une langue de contenu préférée doit rester sélectionnée.',
+        );
+      }
+    }
+
     if (dto.email) {
       const normalizedEmail = dto.email.trim().toLowerCase();
       const existingEmailUser = await this.prisma.user.findUnique({
@@ -405,6 +561,10 @@ export class UsersService {
           email: dto.email.trim().toLowerCase(),
           emailVerified: false,
         }),
+        ...(validatedUiLocale !== undefined && { uiLocale: validatedUiLocale }),
+        ...(validatedContentLanguages !== undefined && {
+          preferredContentLanguages: validatedContentLanguages,
+        }),
       },
       select: {
         id: true,
@@ -415,6 +575,8 @@ export class UsersService {
         image: true,
         role: true,
         tier: true,
+        uiLocale: true,
+        preferredContentLanguages: true,
         updatedAt: true,
       },
     });

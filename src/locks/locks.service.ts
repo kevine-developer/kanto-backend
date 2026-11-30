@@ -12,8 +12,15 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service.js';
 import { INITIAL_MODULES } from './constants/initial-modules.constant.js';
+import {
+  type AppUiLanguageConfigDto,
+  type UpdateAppUiLanguageConfigInput,
+  buildNextUiLanguageConfig,
+  formatAppUiLanguageConfig,
+} from '../common/utils/language-preferences.util.js';
 
 const CACHE_KEY_PUBLIC_LOCKS = 'module_locks:public';
+const CACHE_KEY_UI_LANGUAGES = 'ui_languages:config';
 const CACHE_TTL_SECONDS = 300; // 5 minutes
 
 @Injectable()
@@ -32,16 +39,26 @@ export class LocksService implements OnModuleInit {
   }
 
   /**
-   * Garantit de façon idempotente que la colonne isVisible existe en base de données.
+   * Garantit de façon idempotente que les colonnes et tables système UI existent en base de données.
    */
   private async ensureSchemaUpToDate() {
     try {
       await this.prisma.$executeRawUnsafe(`
         ALTER TABLE "module_locks" ADD COLUMN IF NOT EXISTS "isVisible" BOOLEAN NOT NULL DEFAULT true;
         CREATE INDEX IF NOT EXISTS "module_locks_isVisible_idx" ON "module_locks"("isVisible");
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "uiLocale" TEXT DEFAULT 'fr';
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "preferredContentLanguages" TEXT[] NOT NULL DEFAULT ARRAY['mg', 'fr']::TEXT[];
+        CREATE TABLE IF NOT EXISTS "app_ui_language_configs" (
+          "id" TEXT NOT NULL DEFAULT 'default',
+          "enabledUiLocales" TEXT[] NOT NULL DEFAULT ARRAY['fr', 'mg']::TEXT[],
+          "defaultUiLocale" TEXT NOT NULL DEFAULT 'fr',
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "app_ui_language_configs_pkey" PRIMARY KEY ("id")
+        );
       `);
       this.logger.log(
-        '✅ [ModuleLock] Schéma base de données module_locks à jour.',
+        '✅ [ModuleLock] Schéma base de données module_locks & app_ui_language_configs à jour.',
       );
     } catch (err: unknown) {
       this.logger.debug(
@@ -523,8 +540,15 @@ export class LocksService implements OnModuleInit {
     // Invalide le cache public Redis
     try {
       await this.redisService.del(CACHE_KEY_PUBLIC_LOCKS);
+      if (key === 'language:fr' || key === 'language:mg') {
+        await this.redisService.del(CACHE_KEY_UI_LANGUAGES);
+      }
     } catch {
       // Ignorer l'erreur d'invalidation Redis
+    }
+
+    if (key === 'language:fr' || key === 'language:mg') {
+      await this.syncUiConfigFromModuleLocks();
     }
 
     this.logger.log(
@@ -570,8 +594,15 @@ export class LocksService implements OnModuleInit {
     // Invalide le cache public Redis
     try {
       await this.redisService.del(CACHE_KEY_PUBLIC_LOCKS);
+      if (key === 'language:fr' || key === 'language:mg') {
+        await this.redisService.del(CACHE_KEY_UI_LANGUAGES);
+      }
     } catch {
       // Ignorer l'erreur d'invalidation Redis
+    }
+
+    if (key === 'language:fr' || key === 'language:mg') {
+      await this.syncUiConfigFromModuleLocks();
     }
 
     this.logger.log(
@@ -612,8 +643,15 @@ export class LocksService implements OnModuleInit {
     // Invalide le cache public Redis
     try {
       await this.redisService.del(CACHE_KEY_PUBLIC_LOCKS);
+      if (key === 'language:fr' || key === 'language:mg') {
+        await this.redisService.del(CACHE_KEY_UI_LANGUAGES);
+      }
     } catch {
       // Ignorer l'erreur d'invalidation Redis
+    }
+
+    if (key === 'language:fr' || key === 'language:mg') {
+      await this.syncUiConfigFromModuleLocks();
     }
 
     this.logger.log(`🗑️ [ModuleLock] Module supprimé : ${key}`);
@@ -688,14 +726,94 @@ export class LocksService implements OnModuleInit {
     return { url: `/uploads/${safeSubfolder}/${fileName}`, provider: 'local' };
   }
   /**
-   * Retourne l'état d'activation des langues de l'application mobile.
+   * Synchronise AppUiLanguageConfig à partir des verrous module_locks ('language:fr' / 'language:mg')
+   * lorsqu'un administrateur modifie directement un verrou système dans /locks.
    */
-  async getAppLanguages(): Promise<{
-    fr: boolean;
-    mg: boolean;
-    activeLanguages: ('fr' | 'mg')[];
-    defaultLanguage: 'fr' | 'mg';
-  }> {
+  private async syncUiConfigFromModuleLocks(): Promise<void> {
+    if (!this.prisma.appUiLanguageConfig?.upsert) return;
+    try {
+      const [frLock, mgLock, existingConfig] = await Promise.all([
+        this.prisma.moduleLock.findUnique({ where: { key: 'language:fr' } }),
+        this.prisma.moduleLock.findUnique({ where: { key: 'language:mg' } }),
+        this.prisma.appUiLanguageConfig.findUnique({
+          where: { id: 'default' },
+        }),
+      ]);
+
+      const frActive = frLock ? !frLock.isLocked && frLock.isVisible : true;
+      const mgActive = mgLock ? !mgLock.isLocked && mgLock.isVisible : true;
+      const enabled: ('fr' | 'mg')[] = [];
+      if (frActive) enabled.push('fr');
+      if (mgActive) enabled.push('mg');
+      if (enabled.length === 0) return;
+
+      const formatted = formatAppUiLanguageConfig(
+        enabled,
+        existingConfig?.defaultUiLocale,
+      );
+
+      await this.prisma.appUiLanguageConfig.upsert({
+        where: { id: 'default' },
+        create: {
+          id: 'default',
+          enabledUiLocales: formatted.enabledUiLocales,
+          defaultUiLocale: formatted.defaultUiLocale,
+        },
+        update: {
+          enabledUiLocales: formatted.enabledUiLocales,
+          defaultUiLocale: formatted.defaultUiLocale,
+        },
+      });
+    } catch {
+      // Ignorer en environnement sans table dédiée
+    }
+  }
+
+  /**
+   * Retourne l'état d'activation et la langue par défaut de l'INTERFACE (UI uniquement).
+   * N'affecte jamais la disponibilité ou la visibilité des contenus culturels.
+   */
+  async getAppLanguages(skipCache = false): Promise<AppUiLanguageConfigDto> {
+    if (!skipCache) {
+      try {
+        const cached = await this.redisService.get<AppUiLanguageConfigDto>(
+          CACHE_KEY_UI_LANGUAGES,
+        );
+        if (cached && Array.isArray(cached.enabledUiLocales)) {
+          return formatAppUiLanguageConfig(
+            cached.enabledUiLocales,
+            cached.defaultUiLocale ?? cached.defaultLanguage,
+          );
+        }
+      } catch {
+        // Ignorer cache Redis indisponible
+      }
+    }
+
+    try {
+      const storedConfig = await this.prisma.appUiLanguageConfig?.findUnique({
+        where: { id: 'default' },
+      });
+      if (storedConfig) {
+        const formatted = formatAppUiLanguageConfig(
+          storedConfig.enabledUiLocales,
+          storedConfig.defaultUiLocale,
+        );
+        try {
+          await this.redisService.set(
+            CACHE_KEY_UI_LANGUAGES,
+            formatted,
+            CACHE_TTL_SECONDS,
+          );
+        } catch {
+          // Ignorer cache Redis indisponible
+        }
+        return formatted;
+      }
+    } catch {
+      // Fallback silencieux vers moduleLock
+    }
+
     const [frLock, mgLock] = await Promise.all([
       this.prisma.moduleLock.findUnique({ where: { key: 'language:fr' } }),
       this.prisma.moduleLock.findUnique({ where: { key: 'language:mg' } }),
@@ -708,55 +826,74 @@ export class LocksService implements OnModuleInit {
     if (frActive) activeLanguages.push('fr');
     if (mgActive) activeLanguages.push('mg');
 
-    return {
-      fr: frActive,
-      mg: mgActive,
+    const formatted = formatAppUiLanguageConfig(
       activeLanguages,
-      defaultLanguage: frActive ? 'fr' : 'mg',
-    };
+      frActive ? 'fr' : 'mg',
+    );
+
+    if (this.prisma.appUiLanguageConfig?.upsert) {
+      try {
+        await this.prisma.appUiLanguageConfig.upsert({
+          where: { id: 'default' },
+          create: {
+            id: 'default',
+            enabledUiLocales: formatted.enabledUiLocales,
+            defaultUiLocale: formatted.defaultUiLocale,
+          },
+          update: {},
+        });
+      } catch {
+        // Ignorer en cas de mock partiel
+      }
+    }
+
+    try {
+      await this.redisService.set(
+        CACHE_KEY_UI_LANGUAGES,
+        formatted,
+        CACHE_TTL_SECONDS,
+      );
+    } catch {
+      // Ignorer cache Redis indisponible
+    }
+
+    return formatted;
   }
 
   /**
-   * Met à jour l'activation des langues de l'application avec interdiction stricte
-   * de désactiver les deux langues simultanément.
+   * Met à jour la configuration globale des langues de l'INTERFACE (UI uniquement).
+   * - Interdit strictement de désactiver la dernière langue d'interface active.
+   * - Garantit la cohérence de defaultUiLocale avec enabledUiLocales.
+   * - N'affecte ni ne supprime aucun contenu rédigé en français ou en malgache.
    */
-  async updateAppLanguages(data: { fr?: boolean; mg?: boolean }): Promise<{
-    fr: boolean;
-    mg: boolean;
-    activeLanguages: ('fr' | 'mg')[];
-    defaultLanguage: 'fr' | 'mg';
-  }> {
-    const current = await this.getAppLanguages();
+  async updateAppLanguages(
+    data: UpdateAppUiLanguageConfigInput,
+  ): Promise<AppUiLanguageConfigDto> {
+    const current = await this.getAppLanguages(true);
+    const next = buildNextUiLanguageConfig(data, current);
+    const nextFr = next.fr;
+    const nextMg = next.mg;
 
-    const nextFr = data.fr !== undefined ? Boolean(data.fr) : current.fr;
-    const nextMg = data.mg !== undefined ? Boolean(data.mg) : current.mg;
-
-    if (!nextFr && !nextMg) {
-      throw new BadRequestException(
-        "Impossible de désactiver toutes les langues : au moins une langue d'application ('fr' ou 'mg') doit obligatoirement rester active.",
-      );
-    }
-
-    await Promise.all([
+    const ops: Promise<unknown>[] = [
       this.prisma.moduleLock.upsert({
         where: { key: 'language:fr' },
         create: {
           key: 'language:fr',
           type: 'FEATURE',
-          nameFr: 'Langue Française (Application)',
-          nameMg: 'Fiteny Frantsay (Fampiharana)',
+          nameFr: 'Langue Française (Interface UI)',
+          nameMg: 'Fiteny Frantsay (Endrika)',
           isLocked: !nextFr,
           isVisible: nextFr,
           lockReason: nextFr
             ? null
-            : "Langue temporairement désactivée par l'administration",
+            : "Langue d'interface temporairement désactivée par l'administration",
         },
         update: {
           isLocked: !nextFr,
           isVisible: nextFr,
           lockReason: nextFr
             ? null
-            : "Langue temporairement désactivée par l'administration",
+            : "Langue d'interface temporairement désactivée par l'administration",
         },
       }),
       this.prisma.moduleLock.upsert({
@@ -764,41 +901,56 @@ export class LocksService implements OnModuleInit {
         create: {
           key: 'language:mg',
           type: 'FEATURE',
-          nameFr: 'Langue Malagasy (Application)',
-          nameMg: 'Fiteny Malagasy (Fampiharana)',
+          nameFr: 'Langue Malagasy (Interface UI)',
+          nameMg: 'Fiteny Malagasy (Endrika)',
           isLocked: !nextMg,
           isVisible: nextMg,
           lockReason: nextMg
             ? null
-            : "Langue temporairement désactivée par l'administration",
+            : "Langue d'interface temporairement désactivée par l'administration",
         },
         update: {
           isLocked: !nextMg,
           isVisible: nextMg,
           lockReason: nextMg
             ? null
-            : "Langue temporairement désactivée par l'administration",
+            : "Langue d'interface temporairement désactivée par l'administration",
         },
       }),
-    ]);
+    ];
+
+    if (this.prisma.appUiLanguageConfig?.upsert) {
+      ops.push(
+        this.prisma.appUiLanguageConfig.upsert({
+          where: { id: 'default' },
+          create: {
+            id: 'default',
+            enabledUiLocales: next.enabledUiLocales,
+            defaultUiLocale: next.defaultUiLocale,
+          },
+          update: {
+            enabledUiLocales: next.enabledUiLocales,
+            defaultUiLocale: next.defaultUiLocale,
+          },
+        }),
+      );
+    }
+
+    await Promise.all(ops);
 
     try {
-      await this.redisService.del(CACHE_KEY_PUBLIC_LOCKS);
-    } catch {}
+      await Promise.all([
+        this.redisService.del(CACHE_KEY_PUBLIC_LOCKS),
+        this.redisService.del(CACHE_KEY_UI_LANGUAGES),
+      ]);
+    } catch {
+      // Ignorer erreur Redis
+    }
 
     this.logger.log(
-      `🌐 [AppLanguages] Langues mises à jour : FR=${nextFr}, MG=${nextMg}`,
+      `🌐 [AppUiLanguages] Langues UI mises à jour : enabled=${JSON.stringify(next.enabledUiLocales)}, default=${next.defaultUiLocale}`,
     );
 
-    const activeLanguages: ('fr' | 'mg')[] = [];
-    if (nextFr) activeLanguages.push('fr');
-    if (nextMg) activeLanguages.push('mg');
-
-    return {
-      fr: nextFr,
-      mg: nextMg,
-      activeLanguages,
-      defaultLanguage: nextFr ? 'fr' : 'mg',
-    };
+    return next;
   }
 }
