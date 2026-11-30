@@ -48,8 +48,8 @@ export class GeminiAiProviderAdapter implements AiProviderAdapter {
     'gemini-2.5-flash',
     'gemini-3.8-flash',
     'gemini-3.5-flash-lite',
+    'gemini-flash-lite-latest',
     'gemini-flash-latest',
-    'gemini-2.0-flash',
   ].filter((m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx);
 
   constructor() {
@@ -141,6 +141,15 @@ export class GeminiAiProviderAdapter implements AiProviderAdapter {
         }
 
         let hasEmittedDelta = false;
+        const attemptController = new AbortController();
+        const onParentAbort = () => attemptController.abort();
+        signal?.addEventListener('abort', onParentAbort, { once: true });
+
+        // Évite le blocage Undici de 300s si le modèle Gemini ne répond pas avant le 1er chunk
+        const initialTimeoutMs = 15_000;
+        const initialTimer = setTimeout(() => {
+          attemptController.abort();
+        }, initialTimeoutMs);
 
         try {
           const stream = await this.ai.models.generateContentStream({
@@ -150,6 +159,7 @@ export class GeminiAiProviderAdapter implements AiProviderAdapter {
               systemInstruction: options.systemPrompt,
               temperature: options.temperature ?? 0.55,
               maxOutputTokens: options.maxOutputTokens ?? 2500,
+              abortSignal: attemptController.signal,
               ...(functionDeclarations.length > 0
                 ? { tools: [{ functionDeclarations }] }
                 : {}),
@@ -161,8 +171,13 @@ export class GeminiAiProviderAdapter implements AiProviderAdapter {
           const collectedCalls: AiToolCall[] = [];
           const rawModelParts: Part[] = [];
           let callCounter = 0;
+          let timerCleared = false;
 
           for await (const chunk of stream) {
+            if (!timerCleared) {
+              clearTimeout(initialTimer);
+              timerCleared = true;
+            }
             if (signal?.aborted) {
               return;
             }
@@ -237,12 +252,27 @@ export class GeminiAiProviderAdapter implements AiProviderAdapter {
           yield { type: 'done', modelUsed: modelName };
           return;
         } catch (err: unknown) {
-          lastErr = err;
-          const msg = err instanceof Error ? err.message : String(err);
+          clearTimeout(initialTimer);
+          const timedOutLocally =
+            attemptController.signal.aborted && !signal?.aborted;
+          lastErr = timedOutLocally
+            ? new Error(
+                `Délai d'attente dépassé (15s) sur le modèle "${modelName}".`,
+              )
+            : err;
+          const msg =
+            lastErr instanceof Error ? lastErr.message : String(lastErr);
 
           // Ne jamais retenter/basculer si du texte a déjà été envoyé au client SSE
           if (hasEmittedDelta || signal?.aborted) {
-            throw err;
+            throw lastErr;
+          }
+
+          if (timedOutLocally) {
+            this.logger.warn(
+              `[Kanto AI / Gemini] Timeout (15s) sur "${modelName}", bascule immédiate sur le modèle suivant...`,
+            );
+            break;
           }
 
           if (this.isNotFoundError(msg)) {
@@ -266,7 +296,10 @@ export class GeminiAiProviderAdapter implements AiProviderAdapter {
             break;
           }
 
-          throw err;
+          throw lastErr;
+        } finally {
+          clearTimeout(initialTimer);
+          signal?.removeEventListener('abort', onParentAbort);
         }
       }
     }
