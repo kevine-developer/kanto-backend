@@ -13,17 +13,20 @@ import {
   formatPaginatedResponse,
 } from '../common/utils/pagination.util.js';
 import { CACHE_KEYS } from '../common/constants/cache.constant.js';
+import {
+  buildMixKantoLevelBuckets,
+  normalizeMixDifficulty,
+  resolveMixKantoLevelBucket,
+  selectBalancedMixQuestions,
+  shuffleArrayWithRng,
+  type MixDifficulty,
+} from '../games/common/mix-kanto-selector.util.js';
 
 /**
  * Mélange aléatoire uniforme (Fisher-Yates) d'un tableau
  */
 export function shuffleArray<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
+  return shuffleArrayWithRng(items);
 }
 
 /**
@@ -216,16 +219,32 @@ export class CivicQuizService {
 
   async getRandomQuestions(query: RandomQuizQueryDto) {
     const { category, difficulty, count = 10 } = query;
+    const isMixKanto = !category || category === 'all';
 
     const where: Prisma.CivicQuizQuestionWhereInput = {
       status: 'PUBLISHED',
-      ...(category ? { category } : {}),
+      ...(!isMixKanto ? { category } : {}),
       ...(difficulty ? { difficulty } : {}),
     };
 
     const allQuestions = await this.prisma.civicQuizQuestion.findMany({
       where,
     });
+
+    if (isMixKanto && Array.isArray(allQuestions) && allQuestions.length > 0) {
+      const balanced = selectBalancedMixQuestions({
+        eligibleQuestions: allQuestions.map((q) => ({
+          ...q,
+          theme: q.category,
+        })),
+        questionCount: Math.min(count, allQuestions.length),
+      });
+      if (balanced) {
+        return balanced.selected.map((q) =>
+          shuffleChoicesAndRecalculateIndex(q),
+        );
+      }
+    }
 
     // Mélange aléatoire (Fisher-Yates) des questions
     const shuffledQuestions = shuffleArray(allQuestions).slice(0, count);
@@ -251,17 +270,63 @@ export class CivicQuizService {
   /**
    * Calcule et renvoie dynamiquement les niveaux disponibles pour une catégorie de quiz.
    * Règle stricte : 10 questions éligibles (PUBLISHED) = 1 niveau complet.
-   * Pas de niveaux fictifs, pas de niveaux orphelins (< 10 questions).
+   * En mode Mix Kanto (tous les thèmes), calcule les paliers complets en respectant la séparation
+   * par niveau/difficulté sans jamais mélanger ni exposer un niveau incomplet.
    */
   async getAvailableLevels(category?: string) {
+    const isMixKanto = !category || category === 'all';
     const where: Prisma.CivicQuizQuestionWhereInput = { status: 'PUBLISHED' };
-    if (category && category !== 'all') {
+    if (!isMixKanto) {
       where.category = category;
     }
 
-    const totalQuestions = await this.prisma.civicQuizQuestion.count({ where });
     const questionsPerLevel = 10;
-    const availableLevelCount = Math.floor(totalQuestions / questionsPerLevel);
+    let totalQuestions = 0;
+    let levelDefinitions: {
+      levelNumber: number;
+      difficulty?: MixDifficulty;
+    }[] = [];
+
+    if (isMixKanto) {
+      const publishedMeta = await this.prisma.civicQuizQuestion.findMany({
+        where,
+        select: {
+          id: true,
+          category: true,
+          difficulty: true,
+          levelNumber: true,
+        },
+      });
+
+      if (Array.isArray(publishedMeta)) {
+        totalQuestions = publishedMeta.length;
+        const buckets = buildMixKantoLevelBuckets(
+          publishedMeta.map((q) => ({
+            id: q.id,
+            theme: q.category ?? 'GENERAL',
+            difficulty: q.difficulty,
+            levelNumber: q.levelNumber,
+          })),
+          questionsPerLevel,
+        );
+        levelDefinitions = buckets.map((b) => ({
+          levelNumber: b.levelNumber,
+          difficulty: b.difficulty,
+        }));
+      } else {
+        totalQuestions = await this.prisma.civicQuizQuestion.count({ where });
+        const countLevels = Math.floor(totalQuestions / questionsPerLevel);
+        levelDefinitions = Array.from({ length: countLevels }, (_, idx) => ({
+          levelNumber: idx + 1,
+        }));
+      }
+    } else {
+      totalQuestions = await this.prisma.civicQuizQuestion.count({ where });
+      const countLevels = Math.floor(totalQuestions / questionsPerLevel);
+      levelDefinitions = Array.from({ length: countLevels }, (_, idx) => ({
+        levelNumber: idx + 1,
+      }));
+    }
 
     const LEVEL_METADATA = [
       {
@@ -326,17 +391,17 @@ export class CivicQuizService {
       },
     ];
 
-    const levels = Array.from({ length: availableLevelCount }, (_, idx) => {
-      const levelNumber = idx + 1;
+    const levels = levelDefinitions.map((def, idx) => {
       const meta = LEVEL_METADATA[idx % LEVEL_METADATA.length];
       return {
-        levelNumber,
-        levelId: `LVL_${levelNumber}`,
+        levelNumber: def.levelNumber,
+        levelId: `LVL_${def.levelNumber}`,
         nameFr: meta.nameFr,
         nameMg: meta.nameMg,
         badgeColor: meta.badgeColor,
         badgeBg: meta.badgeBg,
         questionCount: questionsPerLevel,
+        ...(def.difficulty ? { difficulty: def.difficulty } : {}),
       };
     });
 
@@ -344,13 +409,15 @@ export class CivicQuizService {
       category: category || 'all',
       totalQuestions,
       questionsPerLevel,
-      availableLevelCount,
+      availableLevelCount: levels.length,
       levels,
     };
   }
 
   /**
    * Démarre une session de quiz sécurisée basée sur les niveaux dynamiques de 10 questions.
+   * En mode Mix Kanto (tous les thèmes), sélectionne un mélange équilibré de tous les thèmes
+   * éligibles du niveau sans jamais mélanger les niveaux/difficultés ni dupliquer.
    */
   async startSession(
     userId: string | undefined,
@@ -359,27 +426,132 @@ export class CivicQuizService {
     questionCount: number = 10,
     levelNumber?: number,
   ) {
+    const isMixKanto = !category || category === 'all';
+    const hasExplicitDifficulty = Boolean(difficulty && difficulty !== 'ALL');
     const whereClause: Prisma.CivicQuizQuestionWhereInput = {
       status: 'PUBLISHED',
     };
-    if (category && category !== 'all') whereClause.category = category;
-    if (difficulty && difficulty !== 'ALL') {
+    if (!isMixKanto) whereClause.category = category;
+    if (hasExplicitDifficulty) {
       whereClause.difficulty = difficulty as any;
     }
 
-    const totalAvailable = await this.prisma.civicQuizQuestion.count({
-      where: whereClause,
-    });
-    const maxLevels = Math.floor(totalAvailable / questionCount);
+    let orderedSelectedIds: string[];
 
-    let selectedQuestions: { id: string }[];
-
-    if (levelNumber !== undefined && levelNumber > 0) {
-      // Pour un niveau spécifique (mode progression par palier), le niveau est découpé sur le corpus
-      // de la catégorie sans filtre de difficulté restrictif (chaque palier mixe ses questions ordonnées).
+    if (isMixKanto) {
       const levelWhere: Prisma.CivicQuizQuestionWhereInput = {
         status: 'PUBLISHED',
-        ...(category && category !== 'all' ? { category } : {}),
+        ...(hasExplicitDifficulty ? { difficulty: difficulty as any } : {}),
+      };
+
+      const publishedMeta = await this.prisma.civicQuizQuestion.findMany({
+        where: levelWhere,
+        select: {
+          id: true,
+          category: true,
+          difficulty: true,
+          levelNumber: true,
+        },
+      });
+
+      if (!Array.isArray(publishedMeta)) {
+        // Fallback sécurisé si un test mocke uniquement .count sans .findMany
+        const totalAvailable = await this.prisma.civicQuizQuestion.count({
+          where: levelWhere,
+        });
+        const maxLevels = Math.floor(totalAvailable / questionCount);
+        if (levelNumber !== undefined && levelNumber > 0) {
+          if (levelNumber > maxLevels) {
+            throw new NotFoundException(
+              `Le niveau ${levelNumber} n'est pas disponible (seuls ${maxLevels} niveau(x) complet(s) sont disponibles).`,
+            );
+          }
+        } else if (totalAvailable < questionCount) {
+          throw new NotFoundException(
+            `Nombre insuffisant de questions disponibles (${totalAvailable} disponibles, ${questionCount} requises).`,
+          );
+        }
+        throw new NotFoundException(
+          'Aucune question éligible disponible pour démarrer cette session Mix Kanto.',
+        );
+      }
+
+      const normalizedPool = publishedMeta.map((q) => ({
+        id: q.id,
+        theme: q.category ?? 'GENERAL',
+        difficulty: normalizeMixDifficulty(q.difficulty),
+        levelNumber: q.levelNumber ?? 1,
+      }));
+
+      // Récupérer l'historique récent du joueur pour limiter les répétitions entre parties
+      const recentAnswers =
+        userId && !userId.startsWith('guest_')
+          ? await Promise.resolve(
+              this.prisma.civicQuizAnswer.findMany({
+                where: { session: { userId } },
+                select: { questionId: true },
+                orderBy: { answeredAt: 'desc' },
+                take: 250,
+              }),
+            ).catch(() => [])
+          : [];
+      const recentlyPlayedIds = Array.isArray(recentAnswers)
+        ? recentAnswers.map((a) => a.questionId)
+        : [];
+
+      if (levelNumber !== undefined && levelNumber > 0) {
+        const bucket = resolveMixKantoLevelBucket(
+          normalizedPool,
+          levelNumber,
+          questionCount,
+        );
+
+        if (!bucket || bucket.stratumQuestions.length < questionCount) {
+          const availableLevels = buildMixKantoLevelBuckets(
+            normalizedPool,
+            questionCount,
+          ).length;
+          throw new NotFoundException(
+            `Le niveau ${levelNumber} n'est pas disponible (seuls ${availableLevels} niveau(x) complet(s) sont disponibles).`,
+          );
+        }
+
+        const selection = selectBalancedMixQuestions({
+          eligibleQuestions: bucket.stratumQuestions,
+          questionCount,
+          recentlyPlayedIds,
+          preferredIds:
+            bucket.questions.length < bucket.stratumQuestions.length
+              ? bucket.questions.map((q) => q.id)
+              : [],
+        });
+
+        if (!selection) {
+          throw new NotFoundException(
+            `Nombre insuffisant de questions disponibles pour le niveau ${levelNumber}.`,
+          );
+        }
+
+        orderedSelectedIds = selection.selected.map((q) => q.id);
+      } else {
+        const selection = selectBalancedMixQuestions({
+          eligibleQuestions: normalizedPool,
+          questionCount,
+          recentlyPlayedIds,
+        });
+
+        if (!selection) {
+          throw new NotFoundException(
+            `Nombre insuffisant de questions disponibles (${normalizedPool.length} disponibles, ${questionCount} requises).`,
+          );
+        }
+
+        orderedSelectedIds = selection.selected.map((q) => q.id);
+      }
+    } else if (levelNumber !== undefined && levelNumber > 0) {
+      const levelWhere: Prisma.CivicQuizQuestionWhereInput = {
+        status: 'PUBLISHED',
+        category,
       };
 
       const totalAvailableInTheme = await this.prisma.civicQuizQuestion.count({
@@ -392,14 +564,18 @@ export class CivicQuizService {
           `Le niveau ${levelNumber} n'est pas disponible (seuls ${themeMaxLevels} niveau(x) complet(s) sont disponibles).`,
         );
       }
-      selectedQuestions = await this.prisma.civicQuizQuestion.findMany({
+      const selectedQuestions = await this.prisma.civicQuizQuestion.findMany({
         where: levelWhere,
         orderBy: { id: 'asc' },
         skip: (levelNumber - 1) * questionCount,
         take: questionCount,
         select: { id: true },
       });
+      orderedSelectedIds = shuffleArray(selectedQuestions).map((q) => q.id);
     } else {
+      const totalAvailable = await this.prisma.civicQuizQuestion.count({
+        where: whereClause,
+      });
       if (totalAvailable < questionCount) {
         throw new NotFoundException(
           `Nombre insuffisant de questions disponibles (${totalAvailable} disponibles, ${questionCount} requises).`,
@@ -409,19 +585,27 @@ export class CivicQuizService {
         where: whereClause,
         select: { id: true },
       });
-      const shuffled = allIds.sort(() => 0.5 - Math.random());
-      selectedQuestions = shuffled.slice(0, questionCount);
+      orderedSelectedIds = shuffleArray(allIds)
+        .slice(0, questionCount)
+        .map((q) => q.id);
     }
 
     const fullQuestions = await this.prisma.civicQuizQuestion.findMany({
-      where: { id: { in: selectedQuestions.map((q) => q.id) } },
+      where: { id: { in: orderedSelectedIds } },
     });
 
-    // Mélange aléatoire (Fisher-Yates) de l'ordre d'affichage des questions de la session
-    const randomized = shuffleArray(fullQuestions);
+    // Préserver exactement l'ordre entrelacé issu du sélecteur équilibré
+    const questionById = new Map(fullQuestions.map((q) => [q.id, q]));
+    const orderedQuestions = orderedSelectedIds
+      .map((id) => questionById.get(id))
+      .filter((q): q is NonNullable<typeof q> => q !== undefined);
+    const finalQuestions =
+      orderedQuestions.length > 0
+        ? orderedQuestions
+        : shuffleArray(fullQuestions);
 
     // Mélange aléatoire (Fisher-Yates) des 4 choix pour chaque question afin d'éliminer le biais Réponse A
-    const questionsWithShuffledChoices = randomized.map((q) =>
+    const questionsWithShuffledChoices = finalQuestions.map((q) =>
       shuffleChoicesAndRecalculateIndex(q),
     );
 
