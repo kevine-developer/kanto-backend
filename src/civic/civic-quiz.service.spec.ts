@@ -486,5 +486,173 @@ describe('CivicQuizService', () => {
         expect(result.correctIndex).toBe(3);
       });
     });
+
+    describe('Mix Kanto — Sélection équilibrée multi-thèmes et compatibilité', () => {
+      const buildMockCorpus = () => {
+        const themes = [
+          'coutumes_fady',
+          'histoire_royaumes',
+          'geographie_regions',
+          'enigmes_sagesse',
+        ];
+        const lvl1 = themes.flatMap((category) =>
+          Array.from({ length: 10 }, (_, idx) => ({
+            id: `l1_${category}_${idx + 1}`,
+            category,
+            difficulty: 'EASY',
+            levelNumber: 1,
+            prompt: `Q L1 ${category} ${idx + 1}`,
+            choices: ['A', 'B', 'C', 'D'],
+            answerIndex: 0,
+            explanation: 'Exp',
+          })),
+        );
+        const lvl2 = themes.flatMap((category) =>
+          Array.from({ length: 5 }, (_, idx) => ({
+            id: `l2_${category}_${idx + 1}`,
+            category,
+            difficulty: 'MEDIUM',
+            levelNumber: 2,
+            prompt: `Q L2 ${category} ${idx + 1}`,
+            choices: ['A', 'B', 'C', 'D'],
+            answerIndex: 0,
+            explanation: 'Exp',
+          })),
+        );
+        const lvl3Incomplete = Array.from({ length: 4 }, (_, idx) => ({
+          id: `l3_partial_${idx + 1}`,
+          category: 'geographie_regions',
+          difficulty: 'HARD',
+          levelNumber: 3,
+          prompt: `Q L3 ${idx + 1}`,
+          choices: ['A', 'B', 'C', 'D'],
+          answerIndex: 0,
+          explanation: 'Exp',
+        }));
+        return [...lvl1, ...lvl2, ...lvl3Incomplete];
+      };
+
+      it('expose uniquement les niveaux complets et exclut les niveaux insuffisants (Cas D)', async () => {
+        const corpus = buildMockCorpus();
+        (prismaMock.civicQuizQuestion.findMany as jest.Mock).mockResolvedValue(
+          corpus.map(({ id, category, difficulty, levelNumber }) => ({
+            id,
+            category,
+            difficulty,
+            levelNumber,
+          })),
+        );
+
+        const res = await service.getAvailableLevels('all');
+        expect(res.availableLevelCount).toBe(2);
+        expect(res.levels.map((l) => l.levelNumber)).toEqual([1, 2]);
+      });
+
+      it('génère un niveau 1 équilibré entre les 4 thèmes (3, 3, 2, 2) sans doublon ni saut de niveau', async () => {
+        const corpus = buildMockCorpus();
+        (prismaMock.civicQuizQuestion.findMany as jest.Mock)
+          .mockResolvedValueOnce(
+            corpus.map(({ id, category, difficulty, levelNumber }) => ({
+              id,
+              category,
+              difficulty,
+              levelNumber,
+            })),
+          )
+          .mockImplementationOnce(async ({ where }: any) => {
+            const ids = new Set(where.id.in);
+            return corpus.filter((q) => ids.has(q.id));
+          });
+        (prismaMock.civicQuizSession.create as jest.Mock).mockResolvedValue({
+          id: 'sess_mix_1',
+          totalQuestions: 10,
+        });
+
+        const result = await service.startSession('usr_mix', 'all', undefined, 10, 1);
+        expect(result.questions).toHaveLength(10);
+
+        // Aucune question d'un autre niveau
+        expect(result.questions.every((q: any) => q.levelNumber === 1)).toBe(true);
+        // Aucun doublon
+        expect(new Set(result.questions.map((q) => q.id)).size).toBe(10);
+
+        // Répartition équilibrée (3, 3, 2, 2)
+        const dist = new Map<string, number>();
+        for (const q of result.questions) {
+          dist.set(q.category, (dist.get(q.category) ?? 0) + 1);
+        }
+        expect(dist.size).toBe(4);
+        expect(Array.from(dist.values()).sort((a, b) => b - a)).toEqual([
+          3, 3, 2, 2,
+        ]);
+      });
+
+      it('évite les questions déjà jouées lors d une nouvelle partie du même niveau', async () => {
+        const corpus = buildMockCorpus();
+        const corpusMeta = corpus.map(
+          ({ id, category, difficulty, levelNumber }) => ({
+            id,
+            category,
+            difficulty,
+            levelNumber,
+          }),
+        );
+
+        // Partie 1 : aucune question déjà jouée
+        (prismaMock.civicQuizQuestion.findMany as jest.Mock)
+          .mockResolvedValueOnce(corpusMeta)
+          .mockImplementationOnce(async ({ where }: any) => {
+            const ids = new Set(where.id.in);
+            return corpus.filter((q) => ids.has(q.id));
+          });
+        (prismaMock.civicQuizAnswer.findMany as jest.Mock).mockResolvedValueOnce(
+          [],
+        );
+        (prismaMock.civicQuizSession.create as jest.Mock).mockResolvedValueOnce({
+          id: 'sess_mix_1',
+          totalQuestions: 10,
+        });
+
+        const game1 = await service.startSession('usr_mix', 'all', undefined, 10, 1);
+        const game1QuestionIds = game1.questions.map((q) => q.id);
+
+        // Partie 2 : les 10 questions équilibrées de la Partie 1 sont dans l'historique utilisateur
+        (prismaMock.civicQuizQuestion.findMany as jest.Mock)
+          .mockResolvedValueOnce(corpusMeta)
+          .mockImplementationOnce(async ({ where }: any) => {
+            const ids = new Set(where.id.in);
+            return corpus.filter((q) => ids.has(q.id));
+          });
+        (prismaMock.civicQuizAnswer.findMany as jest.Mock).mockResolvedValueOnce(
+          game1QuestionIds.map((questionId) => ({ questionId })),
+        );
+        (prismaMock.civicQuizSession.create as jest.Mock).mockResolvedValueOnce({
+          id: 'sess_mix_2',
+          totalQuestions: 10,
+        });
+
+        const game2 = await service.startSession('usr_mix', 'all', undefined, 10, 1);
+        const alreadyPlayedSet = new Set(game1QuestionIds);
+        const repeated = game2.questions.filter((q) => alreadyPlayedSet.has(q.id));
+        expect(repeated).toHaveLength(0);
+        expect(new Set(game2.questions.map((q) => q.category)).size).toBe(4);
+      });
+
+      it('rejette avec NotFoundException si un niveau insuffisant (Cas D) est demandé', async () => {
+        const corpus = buildMockCorpus();
+        (prismaMock.civicQuizQuestion.findMany as jest.Mock).mockResolvedValueOnce(
+          corpus.map(({ id, category, difficulty, levelNumber }) => ({
+            id,
+            category,
+            difficulty,
+            levelNumber,
+          })),
+        );
+
+        await expect(
+          service.startSession('usr_mix', 'all', undefined, 10, 3),
+        ).rejects.toThrow(NotFoundException);
+      });
+    });
   });
 });

@@ -28,6 +28,10 @@ import {
   MULTIPLAYER_CONFIG,
   calculateLobbyExpiresAt,
 } from './multiplayer.constants.js';
+import {
+  selectBalancedMixQuestions,
+  shuffleArrayWithRng,
+} from '../common/mix-kanto-selector.util.js';
 
 /**
  * Mélange pseudo-aléatoire déterministe (Fisher-Yates basé sur une graine textuelle).
@@ -294,37 +298,68 @@ export class MultiplayerService {
 
     if (normalizedGameType === 'TRUE_FALSE') {
       const validTfThemes = ['GEN', 'CULT', 'GEO', 'HIST', 'LITT', 'PROV'];
-      let available: { id: string }[] = [];
 
-      if (cleanTheme !== 'ALL' && validTfThemes.includes(cleanTheme)) {
-        available = await this.prisma.trueFalseQuestion.findMany({
+      if (cleanTheme === 'ALL' || !validTfThemes.includes(cleanTheme)) {
+        const allTf = await this.prisma.trueFalseQuestion.findMany({
+          where: { status: 'PUBLISHED' },
+          select: { id: true, theme: true, difficulty: true },
+        });
+        const balanced =
+          Array.isArray(allTf) && allTf.length > 0
+            ? selectBalancedMixQuestions({
+                eligibleQuestions: allTf.map((q) => ({
+                  id: q.id,
+                  theme: q.theme ?? 'GEN',
+                  difficulty: q.difficulty,
+                })),
+                questionCount: Math.min(totalQuestions, allTf.length),
+              })
+            : null;
+        selectedIds = balanced
+          ? balanced.selected.map((q) => q.id)
+          : shuffleArrayWithRng(allTf || [])
+              .slice(0, totalQuestions)
+              .map((q) => q.id);
+      } else {
+        const available = await this.prisma.trueFalseQuestion.findMany({
           where: { status: 'PUBLISHED', theme: cleanTheme as any },
-          select: { id: true },
+          select: { id: true, theme: true },
         });
-      }
 
-      // Si pas assez de questions avec le thème, ou si theme === 'ALL'
-      if (available.length < totalQuestions) {
-        const remainingNeeded = totalQuestions - available.length;
-        const existingIds = available.map((q) => q.id);
-        const additional = await this.prisma.trueFalseQuestion.findMany({
-          where: {
-            status: 'PUBLISHED',
-            id: { notIn: existingIds },
-          },
-          select: { id: true },
-        });
-        const shuffledAdditional = [...(additional || [])].sort(
-          () => Math.random() - 0.5,
-        );
-        available = [
-          ...available,
-          ...shuffledAdditional.slice(0, remainingNeeded),
-        ];
+        // Si pas assez de questions dans ce thème, compléter de façon équilibrée sur d'autres thèmes
+        if (available.length < totalQuestions) {
+          const remainingNeeded = totalQuestions - available.length;
+          const existingIds = available.map((q) => q.id);
+          const additional = await this.prisma.trueFalseQuestion.findMany({
+            where: {
+              status: 'PUBLISHED',
+              id: { notIn: existingIds },
+            },
+            select: { id: true, theme: true },
+          });
+          const balancedAdditional =
+            Array.isArray(additional) && additional.length > 0
+              ? selectBalancedMixQuestions({
+                  eligibleQuestions: additional.map((q) => ({
+                    id: q.id,
+                    theme: q.theme ?? 'GEN',
+                  })),
+                  questionCount: Math.min(remainingNeeded, additional.length),
+                })
+              : null;
+          const pickedAdditionalIds = balancedAdditional
+            ? balancedAdditional.selected.map((q) => q.id)
+            : shuffleArrayWithRng(additional || [])
+                .slice(0, remainingNeeded)
+                .map((q) => q.id);
+          const mergedIds = [...existingIds, ...pickedAdditionalIds];
+          selectedIds = shuffleArrayWithRng(mergedIds).slice(0, totalQuestions);
+        } else {
+          selectedIds = shuffleArrayWithRng(available)
+            .slice(0, totalQuestions)
+            .map((q) => q.id);
+        }
       }
-
-      const shuffled = [...(available || [])].sort(() => Math.random() - 0.5);
-      selectedIds = shuffled.slice(0, totalQuestions).map((q) => q.id);
     } else if (normalizedGameType === 'QUIZ') {
       // Mapping des clés de thèmes vers les catégories possibles en base
       const QUIZ_THEME_CATEGORIES: Record<string, string[]> = {
@@ -355,40 +390,71 @@ export class MultiplayerService {
       };
 
       const categories = QUIZ_THEME_CATEGORIES[cleanTheme] || null;
-      let available: { id: string }[] = [];
 
-      if (cleanTheme !== 'ALL' && categories && categories.length > 0) {
-        available = await this.prisma.civicQuizQuestion.findMany({
+      if (cleanTheme === 'ALL' || !categories || categories.length === 0) {
+        const allQuiz = await this.prisma.civicQuizQuestion.findMany({
+          where: { status: 'PUBLISHED' },
+          select: { id: true, category: true, difficulty: true },
+        });
+        const balanced =
+          Array.isArray(allQuiz) && allQuiz.length > 0
+            ? selectBalancedMixQuestions({
+                eligibleQuestions: allQuiz.map((q) => ({
+                  id: q.id,
+                  theme: q.category ?? 'GENERAL',
+                  difficulty: q.difficulty,
+                })),
+                questionCount: Math.min(totalQuestions, allQuiz.length),
+              })
+            : null;
+        selectedIds = balanced
+          ? balanced.selected.map((q) => q.id)
+          : shuffleArrayWithRng(allQuiz || [])
+              .slice(0, totalQuestions)
+              .map((q) => q.id);
+      } else {
+        const available = await this.prisma.civicQuizQuestion.findMany({
           where: {
             status: 'PUBLISHED',
             category: { in: categories },
           },
-          select: { id: true },
+          select: { id: true, category: true },
         });
-      }
 
-      // Si pas assez de questions avec le thème, ou si theme === 'ALL'
-      if (available.length < totalQuestions) {
-        const remainingNeeded = totalQuestions - available.length;
-        const existingIds = available.map((q) => q.id);
-        const additional = await this.prisma.civicQuizQuestion.findMany({
-          where: {
-            status: 'PUBLISHED',
-            id: { notIn: existingIds },
-          },
-          select: { id: true },
-        });
-        const shuffledAdditional = [...additional].sort(
-          () => Math.random() - 0.5,
-        );
-        available = [
-          ...available,
-          ...shuffledAdditional.slice(0, remainingNeeded),
-        ];
+        // Si pas assez de questions dans ce thème, compléter équitablement depuis les autres thèmes
+        if (available.length < totalQuestions) {
+          const remainingNeeded = totalQuestions - available.length;
+          const existingIds = available.map((q) => q.id);
+          const additional = await this.prisma.civicQuizQuestion.findMany({
+            where: {
+              status: 'PUBLISHED',
+              id: { notIn: existingIds },
+            },
+            select: { id: true, category: true },
+          });
+          const balancedAdditional =
+            Array.isArray(additional) && additional.length > 0
+              ? selectBalancedMixQuestions({
+                  eligibleQuestions: additional.map((q) => ({
+                    id: q.id,
+                    theme: q.category ?? 'GENERAL',
+                  })),
+                  questionCount: Math.min(remainingNeeded, additional.length),
+                })
+              : null;
+          const pickedAdditionalIds = balancedAdditional
+            ? balancedAdditional.selected.map((q) => q.id)
+            : shuffleArrayWithRng(additional || [])
+                .slice(0, remainingNeeded)
+                .map((q) => q.id);
+          const mergedIds = [...existingIds, ...pickedAdditionalIds];
+          selectedIds = shuffleArrayWithRng(mergedIds).slice(0, totalQuestions);
+        } else {
+          selectedIds = shuffleArrayWithRng(available)
+            .slice(0, totalQuestions)
+            .map((q) => q.id);
+        }
       }
-
-      const shuffled = [...available].sort(() => Math.random() - 0.5);
-      selectedIds = shuffled.slice(0, totalQuestions).map((q) => q.id);
     } else {
       const available = await this.prisma.missingWordQuestion.findMany({
         where: { status: 'PUBLISHED' },

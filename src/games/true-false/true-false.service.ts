@@ -20,6 +20,14 @@ import {
   CACHE_KEYS,
   CACHE_TTL,
 } from '../../common/constants/cache.constant.js';
+import {
+  buildMixKantoLevelBuckets,
+  normalizeMixDifficulty,
+  resolveMixKantoLevelBucket,
+  selectBalancedMixQuestions,
+  shuffleArrayWithRng,
+  type MixDifficulty,
+} from '../common/mix-kanto-selector.util.js';
 
 @Injectable()
 export class TrueFalseService {
@@ -43,14 +51,60 @@ export class TrueFalseService {
    * Pas de niveaux fictifs, pas de niveaux orphelins (< 10 questions).
    */
   async getAvailableLevels(theme?: string) {
+    const cleanTheme = theme ? theme.toUpperCase() : 'ALL';
+    const isMixKanto = !theme || cleanTheme === 'ALL';
     const where: Prisma.TrueFalseQuestionWhereInput = { status: 'PUBLISHED' };
-    if (theme && theme !== 'ALL') {
-      where.theme = theme as TrueFalseTheme;
+    if (!isMixKanto) {
+      where.theme = cleanTheme as TrueFalseTheme;
     }
 
-    const totalQuestions = await this.prisma.trueFalseQuestion.count({ where });
     const questionsPerLevel = 10;
-    const availableLevelCount = Math.floor(totalQuestions / questionsPerLevel);
+    let totalQuestions = 0;
+    let levelDefinitions: {
+      levelNumber: number;
+      difficulty?: MixDifficulty;
+    }[] = [];
+
+    if (isMixKanto) {
+      const publishedMeta = await this.prisma.trueFalseQuestion.findMany({
+        where,
+        select: {
+          id: true,
+          theme: true,
+          difficulty: true,
+          levelNumber: true,
+        },
+      });
+
+      if (Array.isArray(publishedMeta)) {
+        totalQuestions = publishedMeta.length;
+        const buckets = buildMixKantoLevelBuckets(
+          publishedMeta.map((q) => ({
+            id: q.id,
+            theme: q.theme ?? 'GEN',
+            difficulty: q.difficulty,
+            levelNumber: q.levelNumber,
+          })),
+          questionsPerLevel,
+        );
+        levelDefinitions = buckets.map((b) => ({
+          levelNumber: b.levelNumber,
+          difficulty: b.difficulty,
+        }));
+      } else {
+        totalQuestions = await this.prisma.trueFalseQuestion.count({ where });
+        const countLevels = Math.floor(totalQuestions / questionsPerLevel);
+        levelDefinitions = Array.from({ length: countLevels }, (_, idx) => ({
+          levelNumber: idx + 1,
+        }));
+      }
+    } else {
+      totalQuestions = await this.prisma.trueFalseQuestion.count({ where });
+      const countLevels = Math.floor(totalQuestions / questionsPerLevel);
+      levelDefinitions = Array.from({ length: countLevels }, (_, idx) => ({
+        levelNumber: idx + 1,
+      }));
+    }
 
     const LEVEL_METADATA = [
       {
@@ -115,17 +169,17 @@ export class TrueFalseService {
       },
     ];
 
-    const levels = Array.from({ length: availableLevelCount }, (_, idx) => {
-      const levelNumber = idx + 1;
+    const levels = levelDefinitions.map((def, idx) => {
       const meta = LEVEL_METADATA[idx % LEVEL_METADATA.length];
       return {
-        levelNumber,
-        levelId: `LVL_${levelNumber}`,
+        levelNumber: def.levelNumber,
+        levelId: `LVL_${def.levelNumber}`,
         nameFr: meta.nameFr,
         nameMg: meta.nameMg,
         badgeColor: meta.badgeColor,
         badgeBg: meta.badgeBg,
         questionCount: questionsPerLevel,
+        ...(def.difficulty ? { difficulty: def.difficulty } : {}),
       };
     });
 
@@ -133,7 +187,7 @@ export class TrueFalseService {
       theme: theme || 'ALL',
       totalQuestions,
       questionsPerLevel,
-      availableLevelCount,
+      availableLevelCount: levels.length,
       levels,
     };
   }
@@ -141,6 +195,8 @@ export class TrueFalseService {
   /**
    * Démarre une session de jeu sécurisée.
    * Les questions renvoyées au client sont débarrassées du champ 'isTrue' et des 'explanations'.
+   * En mode Mix Kanto (`ALL`), sélectionne un mélange équilibré entre tous les thèmes éligibles
+   * du niveau/difficulté sans jamais mélanger les niveaux ou difficultés.
    */
   async startSession(
     userId?: string,
@@ -149,47 +205,176 @@ export class TrueFalseService {
     questionCount: number = 10,
     levelNumber?: number,
   ) {
+    const cleanTheme = theme ? theme.toUpperCase() : 'ALL';
+    const isMixKanto = !theme || cleanTheme === 'ALL';
     const where: Prisma.TrueFalseQuestionWhereInput = { status: 'PUBLISHED' };
-    if (theme && theme !== 'ALL') {
-      where.theme = theme as TrueFalseTheme;
+    if (!isMixKanto) {
+      where.theme = cleanTheme as TrueFalseTheme;
     }
 
-    const totalAvailable = await this.prisma.trueFalseQuestion.count({
-      where,
-    });
-    const maxLevels = Math.floor(totalAvailable / questionCount);
+    const validDifficulties = ['EASY', 'MEDIUM', 'HARD', 'EXPERT'];
+    const normalizedInputDifficulty = difficulty
+      ? difficulty.trim().toUpperCase()
+      : undefined;
+    const hasExplicitDifficulty = Boolean(
+      normalizedInputDifficulty &&
+      validDifficulties.includes(normalizedInputDifficulty),
+    );
 
     let selectedIds: string[];
+    let inferredDifficulty: DifficultyLevel | undefined;
 
-    if (levelNumber !== undefined && levelNumber > 0) {
-      if (levelNumber > maxLevels) {
+    if (isMixKanto) {
+      const mixWhere: Prisma.TrueFalseQuestionWhereInput = {
+        status: 'PUBLISHED',
+        ...(levelNumber === undefined && hasExplicitDifficulty
+          ? { difficulty: normalizedInputDifficulty as DifficultyLevel }
+          : {}),
+      };
+
+      const publishedMeta = await this.prisma.trueFalseQuestion.findMany({
+        where: mixWhere,
+        select: {
+          id: true,
+          theme: true,
+          difficulty: true,
+          levelNumber: true,
+        },
+      });
+
+      if (!Array.isArray(publishedMeta)) {
+        const totalAvailable = await this.prisma.trueFalseQuestion.count({
+          where: mixWhere,
+        });
+        const maxLevels = Math.floor(totalAvailable / questionCount);
+        if (levelNumber !== undefined && levelNumber > 0) {
+          if (levelNumber > maxLevels) {
+            throw new NotFoundException(
+              `Le niveau ${levelNumber} n'est pas disponible pour ce thème (seuls ${maxLevels} niveau(x) complet(s) sont disponibles).`,
+            );
+          }
+        } else if (totalAvailable < questionCount) {
+          throw new NotFoundException(
+            `Nombre insuffisant de questions disponibles (${totalAvailable} disponibles, ${questionCount} requises).`,
+          );
+        }
         throw new NotFoundException(
-          `Le niveau ${levelNumber} n'est pas disponible pour ce thème (seuls ${maxLevels} niveau(x) complet(s) sont disponibles).`,
+          'Aucune question éligible disponible pour démarrer cette session Mix Kanto.',
         );
       }
-      const questionsPage = await this.prisma.trueFalseQuestion.findMany({
-        where,
-        orderBy: { id: 'asc' },
-        skip: (levelNumber - 1) * questionCount,
-        take: questionCount,
-        select: { id: true },
-      });
-      selectedIds = questionsPage.map((q) => q.id);
+
+      const normalizedPool = publishedMeta.map((q) => ({
+        id: q.id,
+        theme: q.theme ?? 'GEN',
+        difficulty: normalizeMixDifficulty(q.difficulty),
+        levelNumber: q.levelNumber ?? 1,
+      }));
+
+      const recentAnswers =
+        userId && !userId.startsWith('guest_')
+          ? await Promise.resolve(
+              this.prisma.trueFalseAnswer.findMany({
+                where: { session: { userId } },
+                select: { questionId: true },
+                orderBy: { answeredAt: 'desc' },
+                take: 250,
+              }),
+            ).catch(() => [])
+          : [];
+      const recentlyPlayedIds = Array.isArray(recentAnswers)
+        ? recentAnswers.map((a) => a.questionId)
+        : [];
+
+      if (levelNumber !== undefined && levelNumber > 0) {
+        const bucket = resolveMixKantoLevelBucket(
+          normalizedPool,
+          levelNumber,
+          questionCount,
+        );
+
+        if (!bucket || bucket.stratumQuestions.length < questionCount) {
+          const availableLevels = buildMixKantoLevelBuckets(
+            normalizedPool,
+            questionCount,
+          ).length;
+          throw new NotFoundException(
+            `Le niveau ${levelNumber} n'est pas disponible pour ce thème (seuls ${availableLevels} niveau(x) complet(s) sont disponibles).`,
+          );
+        }
+
+        if (bucket.difficulty) {
+          inferredDifficulty = bucket.difficulty;
+        }
+
+        const selection = selectBalancedMixQuestions({
+          eligibleQuestions: bucket.stratumQuestions,
+          questionCount,
+          recentlyPlayedIds,
+          preferredIds:
+            bucket.questions.length < bucket.stratumQuestions.length
+              ? bucket.questions.map((q) => q.id)
+              : [],
+        });
+
+        if (!selection) {
+          throw new NotFoundException(
+            `Nombre insuffisant de questions disponibles pour le niveau ${levelNumber}.`,
+          );
+        }
+
+        selectedIds = selection.selected.map((q) => q.id);
+      } else {
+        const selection = selectBalancedMixQuestions({
+          eligibleQuestions: normalizedPool,
+          questionCount,
+          recentlyPlayedIds,
+        });
+
+        if (!selection) {
+          throw new NotFoundException(
+            `Nombre insuffisant de questions disponibles (${normalizedPool.length} disponibles, ${questionCount} requises).`,
+          );
+        }
+
+        selectedIds = selection.selected.map((q) => q.id);
+      }
     } else {
-      if (totalAvailable < questionCount) {
-        throw new NotFoundException(
-          `Nombre insuffisant de questions disponibles (${totalAvailable} disponibles, ${questionCount} requises).`,
-        );
-      }
-      const allQuestions = await this.prisma.trueFalseQuestion.findMany({
+      const totalAvailable = await this.prisma.trueFalseQuestion.count({
         where,
-        select: { id: true },
       });
-      const shuffled = [...allQuestions].sort(() => Math.random() - 0.5);
-      selectedIds = shuffled.slice(0, questionCount).map((q) => q.id);
+      const maxLevels = Math.floor(totalAvailable / questionCount);
+
+      if (levelNumber !== undefined && levelNumber > 0) {
+        if (levelNumber > maxLevels) {
+          throw new NotFoundException(
+            `Le niveau ${levelNumber} n'est pas disponible pour ce thème (seuls ${maxLevels} niveau(x) complet(s) sont disponibles).`,
+          );
+        }
+        const questionsPage = await this.prisma.trueFalseQuestion.findMany({
+          where,
+          orderBy: { id: 'asc' },
+          skip: (levelNumber - 1) * questionCount,
+          take: questionCount,
+          select: { id: true },
+        });
+        selectedIds = shuffleArrayWithRng(questionsPage).map((q) => q.id);
+      } else {
+        if (totalAvailable < questionCount) {
+          throw new NotFoundException(
+            `Nombre insuffisant de questions disponibles (${totalAvailable} disponibles, ${questionCount} requises).`,
+          );
+        }
+        const allQuestions = await this.prisma.trueFalseQuestion.findMany({
+          where,
+          select: { id: true },
+        });
+        selectedIds = shuffleArrayWithRng(allQuestions)
+          .slice(0, questionCount)
+          .map((q) => q.id);
+      }
     }
 
-    const questions = await this.prisma.trueFalseQuestion.findMany({
+    const rawQuestions = await this.prisma.trueFalseQuestion.findMany({
       where: { id: { in: selectedIds } },
       select: {
         id: true,
@@ -201,23 +386,33 @@ export class TrueFalseService {
       },
     });
 
+    // Préserver exactement l'ordre mélangé / entrelacé issu de selectedIds
+    const byId = new Map(rawQuestions.map((q) => [q.id, q]));
+    const orderedQuestions = selectedIds
+      .map((id) => byId.get(id))
+      .filter((q): q is NonNullable<typeof q> => q !== undefined);
+    const questions =
+      orderedQuestions.length > 0 ? orderedQuestions : rawQuestions;
+
     const difficultyMap: Record<string, DifficultyLevel> = {
       EASY: DifficultyLevel.EASY,
       MEDIUM: DifficultyLevel.MEDIUM,
       HARD: DifficultyLevel.HARD,
       EXPERT: DifficultyLevel.EXPERT,
     };
-    const resolvedDifficulty = difficulty
-      ? difficultyMap[difficulty.toUpperCase()] || DifficultyLevel.EASY
-      : DifficultyLevel.EASY;
+    const resolvedDifficulty =
+      inferredDifficulty ||
+      (difficulty
+        ? difficultyMap[difficulty.toUpperCase()] || DifficultyLevel.EASY
+        : DifficultyLevel.EASY);
 
     // Création de la session en base
     const session = await this.prisma.trueFalseSession.create({
       data: {
         userId: userId || null,
         theme:
-          theme && theme !== 'ALL'
-            ? (theme as TrueFalseTheme)
+          theme && theme.toUpperCase() !== 'ALL'
+            ? (theme.toUpperCase() as TrueFalseTheme)
             : TrueFalseTheme.GEN,
         difficulty: resolvedDifficulty,
         totalQuestions: questions.length,

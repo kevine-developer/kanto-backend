@@ -159,5 +159,89 @@ describe('TrueFalseService', () => {
         ).rejects.toThrow(NotFoundException);
       });
     });
+
+    describe('Mix Kanto (ALL) — Répartition multi-thèmes et cohérence de difficulté', () => {
+      const buildTfCorpus = () => {
+        const themes = ['CULT', 'GEO', 'HIST', 'LITT', 'PROV', 'GEN'];
+        const easy = themes.flatMap((theme) =>
+          Array.from({ length: 5 }, (_, idx) => ({
+            id: `tf_e_${theme}_${idx + 1}`,
+            theme,
+            difficulty: 'EASY',
+            levelNumber: 1,
+            questionMg: `MG ${theme} ${idx + 1}`,
+            questionFr: `FR ${theme} ${idx + 1}`,
+            image: null,
+          })),
+        ); // 30 EASY = 3 niveaux complets
+        const hard = themes.flatMap((theme) =>
+          Array.from({ length: 5 }, (_, idx) => ({
+            id: `tf_h_${theme}_${idx + 1}`,
+            theme,
+            difficulty: 'HARD',
+            levelNumber: 1,
+            questionMg: `MG HARD ${theme} ${idx + 1}`,
+            questionFr: `FR HARD ${theme} ${idx + 1}`,
+            image: null,
+          })),
+        ); // 30 HARD = 3 niveaux complets
+        return [...easy, ...hard];
+      };
+
+      it('mélange tous les thèmes du niveau 1 (EASY uniquement) sans aucune question HARD', async () => {
+        const corpus = buildTfCorpus();
+        (prismaMock.trueFalseQuestion.findMany as jest.Mock)
+          .mockResolvedValueOnce(
+            corpus.map(({ id, theme, difficulty, levelNumber }) => ({
+              id,
+              theme,
+              difficulty,
+              levelNumber,
+            })),
+          )
+          .mockImplementationOnce(async ({ where }: any) => {
+            const ids = new Set(where.id.in);
+            return corpus.filter((q) => ids.has(q.id));
+          });
+        (prismaMock.trueFalseSession.create as jest.Mock).mockResolvedValue({
+          id: 'tf_mix_1',
+          totalQuestions: 10,
+        });
+
+        const res = await service.startSession('usr_1', 'ALL', 'EASY', 10, 1);
+
+        expect(res.questions).toHaveLength(10);
+        expect(res.questions.every((q) => q.difficulty === 'EASY')).toBe(true);
+        const themesUsed = new Set(res.questions.map((q) => q.theme));
+        expect(themesUsed.size).toBe(6);
+      });
+
+      it('place les niveaux HARD après EASY même si levelNumber=1 partout en base', async () => {
+        const corpus = buildTfCorpus();
+        (prismaMock.trueFalseQuestion.findMany as jest.Mock)
+          .mockResolvedValueOnce(
+            corpus.map(({ id, theme, difficulty, levelNumber }) => ({
+              id,
+              theme,
+              difficulty,
+              levelNumber,
+            })),
+          )
+          .mockImplementationOnce(async ({ where }: any) => {
+            const ids = new Set(where.id.in);
+            return corpus.filter((q) => ids.has(q.id));
+          });
+        (prismaMock.trueFalseSession.create as jest.Mock).mockResolvedValue({
+          id: 'tf_mix_4',
+          totalQuestions: 10,
+        });
+
+        // Niveau 4 correspond à la première tranche HARD (niveaux 1..3 = EASY, 4..6 = HARD)
+        const res = await service.startSession('usr_1', 'ALL', 'HARD', 10, 4);
+        expect(res.questions).toHaveLength(10);
+        expect(res.questions.every((q) => q.difficulty === 'HARD')).toBe(true);
+        expect(new Set(res.questions.map((q) => q.theme)).size).toBe(6);
+      });
+    });
   });
 });
