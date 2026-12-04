@@ -23,6 +23,14 @@ export class LocksController {
   }
 
   /**
+   * Endpoint public retournant la configuration des bandeaux d'information.
+   */
+  @Get('info-banners/status')
+  async getInfoBannerConfig() {
+    return this.locksService.getInfoBannerConfig();
+  }
+
+  /**
    * Endpoint public pour récupérer le statut d'un module unique par sa clé.
    */
   @Get(':key')

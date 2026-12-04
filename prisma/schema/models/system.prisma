@@ -130,3 +130,13 @@ model AppUiLanguageConfig {
 
   @@map("app_ui_language_configs")
 }
+
+model InfoBannerConfig {
+  id            String   @id @default("default")
+  globalEnabled Boolean  @default(true)
+  placements    Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("info_banner_configs")
+}

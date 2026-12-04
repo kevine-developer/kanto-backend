@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 import { LocksService } from './locks.service.js';
 import { UpdateAppUiLanguagesDto } from './dto/update-app-ui-languages.dto.js';
+import { UpdateInfoBannerConfigDto } from './dto/update-info-banner-config.dto.js';
 import { AuthGuard, Roles } from '../auth/index.js';
 import { Throttle } from '@nestjs/throttler';
 
@@ -134,6 +135,16 @@ export class AdminLocksController {
   @Put('languages/status')
   async updateAppLanguages(@Body() body: UpdateAppUiLanguagesDto) {
     return this.locksService.updateAppLanguages(body);
+  }
+
+  @Get('info-banners/status')
+  async getInfoBannerConfig() {
+    return this.locksService.getInfoBannerConfig();
+  }
+
+  @Put('info-banners/status')
+  async updateInfoBannerConfig(@Body() body: UpdateInfoBannerConfigDto) {
+    return this.locksService.updateInfoBannerConfig(body);
   }
 
   @Get(':key')

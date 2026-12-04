@@ -203,4 +203,98 @@ describe('LocksService — Gestion des langues d’application', () => {
       );
     });
   });
+
+  describe('InfoBannerConfig — Gestion des bandeaux d’information', () => {
+    beforeEach(() => {
+      prismaMock.infoBannerConfig = {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+      };
+    });
+
+    it('retourne tous les emplacements activés par défaut si aucune ligne n’existe en base', async () => {
+      const res = await service.getInfoBannerConfig();
+
+      expect(res.globalEnabled).toBe(true);
+      expect(res.totalCount).toBeGreaterThanOrEqual(13);
+      expect(res.activeCount).toBe(res.totalCount);
+      expect(res.placements['conte']).toBe(true);
+      expect(res.placements['courses:catalog']).toBe(true);
+      expect(res.placements['courses:track']).toBe(true);
+      expect(res.placements['courses:lesson']).toBe(true);
+    });
+
+    it('désactive tous les bandeaux quand globalEnabled=false est envoyé seul', async () => {
+      const res = await service.updateInfoBannerConfig({
+        globalEnabled: false,
+      });
+
+      expect(res.globalEnabled).toBe(false);
+      expect(res.activeCount).toBe(0);
+      expect(Object.values(res.placements).every((v) => v === false)).toBe(
+        true,
+      );
+      expect(prismaMock.infoBannerConfig.upsert).toHaveBeenCalledTimes(1);
+      expect(redisMock.del).toHaveBeenCalledWith('info_banners:config');
+    });
+
+    it('réactive tous les bandeaux quand globalEnabled=true est envoyé seul', async () => {
+      prismaMock.infoBannerConfig.findUnique.mockResolvedValue({
+        id: 'default',
+        globalEnabled: false,
+        placements: { conte: false, 'courses:catalog': false },
+      });
+
+      const res = await service.updateInfoBannerConfig({
+        globalEnabled: true,
+      });
+
+      expect(res.globalEnabled).toBe(true);
+      expect(res.activeCount).toBe(res.totalCount);
+      expect(res.placements['conte']).toBe(true);
+      expect(res.placements['courses:catalog']).toBe(true);
+    });
+
+    it('permet d’activer ou désactiver un emplacement individuellement sans altérer les autres', async () => {
+      const res = await service.updateInfoBannerConfig({
+        placements: { proverbe: false },
+      });
+
+      expect(res.globalEnabled).toBe(true);
+      expect(res.placements['proverbe']).toBe(false);
+      expect(res.placements['conte']).toBe(true);
+      expect(res.activeCount).toBe(res.totalCount - 1);
+    });
+
+    it('réactive globalEnabled lorsqu’un emplacement est réactivé depuis un état tout désactivé', async () => {
+      const allOff: Record<string, boolean> = {};
+      const defaults = await service.getInfoBannerConfig();
+      for (const item of defaults.items) {
+        allOff[item.key] = false;
+      }
+
+      prismaMock.infoBannerConfig.findUnique.mockResolvedValue({
+        id: 'default',
+        globalEnabled: false,
+        placements: allOff,
+      });
+
+      const res = await service.updateInfoBannerConfig({
+        placements: { 'courses:catalog': true },
+      });
+
+      expect(res.globalEnabled).toBe(true);
+      expect(res.activeCount).toBe(1);
+      expect(res.placements['courses:catalog']).toBe(true);
+      expect(res.placements['conte']).toBe(false);
+    });
+
+    it('rejette une clé d’emplacement inconnue', async () => {
+      await expect(
+        service.updateInfoBannerConfig({
+          placements: { unknown_screen: false },
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
 });
