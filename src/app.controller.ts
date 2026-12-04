@@ -1,5 +1,9 @@
 import { LocksService } from './locks/locks.service.js';
 import {
+  formatInfoBannerConfig,
+  getDefaultPlacementsMap,
+} from './locks/constants/info-banner-placements.constant.js';
+import {
   BadRequestException,
   Body,
   Controller,
@@ -655,5 +659,17 @@ export class AppController {
       activeLanguages: ['fr', 'mg'],
       defaultLanguage: 'fr',
     };
+  }
+
+  /**
+   * Endpoint public retournant l'état d'activation global et par emplacement
+   * des bandeaux d'information de l'application mobile.
+   */
+  @Get('system/info-banners')
+  async getSystemInfoBanners() {
+    if (this.locksService) {
+      return this.locksService.getInfoBannerConfig();
+    }
+    return formatInfoBannerConfig(true, getDefaultPlacementsMap(true));
   }
 }

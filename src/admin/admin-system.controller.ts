@@ -1,5 +1,6 @@
 import { LocksService } from '../locks/locks.service.js';
 import { UpdateAppUiLanguagesDto } from '../locks/dto/update-app-ui-languages.dto.js';
+import { UpdateInfoBannerConfigDto } from '../locks/dto/update-info-banner-config.dto.js';
 import {
   Body,
   Controller,
@@ -159,5 +160,15 @@ export class AdminSystemController {
   @Put('languages')
   async updateAppLanguages(@Body() body: UpdateAppUiLanguagesDto) {
     return this.locksService.updateAppLanguages(body);
+  }
+
+  @Get('info-banners')
+  async getInfoBannerConfig() {
+    return this.locksService.getInfoBannerConfig();
+  }
+
+  @Put('info-banners')
+  async updateInfoBannerConfig(@Body() body: UpdateInfoBannerConfigDto) {
+    return this.locksService.updateInfoBannerConfig(body);
   }
 }

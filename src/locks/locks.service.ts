@@ -18,9 +18,17 @@ import {
   buildNextUiLanguageConfig,
   formatAppUiLanguageConfig,
 } from '../common/utils/language-preferences.util.js';
+import {
+  type InfoBannerConfigDto,
+  type UpdateInfoBannerConfigInput,
+  buildNextInfoBannerConfig,
+  formatInfoBannerConfig,
+  getDefaultPlacementsMap,
+} from './constants/info-banner-placements.constant.js';
 
 const CACHE_KEY_PUBLIC_LOCKS = 'module_locks:public';
 const CACHE_KEY_UI_LANGUAGES = 'ui_languages:config';
+const CACHE_KEY_INFO_BANNERS = 'info_banners:config';
 const CACHE_TTL_SECONDS = 300; // 5 minutes
 
 @Injectable()
@@ -56,9 +64,17 @@ export class LocksService implements OnModuleInit {
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT "app_ui_language_configs_pkey" PRIMARY KEY ("id")
         );
+        CREATE TABLE IF NOT EXISTS "info_banner_configs" (
+          "id" TEXT NOT NULL DEFAULT 'default',
+          "globalEnabled" BOOLEAN NOT NULL DEFAULT true,
+          "placements" JSONB NOT NULL DEFAULT '{}'::jsonb,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "info_banner_configs_pkey" PRIMARY KEY ("id")
+        );
       `);
       this.logger.log(
-        '✅ [ModuleLock] Schéma base de données module_locks & app_ui_language_configs à jour.',
+        '✅ [ModuleLock] Schéma base de données module_locks, app_ui_language_configs & info_banner_configs à jour.',
       );
     } catch (err: unknown) {
       this.logger.debug(
@@ -949,6 +965,111 @@ export class LocksService implements OnModuleInit {
 
     this.logger.log(
       `🌐 [AppUiLanguages] Langues UI mises à jour : enabled=${JSON.stringify(next.enabledUiLocales)}, default=${next.defaultUiLocale}`,
+    );
+
+    return next;
+  }
+
+  /**
+   * Retourne la configuration d'activation (globale et par emplacement)
+   * des bandeaux d'information / avertissement dans l'application mobile.
+   */
+  async getInfoBannerConfig(
+    skipCache = false,
+    persistIfMissing = true,
+  ): Promise<InfoBannerConfigDto> {
+    if (!skipCache) {
+      try {
+        const cached = await this.redisService.get<InfoBannerConfigDto>(
+          CACHE_KEY_INFO_BANNERS,
+        );
+        if (cached && typeof cached.globalEnabled === 'boolean') {
+          return formatInfoBannerConfig(
+            cached.globalEnabled,
+            cached.placements,
+          );
+        }
+      } catch {
+        // Ignorer cache Redis indisponible
+      }
+    }
+
+    try {
+      const stored = await this.prisma.infoBannerConfig?.findUnique({
+        where: { id: 'default' },
+      });
+
+      const formatted = stored
+        ? formatInfoBannerConfig(stored.globalEnabled, stored.placements)
+        : formatInfoBannerConfig(true, getDefaultPlacementsMap(true));
+
+      if (!stored && persistIfMissing && this.prisma.infoBannerConfig?.upsert) {
+        try {
+          await this.prisma.infoBannerConfig.upsert({
+            where: { id: 'default' },
+            create: {
+              id: 'default',
+              globalEnabled: formatted.globalEnabled,
+              placements: formatted.placements,
+            },
+            update: {},
+          });
+        } catch {
+          // Ignorer en cas d'erreur d'initialisation concurrente
+        }
+      }
+
+      try {
+        await this.redisService.set(
+          CACHE_KEY_INFO_BANNERS,
+          formatted,
+          CACHE_TTL_SECONDS,
+        );
+      } catch {
+        // Ignorer cache Redis indisponible
+      }
+
+      return formatted;
+    } catch (error) {
+      this.logger.warn(
+        `[InfoBannerConfig] Fallback par défaut suite à erreur BD : ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return formatInfoBannerConfig(true, getDefaultPlacementsMap(true));
+    }
+  }
+
+  /**
+   * Met à jour la configuration globale ou unitaire des bandeaux d'information.
+   */
+  async updateInfoBannerConfig(
+    data: UpdateInfoBannerConfigInput,
+  ): Promise<InfoBannerConfigDto> {
+    const current = await this.getInfoBannerConfig(true, false);
+    const next = buildNextInfoBannerConfig(data, current);
+
+    if (this.prisma.infoBannerConfig?.upsert) {
+      await this.prisma.infoBannerConfig.upsert({
+        where: { id: 'default' },
+        create: {
+          id: 'default',
+          globalEnabled: next.globalEnabled,
+          placements: next.placements,
+        },
+        update: {
+          globalEnabled: next.globalEnabled,
+          placements: next.placements,
+        },
+      });
+    }
+
+    try {
+      await this.redisService.del(CACHE_KEY_INFO_BANNERS);
+    } catch {
+      // Ignorer cache Redis indisponible
+    }
+
+    this.logger.log(
+      `ℹ️ [InfoBannerConfig] Mis à jour : globalEnabled=${next.globalEnabled}, actifs=${next.activeCount}/${next.totalCount}`,
     );
 
     return next;
