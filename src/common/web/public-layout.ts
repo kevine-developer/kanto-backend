@@ -1619,47 +1619,6 @@ export function renderPublicReviewsSection(
         </div>
       </div>
 
-      <!-- Citation vedette éditoriale -->
-      <article class="krv-spotlight" id="krv-spotlight" style="display: none;" aria-live="polite">
-        <svg class="krv-spotlight-motif" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-          <polygon points="60,8 112,60 60,112 8,60"></polygon>
-          <polygon points="60,26 94,60 60,94 26,60"></polygon>
-          <line x1="60" y1="0" x2="60" y2="120"></line>
-          <line x1="0" y1="60" x2="120" y2="60"></line>
-        </svg>
-
-        <div class="krv-spotlight-top">
-          <span class="krv-spotlight-badge">Parole à la une</span>
-          <div class="krv-spotlight-controls">
-            <button type="button" class="krv-nav-btn" id="krv-spot-prev" aria-label="Avis précédent">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
-            </button>
-            <span class="krv-spotlight-counter" id="krv-spot-counter">01 / 01</span>
-            <button type="button" class="krv-nav-btn" id="krv-spot-next" aria-label="Avis suivant">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
-            </button>
-          </div>
-        </div>
-
-        <div class="krv-spotlight-quote-wrap" id="krv-spotlight-quote-wrap">
-          <blockquote class="krv-spotlight-quote" id="krv-spot-quote"></blockquote>
-        </div>
-
-        <div class="krv-spotlight-footer">
-          <div class="review-author-group">
-            <div class="review-avatar-circle" id="krv-spot-avatar">K</div>
-            <div class="review-author-meta">
-              <span class="review-card-author" id="krv-spot-author">Membre de la communauté</span>
-              <span class="review-card-date" id="krv-spot-date"></span>
-            </div>
-          </div>
-          <div class="review-card-actions">
-            <div class="review-card-stars" id="krv-spot-stars"></div>
-            <span class="review-card-version" id="krv-spot-version" style="display: none;"></span>
-          </div>
-        </div>
-      </article>
-
       <!-- Grille / Carrousel tactile des avis -->
       <div class="krv-cards-viewport">
         <div class="krv-cards-grid" id="reviews-cards-list">
@@ -1768,20 +1727,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
   var totalPages = 1;
   var activeRatingFilter = 'all';
   var isLoadingReviews = false;
-  var loadedReviews = [];
-  var spotlightIndex = 0;
-
-  var spotlightEl = document.getElementById('krv-spotlight');
-  var spotQuoteWrap = document.getElementById('krv-spotlight-quote-wrap');
-  var spotQuoteEl = document.getElementById('krv-spot-quote');
-  var spotAuthorEl = document.getElementById('krv-spot-author');
-  var spotDateEl = document.getElementById('krv-spot-date');
-  var spotAvatarEl = document.getElementById('krv-spot-avatar');
-  var spotStarsEl = document.getElementById('krv-spot-stars');
-  var spotVersionEl = document.getElementById('krv-spot-version');
-  var spotCounterEl = document.getElementById('krv-spot-counter');
-  var btnSpotPrev = document.getElementById('krv-spot-prev');
-  var btnSpotNext = document.getElementById('krv-spot-next');
 
   function escHtml(str) {
     if (!str) return '';
@@ -1830,68 +1775,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
     for (var i = 0; i < s.length; i++) code += s.charCodeAt(i);
     var tones = ['', ' tone-accent', ' tone-sage'];
     return tones[code % tones.length];
-  }
-
-  function padTwo(n) {
-    return n < 10 ? '0' + n : String(n);
-  }
-
-  function renderSpotlight(index) {
-    if (!spotlightEl || !loadedReviews || loadedReviews.length === 0) {
-      if (spotlightEl) spotlightEl.style.display = 'none';
-      return;
-    }
-
-    if (index < 0) index = loadedReviews.length - 1;
-    if (index >= loadedReviews.length) index = 0;
-    spotlightIndex = index;
-
-    var item = loadedReviews[spotlightIndex];
-    spotlightEl.style.display = 'flex';
-
-    var applyContent = function() {
-      var name = item.publicDisplayName || 'Membre de la communauté';
-      var initials = getInitials(name);
-      if (spotQuoteEl) spotQuoteEl.textContent = '« ' + item.comment + ' »';
-      if (spotAuthorEl) spotAuthorEl.textContent = name;
-      if (spotDateEl) spotDateEl.textContent = formatDate(item.createdAt);
-      if (spotAvatarEl) {
-        spotAvatarEl.textContent = initials;
-        spotAvatarEl.className = 'review-avatar-circle' + getToneClass(name);
-      }
-      if (spotStarsEl) spotStarsEl.innerHTML = renderStarsRow(item.rating, 14);
-      if (spotVersionEl) {
-        if (item.appVersion) {
-          spotVersionEl.textContent = 'v' + item.appVersion;
-          spotVersionEl.style.display = 'inline-block';
-        } else {
-          spotVersionEl.style.display = 'none';
-        }
-      }
-      if (spotCounterEl) {
-        spotCounterEl.textContent = padTwo(spotlightIndex + 1) + ' / ' + padTwo(loadedReviews.length);
-      }
-      if (btnSpotPrev) btnSpotPrev.disabled = loadedReviews.length <= 1;
-      if (btnSpotNext) btnSpotNext.disabled = loadedReviews.length <= 1;
-      if (spotQuoteWrap) spotQuoteWrap.classList.remove('is-switching');
-    };
-
-    if (spotQuoteWrap && typeof setTimeout === 'function') {
-      spotQuoteWrap.classList.add('is-switching');
-      setTimeout(applyContent, 120);
-    } else {
-      applyContent();
-    }
-
-    if (cardsListEl && cardsListEl.children) {
-      for (var i = 0; i < cardsListEl.children.length; i++) {
-        var child = cardsListEl.children[i];
-        if (child && child.classList) {
-          if (i === spotlightIndex) child.classList.add('is-spotlight');
-          else child.classList.remove('is-spotlight');
-        }
-      }
-    }
   }
 
   function loadStats() {
@@ -1964,12 +1847,9 @@ export const PUBLIC_REVIEWS_SCRIPT = `
 
         if (!append) {
           cardsListEl.innerHTML = '';
-          loadedReviews = [];
-          spotlightIndex = 0;
         }
 
         if (items.length === 0 && !append) {
-          if (spotlightEl) spotlightEl.style.display = 'none';
           cardsListEl.innerHTML =
             '<div class="reviews-empty-state">' +
               (activeRatingFilter === 'all'
@@ -1982,11 +1862,8 @@ export const PUBLIC_REVIEWS_SCRIPT = `
         }
 
         items.forEach(function(item) {
-          var itemIdx = loadedReviews.length;
-          loadedReviews.push(item);
-
           var card = document.createElement('article');
-          card.className = 'review-card-item' + (itemIdx === spotlightIndex ? ' is-spotlight' : '');
+          card.className = 'review-card-item';
 
           var name = item.publicDisplayName || 'Membre de la communauté';
           var initials = getInitials(name);
@@ -2010,22 +1887,11 @@ export const PUBLIC_REVIEWS_SCRIPT = `
                   '<span class="review-card-date">' + dateFormatted + '</span>' +
                 '</div>' +
               '</div>' +
-              '<div class="review-card-actions">' +
-                versionBadge +
-                '<button type="button" class="krv-card-spot-btn" data-spot-idx="' + itemIdx + '" aria-label="Lire ce témoignage en grand format">' +
-                  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>' +
-                '</button>' +
-              '</div>' +
+              (versionBadge ? '<div class="review-card-actions">' + versionBadge + '</div>' : '') +
             '</div>';
 
           cardsListEl.appendChild(card);
         });
-
-        if (!append && loadedReviews.length > 0) {
-          renderSpotlight(0);
-        } else if (spotCounterEl && loadedReviews.length > 0) {
-          spotCounterEl.textContent = padTwo(spotlightIndex + 1) + ' / ' + padTwo(loadedReviews.length);
-        }
 
         if (paginationBox) {
           paginationBox.style.display = (currentPage < totalPages) ? 'flex' : 'none';
@@ -2035,7 +1901,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
         isLoadingReviews = false;
         console.warn('[Reviews] Erreur chargement avis:', err);
         if (!append) {
-          if (spotlightEl) spotlightEl.style.display = 'none';
           cardsListEl.innerHTML = '<div class="reviews-empty-state">Impossible de charger les avis. Réessayez ultérieurement.</div>';
         }
       });
@@ -2062,33 +1927,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
     btnLoadMore.addEventListener('click', function() {
       if (currentPage < totalPages) {
         loadReviews(currentPage + 1, true);
-      }
-    });
-  }
-
-  if (btnSpotPrev && typeof btnSpotPrev.addEventListener === 'function') {
-    btnSpotPrev.addEventListener('click', function() {
-      renderSpotlight(spotlightIndex - 1);
-    });
-  }
-
-  if (btnSpotNext && typeof btnSpotNext.addEventListener === 'function') {
-    btnSpotNext.addEventListener('click', function() {
-      renderSpotlight(spotlightIndex + 1);
-    });
-  }
-
-  if (typeof cardsListEl.addEventListener === 'function') {
-    cardsListEl.addEventListener('click', function(e) {
-      var target = e.target;
-      if (!target || typeof target.closest !== 'function') return;
-      var spotBtn = target.closest('[data-spot-idx]');
-      if (spotBtn) {
-        var idx = parseInt(spotBtn.getAttribute('data-spot-idx') || '0', 10);
-        renderSpotlight(idx);
-        if (spotlightEl && typeof spotlightEl.scrollIntoView === 'function') {
-          spotlightEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
       }
     });
   }
