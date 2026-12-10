@@ -12,9 +12,11 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Optional,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { BetaTestersService } from './beta-testers.service.js';
+import { ActionRateLimiterService } from '../common/security/action-rate-limiter.service.js';
 import {
   RegisterBetaTesterDto,
   UpdatePlatformsDto,
@@ -48,7 +50,10 @@ import { TesterStatus } from '../../generated/prisma/client.js';
 
 @Controller()
 export class BetaTestersController {
-  constructor(private readonly betaTestersService: BetaTestersService) {}
+  constructor(
+    private readonly betaTestersService: BetaTestersService,
+    @Optional() private readonly actionRateLimiter?: ActionRateLimiterService,
+  ) {}
 
   // ─── ROUTES PUBLIQUES & INTERFACE WEB ──────────────────────────────────────
 
@@ -163,7 +168,7 @@ export class BetaTestersController {
    */
   @Post(['api/beta-testers/register', 'beta-testers/register'])
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Throttle({ default: { limit: 4, ttl: 60000 } })
   async register(
     @Body() dto: RegisterBetaTesterDto,
     @Req() req: Request,
@@ -175,7 +180,29 @@ export class BetaTestersController {
       req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'] as string;
 
-    const result = await this.betaTestersService.register(dto, ip, userAgent);
+    const cleanEmail = (dto?.email || '').trim().toLowerCase();
+    const limitHandle =
+      this.actionRateLimiter && cleanEmail
+        ? await this.actionRateLimiter.enforceCooldownAndQuota({
+            action: 'beta_register',
+            targetKey: cleanEmail,
+            clientKey: ip,
+            cooldownLadderSec: [30, 60, 300],
+            burstWindowMs: 10 * 60 * 1000,
+            dailyMax: 5,
+            clientMax: 5,
+            clientWindowMs: 10 * 60 * 1000,
+            cooldownMessage: (wait) =>
+              `Une inscription a déjà été enregistrée. Veuillez patienter ${wait} avant de réessayer.`,
+          })
+        : null;
+
+    let result;
+    try {
+      result = await this.betaTestersService.register(dto, ip, userAgent);
+    } finally {
+      limitHandle?.releaseLock();
+    }
 
     const acceptsHtml = req.headers['accept']?.includes('text/html');
     const isJson =
@@ -324,14 +351,36 @@ export class BetaTestersController {
    */
   @Post(['api/beta-testers/feedback', 'beta-testers/feedback'])
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   async submitFeedback(@Body() dto: SubmitFeedbackDto, @Req() req: Request) {
     const ip =
       (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
       req.ip ||
       req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'] as string;
-    return this.betaTestersService.submitFeedback(dto, ip, userAgent);
+    const target = ((dto as { email?: string })?.email || ip || 'anonymous')
+      .trim()
+      .toLowerCase();
+    const limitHandle = this.actionRateLimiter
+      ? await this.actionRateLimiter.enforceCooldownAndQuota({
+          action: 'beta_feedback',
+          targetKey: target,
+          clientKey: ip,
+          cooldownLadderSec: [45, 90, 300],
+          burstWindowMs: 15 * 60 * 1000,
+          dailyMax: 6,
+          clientMax: 4,
+          clientWindowMs: 5 * 60 * 1000,
+          cooldownMessage: (wait) =>
+            `Retour déjà envoyé. Veuillez patienter ${wait} avant d'en soumettre un autre.`,
+        })
+      : null;
+
+    try {
+      return await this.betaTestersService.submitFeedback(dto, ip, userAgent);
+    } finally {
+      limitHandle?.releaseLock();
+    }
   }
 
   // ─── ENDPOINTS D'ADMINISTRATION (PROTÉGÉS) ───────────────────────────────────

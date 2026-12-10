@@ -30,17 +30,18 @@ export const KANTO_COLORS = {
   dark: '#1A1A1A',
   darkHover: '#2A2A2A',
 
-  // Structure & surfaces
+  // Structure & surfaces (Papier ivoire Kanto MG)
   bodyBg: '#F5F4F0',
-  cardBg: '#FFFFFF',
+  cardBg: '#FEFEFC',
+  cardSubtleBg: '#F8F7F3',
   cardBorder: '#E5E2DB',
-  divider: '#EDEAE3',
+  divider: '#ECE9E1',
 
   // Typographie & texte
-  textPrimary: '#1A1A1A',
-  textSecondary: '#4A4A4A',
-  textMuted: '#6B6B6B',
-  textFootnote: '#8A8A8A',
+  textPrimary: '#181816',
+  textSecondary: '#4A4944',
+  textMuted: '#6E6C65',
+  textFootnote: '#8C8A82',
 } as const;
 
 export const FONT_STACK =

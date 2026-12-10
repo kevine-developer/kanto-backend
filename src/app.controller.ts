@@ -11,6 +11,7 @@ import {
   Header,
   HttpCode,
   HttpStatus,
+  Ip,
   Logger,
   Optional,
   Post,
@@ -35,6 +36,7 @@ import { RedisService } from './redis/redis.service.js';
 import { ResendService } from './integrations/resend/resend.service.js';
 import { buildFeedbackAdminEmail } from './integrations/resend/templates/index.js';
 import { BetaTestersService } from './beta-testers/beta-testers.service.js';
+import { ActionRateLimiterService } from './common/security/action-rate-limiter.service.js';
 import {
   extractHost,
   isAuthDomain,
@@ -56,6 +58,7 @@ export class AppController {
     @Optional() private readonly resendService?: ResendService,
     @Optional() private readonly betaTestersService?: BetaTestersService,
     @Optional() private readonly locksService?: LocksService,
+    @Optional() private readonly actionRateLimiter?: ActionRateLimiterService,
   ) {}
 
   /**
@@ -79,7 +82,10 @@ export class AppController {
         process.env.BETTER_AUTH_URL ||
         DEFAULT_AUTH_BASE_URL;
       const target = `${baseUrl}/confirmation?error=${encodeURIComponent(error)}${email ? `&email=${encodeURIComponent(email)}` : ''}`;
-      const safeTarget = sanitizeRedirectUrl(target, `${DEFAULT_AUTH_BASE_URL}/confirmation`);
+      const safeTarget = sanitizeRedirectUrl(
+        target,
+        `${DEFAULT_AUTH_BASE_URL}/confirmation`,
+      );
       res!.redirect(302, safeTarget);
       return;
     }
@@ -323,7 +329,10 @@ export class AppController {
       const targetUrl = new URL('/reset-password', authBaseUrl);
       if (token) targetUrl.searchParams.set('token', token);
       if (error) targetUrl.searchParams.set('error', error);
-      const safeUrl = sanitizeRedirectUrl(targetUrl.toString(), `${authBaseUrl}/reset-password`);
+      const safeUrl = sanitizeRedirectUrl(
+        targetUrl.toString(),
+        `${authBaseUrl}/reset-password`,
+      );
 
       this.logger.log(
         `🔄 [Domain Separation] Redirection de /reset-password depuis app-kanto vers ${safeUrl}`,
@@ -371,7 +380,10 @@ export class AppController {
       if (error) targetUrl.searchParams.set('error', error);
       if (email) targetUrl.searchParams.set('email', email);
       if (status) targetUrl.searchParams.set('status', status);
-      const safeUrl = sanitizeRedirectUrl(targetUrl.toString(), `${authBaseUrl}/confirmation`);
+      const safeUrl = sanitizeRedirectUrl(
+        targetUrl.toString(),
+        `${authBaseUrl}/confirmation`,
+      );
 
       this.logger.log(
         `🔄 [Domain Separation] Redirection de /confirmation depuis app-kanto vers ${safeUrl}`,
@@ -578,7 +590,7 @@ export class AppController {
    */
   @Post('feedback')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   async submitFeedback(
     @Body()
     body: {
@@ -587,6 +599,7 @@ export class AppController {
       userName?: string;
       userEmail?: string;
     },
+    @Ip() ip: string,
   ): Promise<{ success: boolean; message: string }> {
     const { type, message, userName, userEmail } = body ?? {};
 
@@ -605,6 +618,22 @@ export class AppController {
         'Une adresse e-mail valide est obligatoire pour envoyer un avis.',
       );
     }
+
+    const cleanEmail = userEmail.trim().toLowerCase();
+    const limitHandle = this.actionRateLimiter
+      ? await this.actionRateLimiter.enforceCooldownAndQuota({
+          action: 'app_feedback',
+          targetKey: cleanEmail,
+          clientKey: ip,
+          cooldownLadderSec: [60, 120, 600],
+          burstWindowMs: 15 * 60 * 1000,
+          dailyMax: 5,
+          clientMax: 4,
+          clientWindowMs: 5 * 60 * 1000,
+          cooldownMessage: (wait) =>
+            `Votre avis a déjà été transmis. Veuillez patienter ${wait} avant d'en envoyer un autre.`,
+        })
+      : null;
 
     const adminEmail = process.env.ADMIN_EMAIL || 'yvesnarsonkevine@gmail.com';
 
@@ -634,6 +663,8 @@ export class AppController {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error(`[Feedback] Échec envoi email admin : ${msg}`);
       // On ne remonte pas l'erreur à l'utilisateur — le feedback est enregistré en log
+    } finally {
+      limitHandle?.releaseLock();
     }
 
     return {

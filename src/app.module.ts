@@ -59,6 +59,7 @@ import { SeoModule } from './seo/seo.module.js';
 import { LearningModule } from './learning/learning.module.js';
 import { SecurityModule } from './common/security/security.module.js';
 import { AiStudioModule } from './ai-studio/ai-studio.module.js';
+import { MobileOAuthModule } from './mobile-oauth/mobile-oauth.module.js';
 import { AccountStatusGuard } from './common/guards/account-status.guard.js';
 
 @Module({
@@ -131,6 +132,7 @@ import { AccountStatusGuard } from './common/guards/account-status.guard.js';
     LearningModule,
     SecurityModule,
     AiStudioModule,
+    MobileOAuthModule,
   ],
   controllers: [AppController],
   providers: [

@@ -47,7 +47,7 @@ export function buildVipGrantedEmail(
       ? formatDateFr(new Date(data.expiresAt))
       : `${data.durationDays} jours`;
 
-  const subject = 'Votre statut VIP Kanto MG est désormais actif !';
+  const subject = 'Votre statut VIP Kanto MG est actif';
 
   const text = `${greetingText}
 
@@ -73,8 +73,8 @@ https://app-kanto.gastsar.fr`.trim();
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 20px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 26px;">
-      Félicitations, vous êtes membre VIP !
+    <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 25px; letter-spacing: -0.2px;">
+      Votre statut VIP est actif
     </h1>
 
     <p style="font-size: 14px; line-height: 23px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 14px 0;">
@@ -87,26 +87,25 @@ https://app-kanto.gastsar.fr`.trim();
 
     ${renderMetadataTable(metadataRows)}
 
-    <div style="margin: 24px 0;">
-      ${renderButton({
-        text: 'Ouvrir l’application Kanto',
-        url: 'https://app-kanto.gastsar.fr',
-        variant: 'terracotta',
-      })}
-    </div>
+    ${renderButton({
+      text: 'Ouvrir Kanto MG',
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'primary',
+    })}
 
     ${renderNotice({
-      title: 'Vos avantages VIP',
+      title: 'Avantages inclus',
       content:
-        'Toutes les publicités ont été immédiatement retirées de votre interface mobile. Si vous avez déjà l’application ouverte, il vous suffit de la relancer pour que vos droits soient actualisés.',
+        'Toutes les publicités ont été désactivées sur votre compte. Si l’application est déjà ouverte, relancez-la pour actualiser vos droits.',
       variant: 'success',
     })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
-    preheader: 'Votre statut VIP est activé sur Kanto MG — Zéro publicité',
-    headerBadge: { label: 'Statut VIP Activé', variant: 'terracotta' },
+    preheader:
+      'Votre statut VIP est activé sur Kanto MG — Lecture sans publicité',
+    headerBadge: { label: 'Statut VIP', variant: 'tanimbary' },
     contentHtml,
   });
 
@@ -167,19 +166,17 @@ https://app-kanto.gastsar.fr`.trim();
 
     ${renderMetadataTable(metadataRows)}
 
-    <div style="margin: 24px 0;">
-      ${renderButton({
-        text: 'Accéder à Kanto MG',
-        url: 'https://app-kanto.gastsar.fr',
-        variant: 'terracotta',
-      })}
-    </div>
+    ${renderButton({
+      text: 'Accéder à Kanto MG',
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'primary',
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: `Votre statut VIP est prolongé jusqu'au ${newDateLabel}`,
-    headerBadge: { label: 'VIP Prolongé', variant: 'terracotta' },
+    headerBadge: { label: 'VIP Prolongé', variant: 'tanimbary' },
     contentHtml,
   });
 
@@ -207,7 +204,7 @@ export function buildVipExpiringEmail(
     : 'Bonjour,';
   const expiryDateLabel = formatDateFr(new Date(data.expiresAt));
 
-  const subject = `⏳ Votre statut VIP Kanto MG expire dans ${data.daysRemaining} jours`;
+  const subject = `Votre statut VIP Kanto MG expire dans ${data.daysRemaining} jours`;
 
   const text = `${greetingText}
 
@@ -221,8 +218,8 @@ Kanto MG — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 20px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 26px;">
-      Votre statut VIP expire bientôt ⏳
+    <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 25px; letter-spacing: -0.2px;">
+      Votre statut VIP arrive bientôt à échéance
     </h1>
 
     <p style="font-size: 14px; line-height: 23px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 14px 0;">
@@ -236,23 +233,21 @@ https://app-kanto.gastsar.fr`.trim();
     ${renderNotice({
       title: 'Que se passe-t-il à expiration ?',
       content:
-        'Votre compte restera pleinement accessible avec toutes vos données et progressions. Seules les publicités discrètes seront réactivées lors de vos sessions.',
-      variant: 'info',
+        'Votre compte reste pleinement accessible avec l’ensemble de vos données et progressions. Les emplacements publicitaires standards seront simplement réactivés.',
+      variant: 'warning',
     })}
 
-    <div style="margin: 24px 0;">
-      ${renderButton({
-        text: 'Ouvrir mon compte Kanto',
-        url: 'https://app-kanto.gastsar.fr',
-        variant: 'terracotta',
-      })}
-    </div>
+    ${renderButton({
+      text: 'Ouvrir Kanto MG',
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'dark',
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: `Votre avantage VIP expire le ${expiryDateLabel}`,
-    headerBadge: { label: 'Rappel VIP', variant: 'terracotta' },
+    headerBadge: { label: 'Échéance VIP', variant: 'ambre' },
     contentHtml,
   });
 
@@ -305,19 +300,17 @@ https://app-kanto.gastsar.fr`.trim();
       Vous conservez l'intégralité de votre progression, de vos points XP, de vos badges et de vos contributions culturelles.
     </p>
 
-    <div style="margin: 24px 0;">
-      ${renderButton({
-        text: 'Continuer sur Kanto MG',
-        url: 'https://app-kanto.gastsar.fr',
-        variant: 'terracotta',
-      })}
-    </div>
+    ${renderButton({
+      text: 'Continuer sur Kanto MG',
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'dark',
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Votre statut VIP sur Kanto MG est arrivé à terme',
-    headerBadge: { label: 'Statut Standard', variant: 'terracotta' },
+    headerBadge: { label: 'Statut Standard', variant: 'neutral' },
     contentHtml,
   });
 
@@ -440,19 +433,17 @@ https://app-kanto.gastsar.fr`.trim();
       La mesure de suspension appliquée à votre compte Kanto MG a été levée par notre équipe. Vous pouvez vous reconnecter normalement sur l'application mobile.
     </p>
 
-    <div style="margin: 24px 0;">
-      ${renderButton({
-        text: 'Se connecter à Kanto MG',
-        url: 'https://app-kanto.gastsar.fr',
-        variant: 'terracotta',
-      })}
-    </div>
+    ${renderButton({
+      text: 'Se connecter à Kanto MG',
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'primary',
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Votre compte Kanto MG est de nouveau accessible',
-    headerBadge: { label: 'Compte Réactivé', variant: 'terracotta' },
+    headerBadge: { label: 'Compte Réactivé', variant: 'tanimbary' },
     contentHtml,
   });
 

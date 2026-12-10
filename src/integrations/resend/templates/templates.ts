@@ -6,6 +6,7 @@ import {
   renderNotice,
   renderStepCard,
   renderMetadataTable,
+  renderQuoteCard,
 } from './components.js';
 
 export interface EmailRenderOutput {
@@ -162,6 +163,7 @@ Kanto Administration — Gestion & Gouvernance`.trim();
     preheader: "Lien de sécurité pour l'interface d'administration Kanto MG",
     headerBadge: { label: 'Administration Kanto MG', variant: 'tanimbary' },
     contentHtml,
+    showFooterLinks: false,
   });
 
   return { subject, html, text };
@@ -205,7 +207,7 @@ Votre compte vous donne accès à :
 Ouvrez l'application mobile Kanto pour débuter votre parcours.
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 26px; letter-spacing: -0.2px;">
@@ -289,7 +291,7 @@ ${data.verifyUrl}
 Ce lien reste actif pendant 24 heures. Si vous n'êtes pas à l'origine de cette inscription, vous pouvez ignorer cet email.
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 18px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 24px; letter-spacing: -0.2px;">
@@ -650,17 +652,11 @@ ${data.message.trim()}${moderationNoticeText}`.trim();
 
     ${renderMetadataTable(metadataItems)}
 
-    <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: ${KANTO_COLORS.textMuted}; margin: 20px 0 8px 0;">
-      Message de l'utilisateur :
-    </div>
-
-    <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: #FAF9F6; border-left: 3px solid ${KANTO_COLORS.tanimbary}; border-radius: 4px; margin-bottom: 20px;">
-      <tr>
-        <td style="padding: 16px 18px; font-size: 13.5px; line-height: 22px; color: ${KANTO_COLORS.textPrimary}; white-space: pre-wrap; font-family: ${KANTO_COLORS.textPrimary};">
-          ${sanitizedMessage}
-        </td>
-      </tr>
-    </table>
+    ${renderQuoteCard({
+      label: "Message de l'utilisateur",
+      contentHtml: sanitizedMessage,
+      preserveWhitespace: true,
+    })}
 
     ${moderationNoticeHtml}
 
@@ -703,7 +699,7 @@ Date d'envoi : ${currentDate}
 Service : Resend API
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const metadataItems = [
     { label: 'Destinataire', value: data.to },
@@ -740,6 +736,7 @@ https://kanto.mg`.trim();
     preheader: 'Test de configuration du service de messagerie Kanto',
     headerBadge: { label: 'Supervision Système', variant: 'tanimbary' },
     contentHtml,
+    showFooterLinks: false,
   });
 
   return { subject, html, text };
@@ -799,7 +796,7 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 26px;">
-      Votre contribution est en ligne !
+      Votre contribution est en ligne
     </h1>
 
     <p style="font-size: 14px; line-height: 23px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 16px 0;">
@@ -813,18 +810,16 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
     ${renderMetadataTable(metadataItems)}
 
     ${renderNotice({
-      title: 'Misaotra betsaka ho an’ny kolontsaina !',
+      title: 'Misaotra betsaka ho an’ny kolontsaina',
       content: `Grâce à votre initiative, vous participez activement à la valorisation de la mémoire et des traditions orales malgaches. Un bonus de <strong>+${xpReward} XP</strong> a été crédité sur votre compte Kanto.`,
       variant: 'success',
     })}
 
-    <div style="margin-top: 26px;">
-      ${renderButton({
-        text: "Découvrir dans l'application",
-        url: 'https://kanto.mg',
-        variant: 'terracotta',
-      })}
-    </div>
+    ${renderButton({
+      text: "Découvrir dans l'application",
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'primary',
+    })}
 
     <p style="font-size: 12.5px; line-height: 19px; color: ${KANTO_COLORS.textFootnote}; margin: 24px 0 0 0;">
       Vous pouvez suivre les likes, favoris et commentaires de la communauté depuis l'onglet Communauté de votre profil.
@@ -929,6 +924,7 @@ ${data.adminReviewUrl}
     preheader: `Vérification renforcée pour la contribution "${data.contributionTitle}"`,
     headerBadge: { label: 'Alerte Modération', variant: 'terracotta' },
     contentHtml,
+    showFooterLinks: false,
   });
 
   return { subject, html, text };
@@ -994,7 +990,7 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 26px;">
-      Proposition bien reçue !
+      Proposition bien reçue
     </h1>
 
     <p style="font-size: 14px; line-height: 23px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 16px 0;">
@@ -1002,26 +998,22 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
     </p>
 
     <p style="font-size: 14px; line-height: 23px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 20px 0;">
-      Misaotra betsaka ! Votre contribution (« <strong>${safeTitle}</strong> ») a bien été transmise. Nos modérateurs l'examinent actuellement avec attention afin de valoriser au mieux notre patrimoine culturel partagé.
+      Misaotra betsaka. Votre contribution (« <strong>${safeTitle}</strong> ») a bien été transmise. Nos modérateurs l'examinent actuellement avec attention afin de valoriser au mieux notre patrimoine culturel partagé.
     </p>
 
     ${renderMetadataTable(metadataItems)}
 
-    <div style="margin-top: 24px;">
-      ${renderButton({
-        text: 'Suivre mes contributions',
-        url: 'https://kanto.mg/profil',
-        variant: 'terracotta',
-      })}
-    </div>
+    ${renderButton({
+      text: 'Suivre mes contributions',
+      url: 'https://app-kanto.gastsar.fr/profil',
+      variant: 'primary',
+    })}
 
-    <div style="margin-top: 20px;">
-      ${renderNotice({
-        content:
-          'Délai indicatif de modération : notre équipe traite généralement les propositions sous 24 à 48 heures. Vous recevrez une notification dès validation.',
-        variant: 'info',
-      })}
-    </div>
+    ${renderNotice({
+      content:
+        'Délai indicatif de modération : notre équipe traite généralement les propositions sous 24 à 48 heures. Vous recevrez une notification dès validation.',
+      variant: 'info',
+    })}
   `;
 
   const html = renderEmailLayout({
@@ -1068,7 +1060,7 @@ Nous vous remercions pour votre intérêt pour la culture malgache. Suite à l'e
 Retrouvez les détails et gérez vos contributions directement dans l'application Kanto.
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 26px;">
@@ -1095,15 +1087,11 @@ https://kanto.mg`.trim();
         : ''
     }
 
-    }
-
-    <div style="margin-top: 26px;">
-      ${renderButton({
-        text: 'Consulter mes contributions',
-        url: 'https://kanto.mg',
-        variant: 'primary',
-      })}
-    </div>
+    ${renderButton({
+      text: 'Consulter mes contributions',
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'primary',
+    })}
 
     <p style="font-size: 12.5px; line-height: 19px; color: ${KANTO_COLORS.textFootnote}; margin: 24px 0 0 0;">
       Merci pour votre engagement auprès de la communauté Kanto !
@@ -1161,7 +1149,7 @@ Si vous n'êtes pas à l'origine de cette action, sécurisez immédiatement votr
 Cette notification a été envoyée automatiquement pour votre sécurité.
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 18px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 24px; letter-spacing: -0.2px;">
@@ -1241,7 +1229,7 @@ Si vous souhaitez utiliser Kanto à l'avenir, vous pourrez créer un nouveau com
 Pour toute question relative à vos données personnelles, vous pouvez contacter notre équipe à : contact@kanto.mg
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 18px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 24px; letter-spacing: -0.2px;">
@@ -1328,7 +1316,7 @@ Vous pouvez annuler cette suppression à tout moment avant le ${dateStr} simplem
 Sans action de votre part d'ici cette date, vos données personnelles seront définitivement effacées et anonymisées.
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
     <h1 style="font-size: 18px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 24px; letter-spacing: -0.2px;">
@@ -1353,14 +1341,11 @@ https://kanto.mg`.trim();
       variant: 'security',
     })}
 
-    <div style="margin: 24px 0; padding: 16px; background-color: #F8F9FA; border-radius: 8px; border-left: 4px solid ${KANTO_COLORS.tanimbary};">
-      <h3 style="font-size: 14px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 8px 0;">
-        Vous souhaitez annuler la suppression ?
-      </h3>
-      <p style="font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textSecondary}; margin: 0;">
-        Reconnectez-vous simplement à l'application Kanto avec votre adresse email avant le ${dateStr}. Il vous suffira de sélectionner <strong>« Réactiver mon compte »</strong> pour reprendre votre progression là où vous l'avez laissée.
-      </p>
-    </div>
+    ${renderNotice({
+      title: 'Vous souhaitez annuler la suppression ?',
+      content: `Reconnectez-vous simplement à l'application Kanto avec votre adresse email avant le <strong>${dateStr}</strong>. Il vous suffira de sélectionner <strong>« Réactiver mon compte »</strong> pour reprendre votre progression là où vous l'avez laissée.`,
+      variant: 'success',
+    })}
 
     <p style="font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote}; margin: 24px 0 0 0;">
       Si vous êtes à l'origine de cette demande et souhaitez que la suppression aille à son terme, vous n'avez rien d'autre à faire.
@@ -1406,11 +1391,11 @@ La demande de suppression en cours a été immédiatement annulée. Vos favoris,
 Nous sommes ravis de vous retrouver parmi nous sur Kanto !
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://kanto.mg`.trim();
+https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 24px; letter-spacing: -0.2px;">
-      Heureux de vous revoir sur Kanto !
+    <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 25px; letter-spacing: -0.2px;">
+      Heureux de vous retrouver sur Kanto MG
     </h1>
 
     <p style="font-size: 14px; line-height: 23px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 14px 0;">
