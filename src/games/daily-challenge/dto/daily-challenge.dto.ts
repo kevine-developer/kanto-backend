@@ -4,6 +4,13 @@ export enum DailyChallengeType {
   RIDDLE = 'RIDDLE',
 }
 
+export type ChallengeStatusValue =
+  | 'AVAILABLE'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'EXPIRED';
+
 export interface DailyChallengePublicDto {
   date: string;
   type: DailyChallengeType;
@@ -18,12 +25,27 @@ export interface DailyChallengePublicDto {
   clue?: string | null;
   coverImage?: string | null;
   xpReward: number;
+  // Champs persistés pour utilisateur authentifié
+  assignmentId?: string;
+  status?: ChallengeStatusValue;
+  attemptsCount?: number;
+  maxAttempts?: number;
+  userAnswer?: string | null;
+  isCorrect?: boolean | null;
+  xpAwarded?: number;
+  explanationFr?: string | null;
+  explanationMg?: string | null;
+  expiresAt?: string;
+  completedAt?: string | null;
+  exhausted?: boolean;
+  requiresAuth?: boolean;
 }
 
 export class SubmitDailyAnswerDto {
   questionId!: string;
   userAnswer!: string;
   date?: string;
+  timezone?: string;
 }
 
 export interface DailyChallengeAnswerResultDto {
@@ -34,4 +56,37 @@ export interface DailyChallengeAnswerResultDto {
   explanationFr?: string | null;
   clue?: string | null;
   xpAwarded: number;
+  status?: ChallengeStatusValue;
+  attemptsCount?: number;
+  maxAttempts?: number;
+  completedAt?: string | null;
+}
+
+export interface DailyChallengeHistoryItemDto {
+  id: string;
+  dateKey: string;
+  type: DailyChallengeType;
+  questionId: string;
+  titleFr: string;
+  titleMg: string;
+  promptFr: string;
+  promptMg: string;
+  status: ChallengeStatusValue;
+  attemptsCount: number;
+  maxAttempts: number;
+  userAnswer: string | null;
+  isCorrect: boolean | null;
+  xpReward: number;
+  xpAwarded: number;
+  createdAt: string;
+  expiresAt: string;
+  completedAt: string | null;
+}
+
+export interface DailyChallengeHistoryResponseDto {
+  items: DailyChallengeHistoryItemDto[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
 }

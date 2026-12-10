@@ -230,3 +230,97 @@ model RiddleAnswer {
   @@index([questionId])
   @@map("riddle_answers")
 }
+
+// ---------- Défis du Joueur & Défis du Jour ----------
+
+model ChallengeCatalog {
+  id             String            @id
+  code           String            @unique
+  titleFr        String
+  titleMg        String
+  descriptionFr  String            @db.Text
+  descriptionMg  String            @db.Text
+  category       ChallengeCategory
+  actionType     String            // Ex: "quiz_victory", "riddle_solved", "true_false_victory", "proverb_read", "revision_completed"
+  validationRule Json              @default("{}") // Ex: { "minAccuracy": 0.5, "gameType": "QUIZ" }
+  targetCount    Int               @default(1)
+  xpReward       Int               @default(25)
+  coinsReward    Int               @default(0)
+  durationHours  Int               @default(24)
+  sortOrder      Int               @default(0)
+  isActive       Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  assignments    UserPlayerChallenge[]
+
+  @@index([isActive, sortOrder])
+  @@index([actionType])
+  @@map("challenge_catalog")
+}
+
+model UserPlayerChallenge {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId     String
+  challenge       ChallengeCatalog @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  status          ChallengeStatus  @default(AVAILABLE)
+  currentProgress Int              @default(0)
+  targetCount     Int
+  xpReward        Int
+  coinsReward     Int              @default(0)
+  rewardClaimed   Boolean          @default(false)
+  assignedDateKey String           // YYYY-MM-DD selon le fuseau horaire du joueur
+  timezone        String           @default("Indian/Antananarivo")
+  processedEvents String[]         @default([]) // Idempotence des événements de progression
+  createdAt       DateTime         @default(now())
+  expiresAt       DateTime
+  completedAt     DateTime?
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([userId, challengeId])
+  @@index([userId, status])
+  @@index([userId, assignedDateKey])
+  @@map("user_player_challenges")
+}
+
+model UserDailyChallenge {
+  id                 String          @id @default(cuid())
+  userId             String
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateKey            String          // YYYY-MM-DD dans le fuseau horaire du joueur
+  timezone           String          @default("Indian/Antananarivo")
+  challengeType      String          // "QUIZ" | "TRUE_FALSE" | "RIDDLE"
+  questionId         String
+  titleFr            String
+  titleMg            String
+  badgeLabelFr       String
+  badgeLabelMg       String
+  promptFr           String          @db.Text
+  promptMg           String          @db.Text
+  options            Json            @default("[]")
+  correctAnswer      String
+  correctAnswerIndex Int?
+  explanationFr      String?         @db.Text
+  explanationMg      String?         @db.Text
+  clue               String?
+  coverImage         String?
+  status             ChallengeStatus @default(AVAILABLE)
+  attemptsCount      Int             @default(0)
+  maxAttempts        Int             @default(3)
+  userAnswer         String?
+  isCorrect          Boolean?
+  xpReward           Int             @default(15)
+  xpAwarded          Int             @default(0)
+  createdAt          DateTime        @default(now())
+  expiresAt          DateTime
+  completedAt        DateTime?
+  updatedAt          DateTime        @updatedAt
+
+  @@unique([userId, dateKey])
+  @@unique([userId, challengeType, questionId])
+  @@index([userId, dateKey(sort: Desc)])
+  @@index([userId, status])
+  @@map("user_daily_challenges")
+}

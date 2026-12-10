@@ -51,6 +51,7 @@ import { EventsModule } from './events/events.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { ContentWizardModule } from './games/content-wizard/content-wizard.module.js';
 import { DailyChallengeModule } from './games/daily-challenge/daily-challenge.module.js';
+import { PlayerChallengeModule } from './games/player-challenge/player-challenge.module.js';
 import { AppVersionModule } from './app-version/app-version.module.js';
 import { PartnersModule } from './partners/partners.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
@@ -122,6 +123,7 @@ import { AccountStatusGuard } from './common/guards/account-status.guard.js';
     TicketsModule,
     ContentWizardModule,
     DailyChallengeModule,
+    PlayerChallengeModule,
     AppVersionModule,
     PartnersModule,
     ReviewsModule,

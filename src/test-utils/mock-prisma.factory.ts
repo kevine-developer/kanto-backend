@@ -64,6 +64,9 @@ export function createPrismaMock() {
     trueFalseSession: createModelMock(),
     trueFalseAnswer: createModelMock(),
     trueFalseGameProgress: createModelMock(),
+    challengeCatalog: createModelMock(),
+    userPlayerChallenge: createModelMock(),
+    userDailyChallenge: createModelMock(),
 
     // Contenu culturel
     item: createModelMock(),
