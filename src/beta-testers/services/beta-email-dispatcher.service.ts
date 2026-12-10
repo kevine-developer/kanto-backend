@@ -2,6 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { ResendService } from '../../integrations/resend/resend.service.js';
 import { maskEmail, decryptEmail } from '../utils/beta-crypto.util.js';
+import {
+  KANTO_COLORS,
+  renderEmailLayout,
+  renderButton,
+} from '../../integrations/resend/templates/index.js';
 
 /**
  * Supprime tous les emojis natifs d'une chaîne de caractères pour respecter
@@ -53,20 +58,20 @@ const BUILTIN_FALLBACK_TEMPLATES: Record<
 <p>Votre inscription au programme officiel de bêta-test de <strong>Kanto MG</strong> (plateforme : <strong>{{platform}}</strong>) a été enregistrée avec succès. Misaotra betsaka pour votre engagement à nos côtés pour faire rayonner la langue et la culture malgaches !</p>
 <p>Pour installer l'application sur votre iPhone ou iPad via Apple TestFlight et débuter votre exploration, suivez simplement les étapes ci-dessous :</p>
 
-<div style="background-color: #FBF9F5; border: 1px solid #EAE3D5; border-left: 4px solid #C58B38; padding: 16px 18px; margin: 20px 0; border-radius: 8px;">
-  <div style="font-weight: 700; color: #4A3515; font-size: 15px; margin-bottom: 10px;">
+<div style="background-color: #FAF9F6; border: 1px solid #E5E2DB; padding: 16px 18px; margin: 18px 0; border-radius: 8px;">
+  <div style="font-weight: 700; color: #181816; font-size: 14.5px; margin-bottom: 10px;">
     Pour iPhone &amp; iPad (Apple iOS)
   </div>
-  <ol style="margin: 0; padding-left: 20px; color: #3D3528; line-height: 1.6; font-size: 14px;">
+  <ol style="margin: 0; padding-left: 20px; color: #4A4944; line-height: 1.6; font-size: 13.5px;">
     <li style="margin-bottom: 10px;">
       <strong>Étape 1 : Installer Apple TestFlight</strong><br>
       Téléchargez l'application officielle gratuite d'Apple sur l'App Store :<br>
-      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
+      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
     </li>
     <li>
       <strong>Étape 2 : Rejoindre la bêta Kanto MG</strong><br>
       Depuis votre appareil iOS, cliquez sur l'invitation pour installer l'application :<br>
-      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 2 : Rejoindre le test sur TestFlight &rarr;</a>
+      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 2 : Rejoindre le test sur TestFlight &rarr;</a>
     </li>
   </ol>
 </div>
@@ -91,25 +96,25 @@ const BUILTIN_FALLBACK_TEMPLATES: Record<
 <p>Une demande d’inscription a été effectuée avec cette adresse e-mail (<strong>{{userEmail}}</strong>). Vous faites déjà partie de nos bêta-testeurs officiels pour la plateforme : <strong>{{platform}}</strong>.</p>
 <p>Vos accès sont actifs ! Voici la marche à suivre pour installer ou retrouver Kanto MG sur votre appareil iOS :</p>
 
-<div style="background-color: #FBF9F5; border: 1px solid #EAE3D5; border-left: 4px solid #C58B38; padding: 16px 18px; margin: 20px 0; border-radius: 8px;">
-  <div style="font-weight: 700; color: #4A3515; font-size: 15px; margin-bottom: 10px;">
+<div style="background-color: #FAF9F6; border: 1px solid #E5E2DB; padding: 16px 18px; margin: 18px 0; border-radius: 8px;">
+  <div style="font-weight: 700; color: #181816; font-size: 14.5px; margin-bottom: 10px;">
     Pour iPhone &amp; iPad (Apple iOS)
   </div>
-  <ol style="margin: 0; padding-left: 20px; color: #3D3528; line-height: 1.6; font-size: 14px;">
+  <ol style="margin: 0; padding-left: 20px; color: #4A4944; line-height: 1.6; font-size: 13.5px;">
     <li style="margin-bottom: 10px;">
       <strong>Étape 1 : Installer Apple TestFlight</strong><br>
       Téléchargez l'application officielle gratuite sur l'App Store :<br>
-      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
+      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
     </li>
     <li>
       <strong>Étape 2 : Ouvrir l'invitation TestFlight</strong><br>
       Rejoignez la version de test Kanto MG depuis votre iPhone ou iPad :<br>
-      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 2 : Ouvrir le test sur TestFlight &rarr;</a>
+      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 2 : Ouvrir le test sur TestFlight &rarr;</a>
     </li>
   </ol>
 </div>
 
-<div style="margin-top: 22px; padding: 14px 18px; background-color: #FDF9F3; border: 1px solid #EADBCC; border-left: 4px solid #C58B38; border-radius: 8px; font-size: 13px; color: #4A3515; line-height: 1.5;">
+<div style="margin-top: 18px; padding: 14px 16px; background-color: #FDF6EB; border: 1px solid #F3DEC0; border-radius: 8px; font-size: 13px; color: #7C5216; line-height: 1.55;">
   <strong>Un problème pour accéder aux tests ou une question ?</strong><br>
   Si vous rencontrez la moindre difficulté technique pour installer l'application, si votre accès TestFlight n'est pas reconnu, ou si vous n'êtes pas à l'origine de cette demande, vous pouvez contacter directement l'administrateur à l'adresse <a href="mailto:{{supportEmail}}" style="color: #4A6741; font-weight: 700; text-decoration: underline;">{{supportEmail}}</a> ou simplement répondre à cet e-mail.
 </div>
@@ -128,9 +133,9 @@ const BUILTIN_FALLBACK_TEMPLATES: Record<
     title: 'Votre désinscription a bien été prise en compte',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
 <p>Nous vous confirmons que votre demande de retrait du programme de bêta-test de <strong>Kanto MG</strong> a bien été enregistrée et traitée.</p>
-<div style="background-color: #FDF7F7; border-left: 4px solid #C0392B; padding: 14px 18px; margin: 18px 0; border-radius: 6px;">
-  <strong style="color: #922B21;">Protection de vos données &amp; Accès :</strong>
-  <ul style="margin: 8px 0 0 0; padding-left: 20px; color: #5B2C27; line-height: 1.5;">
+<div style="background-color: #FDF2F0; border: 1px solid #F0CECA; padding: 14px 18px; margin: 18px 0; border-radius: 8px;">
+  <strong style="color: #6F1C12;">Protection de vos données &amp; Accès :</strong>
+  <ul style="margin: 8px 0 0 0; padding-left: 20px; color: #6F1C12; line-height: 1.55;">
     <li>Vos accès aux versions fermées de test (Apple TestFlight) ont été révoqués.</li>
     <li>Votre adresse e-mail a été immédiatement retirée de nos listes de diffusion.</li>
     <li>Conformément au RGPD, aucune sollicitation ultérieure ne vous sera adressée.</li>
@@ -398,7 +403,7 @@ export class BetaEmailDispatcherService {
   }
 
   /**
-   * Génère le squelette HTML complet fidèle au design system Kanto MG.
+   * Génère le squelette HTML unifié et minimaliste fidèle au design system Kanto MG.
    */
   public buildBrandedEmailHtml(params: {
     title: string;
@@ -411,71 +416,68 @@ export class BetaEmailDispatcherService {
     accentColor?: string;
     unsubscribeLink?: string;
   }): string {
-    const accent = params.accentColor || '#4A6741';
+    const isDanger =
+      params.accentColor === '#C0392B' ||
+      params.accentColor === KANTO_COLORS.terracotta;
+    const primaryVariant = isDanger ? 'terracotta' : 'primary';
 
-    return `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${params.title}</title>
-  <style>
-    body { margin: 0; padding: 0; background-color: #F5F4F0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1A1A1A; -webkit-font-smoothing: antialiased; }
-    .wrapper { width: 100%; max-width: 580px; margin: 32px auto; background-color: #FEFEFC; border-radius: 14px; overflow: hidden; border: 1px solid #E5E2DB; box-shadow: 0 4px 20px rgba(0,0,0,0.03); }
-    .header { background-color: #16442A; padding: 28px 24px; text-align: center; }
-    .brand-title { color: #FEFEFC; font-size: 22px; font-weight: 700; margin: 0; letter-spacing: 0.5px; }
-    .brand-tag { color: #C58B38; font-size: 12px; font-weight: 600; text-transform: uppercase; margin-top: 4px; letter-spacing: 1px; }
-    .body { padding: 32px 28px; }
-    .title { font-size: 20px; font-weight: 700; color: #16442A; margin: 0 0 16px 0; line-height: 1.35; }
-    .content { font-size: 15px; line-height: 1.6; color: #3A3A38; }
-    .content p { margin: 0 0 14px 0; }
-    .btn-container { text-align: center; margin: 26px 0 16px 0; }
-    .btn-primary { display: inline-block; background-color: ${accent}; color: #FFFFFF !important; font-size: 15px; font-weight: 600; text-decoration: none; padding: 13px 26px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    .btn-secondary { display: inline-block; background-color: #F0EDE8; color: #16442A !important; font-size: 14px; font-weight: 600; text-decoration: none; padding: 11px 22px; border-radius: 8px; margin-top: 10px; border: 1px solid #DCE1D7; }
-    .footer { background-color: #F5F4F0; padding: 22px 24px; text-align: center; font-size: 12px; color: #7A7A76; border-top: 1px solid #E5E2DB; }
-    .footer-links { margin-top: 10px; }
-    .footer-links a { color: #5C5C58; text-decoration: underline; margin: 0 8px; }
-  </style>
-</head>
-<body>
-  <div class="wrapper">
-    <div class="header">
-      <h1 class="brand-title">KANTO MG</h1>
-      <div class="brand-tag">Programme Bêta-Testeurs Officiel</div>
-    </div>
-    <div class="body">
-      <h2 class="title">${params.title}</h2>
-      <div class="content">
+    const actionsHtml =
+      params.buttonText && params.buttonUrl
+        ? `
+          <div style="margin-top: 22px;">
+            ${renderButton({
+              text: params.buttonText,
+              url: params.buttonUrl,
+              variant: primaryVariant,
+              margin: '0 0 10px 0',
+            })}
+            ${
+              params.secondaryButtonText && params.secondaryButtonUrl
+                ? renderButton({
+                    text: params.secondaryButtonText,
+                    url: params.secondaryButtonUrl,
+                    variant: 'outline',
+                    margin: '0',
+                  })
+                : ''
+            }
+          </div>`
+        : '';
+
+    const noteFooterHtml =
+      params.footerText || params.unsubscribeLink
+        ? `<div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid ${KANTO_COLORS.divider}; font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote};">
+            ${params.footerText ? `<div>${params.footerText}</div>` : ''}
+            ${
+              params.unsubscribeLink
+                ? `<div style="margin-top: 6px;"><a href="${params.unsubscribeLink}" style="color: ${KANTO_COLORS.textMuted}; text-decoration: underline;">Se désinscrire de la bêta</a></div>`
+                : ''
+            }
+          </div>`
+        : '';
+
+    const bodyHtml = `
+      <h1 style="font-size: 19px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 26px; letter-spacing: -0.2px;">
+        ${params.title}
+      </h1>
+
+      <div style="font-size: 14px; line-height: 23px; color: ${KANTO_COLORS.textSecondary};">
         ${params.contentHtml}
       </div>
-      ${
-        params.buttonText && params.buttonUrl
-          ? `<div class="btn-container">
-              <a href="${params.buttonUrl}" class="btn-primary" target="_blank">${params.buttonText}</a>
-              ${
-                params.secondaryButtonText && params.secondaryButtonUrl
-                  ? `<div><a href="${params.secondaryButtonUrl}" class="btn-secondary" target="_blank">${params.secondaryButtonText}</a></div>`
-                  : ''
-              }
-            </div>`
-          : ''
-      }
-    </div>
-    <div class="footer">
-      <div>${params.footerText || 'Kanto MG — Ny harena ara-kolontsaina malagasy eo am-pelatananao.'}</div>
-      <div class="footer-links">
-        <a href="https://app-kanto.gastsar.fr/pages/privacy">Confidentialité</a> •
-        <a href="https://app-kanto.gastsar.fr/pages/terms">Conditions</a>
-        ${
-          params.unsubscribeLink
-            ? ` • <a href="${params.unsubscribeLink}">Se désinscrire de la bêta</a>`
-            : ''
-        }
-      </div>
-    </div>
-  </div>
-</body>
-</html>`;
+
+      ${actionsHtml}
+      ${noteFooterHtml}
+    `;
+
+    return renderEmailLayout({
+      title: params.title,
+      preheader: params.title,
+      headerBadge: {
+        label: 'Programme Bêta',
+        variant: isDanger ? 'terracotta' : 'tanimbary',
+      },
+      contentHtml: bodyHtml,
+    });
   }
 
   private stripHtml(html: string): string {

@@ -46,9 +46,8 @@ export const ALLOWED_DEEP_LINK_SCHEMES = new Set<string>([
 export function extractHost(req: Request | any): string {
   const forwardedHost = req?.headers?.['x-forwarded-host'];
   const hostHeader =
-    (typeof forwardedHost === 'string'
-      ? forwardedHost
-      : req?.headers?.host) || '';
+    (typeof forwardedHost === 'string' ? forwardedHost : req?.headers?.host) ||
+    '';
   const firstHost = hostHeader.split(',')[0].trim().toLowerCase();
   // Enlever le port éventuel (ex: localhost:3000 -> localhost)
   return firstHost.split(':')[0].trim();
@@ -118,6 +117,9 @@ export function isAuthPath(pathname: string): boolean {
     cleanPath === '/login' ||
     cleanPath === '/register' ||
     cleanPath === '/logout' ||
+    cleanPath === '/forgot-password' ||
+    cleanPath === '/oauth' ||
+    cleanPath.startsWith('/oauth/') ||
     cleanPath === '/api/auth' ||
     cleanPath.startsWith('/api/auth/') ||
     cleanPath === '/auth/reset-password'
@@ -272,7 +274,11 @@ export function sanitizeRedirectUrl(
   for (const scheme of ALLOWED_DEEP_LINK_SCHEMES) {
     if (trimmed.toLowerCase().startsWith(scheme)) {
       // Vérifier que le deep link ne contient pas de caractères suspects
-      if (!/^[a-zA-Z0-9+.-]+:\/\/[a-zA-Z0-9_.\-~%!$&'()*+,;=:@/?#]+$/.test(trimmed)) {
+      if (
+        !/^[a-zA-Z0-9+.-]+:\/\/[a-zA-Z0-9_.\-~%!$&'()*+,;=:@/?#]+$/.test(
+          trimmed,
+        )
+      ) {
         return fallbackUrl;
       }
       return trimmed;

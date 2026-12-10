@@ -51,7 +51,7 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
   }
 
   const badgeHtml = options.headerBadge
-    ? `<span style="display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: ${badgeColor}; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; padding: 4px 10px; border-radius: 9999px; line-height: 14px;">
+    ? `<span style="display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: ${badgeColor}; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; padding: 4px 10px; border-radius: 6px; line-height: 14px;">
         ${options.headerBadge.label}
       </span>`
     : '';
@@ -61,13 +61,13 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
       ? `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin-top: 10px;">
           <tr>
             <td align="center" style="font-size: 11px; color: ${KANTO_COLORS.textFootnote}; line-height: 18px;">
-              <a href="https://kanto.mg" target="_blank" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: none; font-weight: 500;">kanto.mg</a>
-              <span style="color: ${KANTO_COLORS.cardBorder}; margin: 0 6px;">•</span>
-              <a href="https://kanto.mg/pages/help" target="_blank" style="color: ${KANTO_COLORS.textMuted}; text-decoration: none;">Aide &amp; Support</a>
-              <span style="color: ${KANTO_COLORS.cardBorder}; margin: 0 6px;">•</span>
+              <a href="https://app-kanto.gastsar.fr" target="_blank" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: none; font-weight: 600;">app-kanto.gastsar.fr</a>
+              <span style="color: ${KANTO_COLORS.cardBorder}; margin: 0 6px;">·</span>
+              <a href="https://app-kanto.gastsar.fr/pages/help" target="_blank" style="color: ${KANTO_COLORS.textMuted}; text-decoration: none;">Aide</a>
+              <span style="color: ${KANTO_COLORS.cardBorder}; margin: 0 6px;">·</span>
               <a href="mailto:contact@gastsar.fr" style="color: ${KANTO_COLORS.textMuted}; text-decoration: none;">contact@gastsar.fr</a>
-              <span style="color: ${KANTO_COLORS.cardBorder}; margin: 0 6px;">•</span>
-              <a href="https://kanto.mg/pages/privacy" target="_blank" style="color: ${KANTO_COLORS.textMuted}; text-decoration: none;">Confidentialité</a>
+              <span style="color: ${KANTO_COLORS.cardBorder}; margin: 0 6px;">·</span>
+              <a href="https://app-kanto.gastsar.fr/pages/privacy" target="_blank" style="color: ${KANTO_COLORS.textMuted}; text-decoration: none;">Confidentialité</a>
             </td>
           </tr>
         </table>`
@@ -108,19 +108,19 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
     <tr>
       <td align="center">
         <!-- Carte Principale Kanto -->
-        <table class="email-container" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width: 540px; background-color: ${KANTO_COLORS.cardBg}; border: 1px solid ${KANTO_COLORS.cardBorder}; border-radius: 12px; overflow: hidden; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.03);">
+        <table class="email-container" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width: 560px; background-color: ${KANTO_COLORS.cardBg}; border: 1px solid ${KANTO_COLORS.cardBorder}; border-radius: 10px; overflow: hidden;">
           
-          <!-- En-tête Unifié Kanto -->
+          <!-- En-tête Minimaliste Kanto -->
           <tr>
-            <td class="email-header-cell" style="padding: 26px 32px 20px 32px; border-bottom: 1px solid ${KANTO_COLORS.divider}; background-color: #FAF9F6;">
+            <td class="email-header-cell" style="padding: 24px 32px 18px 32px; border-bottom: 1px solid ${KANTO_COLORS.divider}; background-color: ${KANTO_COLORS.cardBg};">
               <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
                 <tr>
                   <td valign="middle">
-                    <div style="font-size: 15px; font-weight: 800; letter-spacing: 3.5px; color: ${KANTO_COLORS.dark}; text-transform: uppercase; line-height: 18px;">
-                      KANTO
+                    <div style="font-size: 14px; font-weight: 800; letter-spacing: 3.5px; color: ${KANTO_COLORS.textPrimary}; text-transform: uppercase; line-height: 18px;">
+                      KANTO MG
                     </div>
-                    <div style="font-size: 11px; font-weight: 500; color: ${KANTO_COLORS.textMuted}; letter-spacing: 0.3px; margin-top: 3px;">
-                      Lova • Kolontsaina • Tantara
+                    <div style="font-size: 11px; font-weight: 500; color: ${KANTO_COLORS.textMuted}; letter-spacing: 0.2px; margin-top: 3px;">
+                      Lova · Kolontsaina · Tantara
                     </div>
                   </td>
                   <td align="right" valign="middle">
@@ -133,22 +133,22 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
 
           <!-- Corps de l'email -->
           <tr>
-            <td class="email-content-cell" style="padding: 32px 32px;">
+            <td class="email-content-cell" style="padding: 32px 32px; background-color: ${KANTO_COLORS.cardBg};">
               ${cleanContentHtml}
             </td>
           </tr>
 
           <!-- Pied de page officiel Kanto -->
           <tr>
-            <td class="email-footer-cell" style="padding: 20px 32px 24px 32px; background-color: #FAF9F6; border-top: 1px solid ${KANTO_COLORS.divider};">
+            <td class="email-footer-cell" style="padding: 20px 32px 24px 32px; background-color: ${KANTO_COLORS.cardSubtleBg}; border-top: 1px solid ${KANTO_COLORS.divider};">
               <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
                 <tr>
                   <td align="center">
-                    <p style="font-size: 11.5px; color: ${KANTO_COLORS.textFootnote}; margin: 0; line-height: 18px; letter-spacing: 0.1px;">
-                      © ${currentYear} Kanto • Lova, Kolontsaina &amp; Tantara Malagasy
+                    <p style="font-size: 11.5px; color: ${KANTO_COLORS.textMuted}; margin: 0; line-height: 18px; letter-spacing: 0.1px;">
+                      © ${currentYear} Kanto MG · Lova, Kolontsaina &amp; Tantara Malagasy
                     </p>
                     <p style="font-size: 11px; color: ${KANTO_COLORS.textFootnote}; margin: 4px 0 0 0; line-height: 16px;">
-                      Plateforme culturelle dédiée au patrimoine et à la langue de Madagascar
+                      Patrimoine culturel, oralité et transmission de Madagascar
                     </p>
                     ${footerLinksHtml}
                   </td>

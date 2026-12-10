@@ -199,7 +199,21 @@ async function bootstrap() {
             'https://fonts.googleapis.com',
           ],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-          imgSrc: ["'self'", 'data:', 'https:'],
+          imgSrc: [
+            "'self'",
+            'data:',
+            'https:',
+            ...(isProduction ? [] : ['http:']),
+          ],
+          formAction: [
+            "'self'",
+            'https:',
+            'kantomg:',
+            'kanto:',
+            ...(isProduction
+              ? []
+              : ['http:', 'exp:', 'exp+kantomg:', 'kantomg-dev:']),
+          ],
           connectSrc: [
             "'self'",
             'https://api-kanto.gastsar.fr',
@@ -208,7 +222,16 @@ async function bootstrap() {
             'https://*.gastsar.fr',
             'https://*.kanto.mg',
             'https://kanto-admin.vercel.app',
+            ...(isProduction
+              ? []
+              : [
+                  'http://localhost:*',
+                  'http://127.0.0.1:*',
+                  'http://192.168.*:*',
+                  'http://10.*:*',
+                ]),
           ],
+          upgradeInsecureRequests: isProduction ? [] : null,
         },
       },
       crossOriginResourcePolicy: { policy: 'cross-origin' },

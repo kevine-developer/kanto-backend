@@ -10,27 +10,36 @@ export interface ButtonOptions {
   url: string;
   variant?: 'primary' | 'terracotta' | 'dark' | 'outline';
   fullWidth?: boolean;
+  margin?: string;
 }
 
 /**
  * Bouton d'action standardisé pour les e-mails Kanto.
- * Sans emoji, optimisé pour le clic et le rendu multi-clients (Gmail, Apple Mail, Outlook).
+ * Sans emoji, minimaliste (arrondi 6px), optimisé multi-clients.
  */
 export function renderButton(options: ButtonOptions): string {
-  const { text, url, variant = 'primary', fullWidth = false } = options;
+  const {
+    text,
+    url,
+    variant = 'primary',
+    fullWidth = false,
+    margin = '20px 0',
+  } = options;
 
   let bg: string = KANTO_COLORS.tanimbary;
-  let color: string = '#FFFFFF';
-  let border: string = 'none';
+  let color: string = '#FEFEFC';
+  let border: string = `1px solid ${KANTO_COLORS.tanimbary}`;
 
   if (variant === 'terracotta') {
     bg = KANTO_COLORS.terracotta;
-    color = '#FFFFFF';
+    color = '#FEFEFC';
+    border = `1px solid ${KANTO_COLORS.terracotta}`;
   } else if (variant === 'dark') {
     bg = KANTO_COLORS.dark;
-    color = '#FFFFFF';
+    color = '#FEFEFC';
+    border = `1px solid ${KANTO_COLORS.dark}`;
   } else if (variant === 'outline') {
-    bg = '#FFFFFF';
+    bg = KANTO_COLORS.cardBg;
     color = KANTO_COLORS.textPrimary;
     border = `1px solid ${KANTO_COLORS.cardBorder}`;
   }
@@ -38,10 +47,10 @@ export function renderButton(options: ButtonOptions): string {
   const tableWidth = fullWidth ? '100%' : 'auto';
   const displayStyle = fullWidth ? 'block' : 'inline-block';
 
-  return `<table width="${tableWidth}" cellpadding="0" cellspacing="0" role="presentation" style="margin: 20px 0;">
+  return `<table width="${tableWidth}" cellpadding="0" cellspacing="0" role="presentation" style="margin: ${margin};">
     <tr>
       <td align="${fullWidth ? 'center' : 'left'}">
-        <a href="${url}" target="_blank" rel="noopener noreferrer" style="display: ${displayStyle}; background-color: ${bg}; color: ${color} !important; text-decoration: none; font-family: ${FONT_STACK}; font-size: 14px; font-weight: 600; padding: 12px 24px; border-radius: 8px; border: ${border}; text-align: center; letter-spacing: 0.1px;">
+        <a href="${url}" target="_blank" rel="noopener noreferrer" style="display: ${displayStyle}; background-color: ${bg}; color: ${color} !important; text-decoration: none; font-family: ${FONT_STACK}; font-size: 13.5px; font-weight: 600; padding: 11px 22px; border-radius: 6px; border: ${border}; text-align: center; letter-spacing: 0.1px;">
           ${text}
         </a>
       </td>
@@ -106,10 +115,10 @@ export function renderGooglePlayBadge(
 
             <!-- Pastille de statut -->
             <td align="right" valign="middle">
-              <table cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${statusBg}; border: 1px solid ${statusBorder}; border-radius: 9999px; padding: 4px 10px;">
+              <table cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${statusBg}; border: 1px solid ${statusBorder}; border-radius: 6px; padding: 4px 10px;">
                 <tr>
                   <td valign="middle" style="padding-right: 6px;">
-                    <div style="width: 7px; height: 7px; background-color: ${dotColor}; border-radius: 50%;"></div>
+                    <div style="width: 6px; height: 6px; background-color: ${dotColor}; border-radius: 3px;"></div>
                   </td>
                   <td valign="middle" style="font-size: 11px; font-weight: 600; color: ${statusColor}; letter-spacing: 0.2px; white-space: nowrap;">
                     ${statusLabel}
@@ -125,7 +134,7 @@ export function renderGooglePlayBadge(
 }
 
 /**
- * Bloc de notice éditoriale (sécurité, avertissement, aide).
+ * Bloc de notice éditoriale minimaliste (sans bordure latérale épaisse).
  */
 export interface NoticeOptions {
   title?: string;
@@ -136,24 +145,24 @@ export interface NoticeOptions {
 export function renderNotice(options: NoticeOptions): string {
   const { title, content, variant = 'info' } = options;
 
-  let bg: string = '#F7F6F2';
-  let borderLeft: string = KANTO_COLORS.tanimbary;
+  let bg: string = KANTO_COLORS.cardSubtleBg;
+  let border: string = KANTO_COLORS.cardBorder;
   let textColor: string = KANTO_COLORS.textSecondary;
   let titleColor: string = KANTO_COLORS.textPrimary;
 
   if (variant === 'warning') {
     bg = KANTO_COLORS.ambreLight;
-    borderLeft = KANTO_COLORS.ambre;
+    border = KANTO_COLORS.ambreBorder;
     textColor = KANTO_COLORS.ambreText;
     titleColor = '#5C3C0B';
   } else if (variant === 'security') {
     bg = KANTO_COLORS.terracottaLight;
-    borderLeft = KANTO_COLORS.terracotta;
+    border = KANTO_COLORS.terracottaBorder;
     textColor = KANTO_COLORS.terracottaText;
     titleColor = '#50140D';
   } else if (variant === 'success') {
     bg = KANTO_COLORS.tanimbaryLight;
-    borderLeft = KANTO_COLORS.tanimbary;
+    border = KANTO_COLORS.tanimbaryBorder;
     textColor = KANTO_COLORS.tanimbaryText;
     titleColor = '#21331D';
   }
@@ -162,12 +171,37 @@ export function renderNotice(options: NoticeOptions): string {
     ? `<div style="font-size: 12.5px; font-weight: 700; color: ${titleColor}; margin-bottom: 4px; letter-spacing: 0.1px;">${escapeHtml(title)}</div>`
     : '';
 
-  return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${bg}; border-left: 3px solid ${borderLeft}; border-radius: 4px; margin: 20px 0;">
+  return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${bg}; border: 1px solid ${border}; border-radius: 8px; margin: 18px 0;">
     <tr>
       <td style="padding: 14px 16px;">
         ${titleHtml}
         <div style="font-size: 12.5px; line-height: 20px; color: ${textColor};">
           ${content}
+        </div>
+      </td>
+    </tr>
+  </table>`;
+}
+
+/**
+ * Bloc de citation ou contenu rapporté sobre (sans bordure épaisse).
+ */
+export function renderQuoteCard(options: {
+  label?: string;
+  contentHtml: string;
+  preserveWhitespace?: boolean;
+}): string {
+  const { label, contentHtml, preserveWhitespace = false } = options;
+  const labelHtml = label
+    ? `<div style="font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: ${KANTO_COLORS.textMuted}; margin-bottom: 8px;">${escapeHtml(label)}</div>`
+    : '';
+
+  return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${KANTO_COLORS.cardSubtleBg}; border: 1px solid ${KANTO_COLORS.cardBorder}; border-radius: 8px; margin: 18px 0;">
+    <tr>
+      <td style="padding: 16px 18px;">
+        ${labelHtml}
+        <div style="font-size: 13.5px; line-height: 21px; color: ${KANTO_COLORS.textPrimary};${preserveWhitespace ? ' white-space: pre-wrap;' : ''}">
+          ${contentHtml}
         </div>
       </td>
     </tr>
@@ -199,23 +233,23 @@ export function renderStepCard(options: StepCardOptions): string {
     isHighlighted = false,
   } = options;
 
-  const cardBg = isHighlighted ? '#F8FAF6' : '#FFFFFF';
+  const cardBg = isHighlighted ? '#F7FAF5' : KANTO_COLORS.cardBg;
   const cardBorder = isHighlighted
     ? KANTO_COLORS.tanimbaryBorder
     : KANTO_COLORS.cardBorder;
   const numBg = isHighlighted ? KANTO_COLORS.tanimbary : KANTO_COLORS.dark;
-  const numColor = '#FFFFFF';
+  const numColor = '#FEFEFC';
 
-  return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${cardBg}; border: 1px solid ${cardBorder}; border-radius: 10px; margin-bottom: 16px;">
+  return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${cardBg}; border: 1px solid ${cardBorder}; border-radius: 8px; margin-bottom: 14px;">
     <tr>
-      <td style="padding: 20px 22px;">
+      <td style="padding: 18px 20px;">
         <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
           <tr>
             <!-- Numéro d'étape sobre -->
-            <td width="36" valign="top" style="padding-right: 14px;">
-              <table cellpadding="0" cellspacing="0" role="presentation" style="width: 32px; height: 32px; background-color: ${numBg}; border-radius: 6px; text-align: center;">
+            <td width="34" valign="top" style="padding-right: 14px;">
+              <table cellpadding="0" cellspacing="0" role="presentation" style="width: 30px; height: 30px; background-color: ${numBg}; border-radius: 6px; text-align: center;">
                 <tr>
-                  <td align="center" valign="middle" style="font-size: 13px; font-weight: 700; color: ${numColor};">
+                  <td align="center" valign="middle" style="font-size: 12px; font-weight: 700; color: ${numColor};">
                     ${escapeHtml(stepNumber)}
                   </td>
                 </tr>
@@ -224,10 +258,10 @@ export function renderStepCard(options: StepCardOptions): string {
 
             <!-- Contenu textuel -->
             <td valign="top">
-              <div style="font-size: 14.5px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; line-height: 20px; margin-bottom: 6px;">
+              <div style="font-size: 14px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; line-height: 20px; margin-bottom: 6px;">
                 ${escapeHtml(title)}
               </div>
-              <div style="font-size: 13px; line-height: 21px; color: ${KANTO_COLORS.textSecondary}; margin-bottom: 16px;">
+              <div style="font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textSecondary}; margin-bottom: 14px;">
                 ${description}
               </div>
 
@@ -237,6 +271,7 @@ export function renderStepCard(options: StepCardOptions): string {
                 url: buttonUrl,
                 variant: buttonVariant,
                 fullWidth: false,
+                margin: '0',
               })}
             </td>
           </tr>
@@ -250,27 +285,27 @@ export function renderStepCard(options: StepCardOptions): string {
  * Tableau clé-valeur sobre pour les métadonnées (comptes, dates, statuts).
  */
 export function renderMetadataTable(
-  items: { label: string; value: string }[],
+  items: { label: string; value: string; mono?: boolean }[],
 ): string {
   const rowsHtml = items
     .map(
       (item, idx) => `
     <tr>
-      <td style="padding: 8px 12px; font-size: 12px; font-weight: 600; color: ${KANTO_COLORS.textMuted}; width: 140px; border-bottom: ${
+      <td style="padding: 10px 14px; font-size: 12px; font-weight: 600; color: ${KANTO_COLORS.textMuted}; width: 145px; border-bottom: ${
         idx === items.length - 1 ? 'none' : `1px solid ${KANTO_COLORS.divider}`
-      };">
+      }; vertical-align: top;">
         ${escapeHtml(item.label)}
       </td>
-      <td style="padding: 8px 12px; font-size: 13px; font-weight: 500; color: ${KANTO_COLORS.textPrimary}; border-bottom: ${
+      <td style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: ${KANTO_COLORS.textPrimary}; border-bottom: ${
         idx === items.length - 1 ? 'none' : `1px solid ${KANTO_COLORS.divider}`
-      }; font-family: monospace, ${FONT_STACK};">
+      }; font-family: ${item.mono ? `ui-monospace, SFMono-Regular, Menlo, monospace` : FONT_STACK};">
         ${escapeHtml(item.value)}
       </td>
     </tr>`,
     )
     .join('');
 
-  return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: #F8F7F4; border: 1px solid ${KANTO_COLORS.cardBorder}; border-radius: 8px; margin: 18px 0; overflow: hidden;">
+  return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: ${KANTO_COLORS.cardSubtleBg}; border: 1px solid ${KANTO_COLORS.cardBorder}; border-radius: 8px; margin: 18px 0; overflow: hidden;">
     ${rowsHtml}
   </table>`;
 }
