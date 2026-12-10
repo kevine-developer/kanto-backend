@@ -8,16 +8,47 @@ export class DailyChallengeController {
   constructor(private readonly dailyChallengeService: DailyChallengeService) {}
 
   @Get()
-  getDailyChallenge(@Query('date') date?: string) {
-    return this.dailyChallengeService.getDailyChallenge(date);
+  getDailyChallenge(
+    @Query('date') date?: string,
+    @Query('tz') tz?: string,
+    @Session() session?: UserSession,
+  ) {
+    const userId = session?.user?.id;
+    return this.dailyChallengeService.getDailyChallenge(date, userId, tz);
   }
 
   @Post('answer')
   submitAnswer(
     @Body() dto: SubmitDailyAnswerDto,
+    @Query('tz') tz?: string,
     @Session() session?: UserSession,
   ) {
     const userId = session?.user?.id;
-    return this.dailyChallengeService.submitAnswer(userId, dto);
+    return this.dailyChallengeService.submitAnswer(
+      userId,
+      dto,
+      dto.timezone || tz,
+    );
+  }
+
+  @Get('history')
+  getHistory(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('tz') tz?: string,
+    @Session() session?: UserSession,
+  ) {
+    const userId = session?.user?.id;
+    const parsedPage = Math.max(1, parseInt(page || '1', 10) || 1);
+    const parsedLimit = Math.min(
+      50,
+      Math.max(1, parseInt(limit || '20', 10) || 20),
+    );
+    return this.dailyChallengeService.getHistory(
+      userId,
+      parsedPage,
+      parsedLimit,
+      tz,
+    );
   }
 }

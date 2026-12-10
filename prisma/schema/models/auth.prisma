@@ -47,6 +47,8 @@ model User {
   gameProgress   GameProgression[]
   xpTransactions XpTransaction[]
   badges         UserBadge[]
+  playerChallenges UserPlayerChallenge[]
+  dailyChallenges  UserDailyChallenge[]
 
   // Espace Pédagogique Indépendant (Apprendre)
   lessonProgress UserLessonProgress[]

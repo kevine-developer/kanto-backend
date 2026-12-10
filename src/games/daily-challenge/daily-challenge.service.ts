@@ -6,8 +6,15 @@ import {
   DailyChallengePublicDto,
   SubmitDailyAnswerDto,
   DailyChallengeAnswerResultDto,
+  DailyChallengeHistoryResponseDto,
+  ChallengeStatusValue,
 } from './dto/daily-challenge.dto.js';
 import { deterministicShuffle } from '../multiplayer/multiplayer.service.js';
+import {
+  getEndOfLocalDay,
+  getLocalDateKey,
+  normalizeTimezone,
+} from '../challenges/challenge-time.util.js';
 
 interface DailySecretMeta {
   type: DailyChallengeType;
@@ -19,37 +26,31 @@ interface DailySecretMeta {
   clue?: string | null;
 }
 
+interface BuiltQuestionCandidate {
+  publicDto: DailyChallengePublicDto;
+  secretMeta: DailySecretMeta;
+}
+
 @Injectable()
 export class DailyChallengeService {
   private readonly logger = new Logger(DailyChallengeService.name);
+  private readonly MAX_ATTEMPTS = 3;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
   ) {}
 
-  /**
-   * Retourne la date locale au format YYYY-MM-DD
-   */
-  getTodayDateString(date: Date = new Date()): string {
-    const year = date.getUTCFullYear();
-    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(date.getUTCDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+  getTodayDateString(date: Date = new Date(), timeZone?: string): string {
+    return getLocalDateKey(date, normalizeTimezone(timeZone));
   }
 
-  /**
-   * Calcule le numéro de jour dans l'année (1 à 366)
-   */
   private getDayOfYear(date: Date): number {
     const startOfYear = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
     const diff = date.getTime() - startOfYear.getTime();
     return Math.floor(diff / 86400000) + 1;
   }
 
-  /**
-   * Hachage déterministe d'une chaîne pour la sélection aléatoire reproductible
-   */
   private hashString(str: string): number {
     let hash = 0;
     for (let i = 0; i < str.length; i++) {
@@ -58,192 +59,190 @@ export class DailyChallengeService {
     return hash;
   }
 
+  private isPrismaUniqueError(err: unknown): boolean {
+    return (
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: string }).code === 'P2002'
+    );
+  }
+
   /**
-   * Récupère le défi du jour avec rotation dynamique entre Quiz, Vrai/Faux et Devinettes.
-   * Règle stricte Kanto MG :
-   * - Ne jamais proposer le même type deux jours d'affilée.
-   * - Vérifier le volume réel de questions disponibles en base.
-   * - Mélanger équitablement les options des Quiz (suppression du biais A).
+   * Passe automatiquement les défis quotidiens dépassés en EXPIRED ou FAILED.
    */
-  async getDailyChallenge(
-    targetDateStr?: string,
-  ): Promise<DailyChallengePublicDto> {
-    const dateStr = targetDateStr || this.getTodayDateString();
-    const cacheKeyPublic = `daily_challenge:public:${dateStr}`;
-
-    const cachedPublic =
-      await this.redis.get<DailyChallengePublicDto>(cacheKeyPublic);
-    if (cachedPublic) {
-      return cachedPublic;
+  private async expireOutdatedDailyChallenges(userId: string): Promise<void> {
+    const now = new Date();
+    try {
+      await this.prisma.userDailyChallenge.updateMany({
+        where: {
+          userId,
+          status: { in: ['AVAILABLE', 'IN_PROGRESS'] },
+          expiresAt: { lt: now },
+        },
+        data: {
+          status: 'EXPIRED',
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `[DailyChallenge] Erreur expiration défis pour ${userId}: ${String(err)}`,
+      );
     }
+  }
 
-    const [year, month, day] = dateStr.split('-').map(Number);
-    const dateObj = new Date(Date.UTC(year, month - 1, day));
-    const dayOfYear = this.getDayOfYear(dateObj);
-
-    // Ordre de rotation des modes
-    const ROTATION_MODES: DailyChallengeType[] = [
-      DailyChallengeType.QUIZ,
-      DailyChallengeType.TRUE_FALSE,
-      DailyChallengeType.RIDDLE,
-    ];
-
-    // Vérifier les effectifs de chaque mode dans la base
-    const [quizCount, tfCount, riddleCount] = await Promise.all([
-      this.prisma.civicQuizQuestion.count({ where: { status: 'PUBLISHED' } }),
-      this.prisma.trueFalseQuestion.count({ where: { status: 'PUBLISHED' } }),
-      this.prisma.riddleQuestion.count({ where: { status: 'PUBLISHED' } }),
-    ]);
-
-    const counts: Record<DailyChallengeType, number> = {
-      [DailyChallengeType.QUIZ]: quizCount,
-      [DailyChallengeType.TRUE_FALSE]: tfCount,
-      [DailyChallengeType.RIDDLE]: riddleCount,
-    };
-
-    // Sélection du mode par rotation séquentielle quotidienne
-    let selectedMode = ROTATION_MODES[dayOfYear % ROTATION_MODES.length];
-
-    // Si le mode sélectionné n'a aucune question disponible, basculer vers un mode disponible
-    if (counts[selectedMode] === 0) {
-      const fallbackMode = ROTATION_MODES.find((m) => counts[m] > 0);
-      if (!fallbackMode) {
-        throw new NotFoundException(
-          'Aucun contenu de jeu disponible pour le défi du jour.',
-        );
-      }
-      selectedMode = fallbackMode;
-    }
-
-    let publicDto: DailyChallengePublicDto;
-    let secretMeta: DailySecretMeta;
-
-    const seedStr = `${dateStr}:${selectedMode}`;
+  /**
+   * Construit un candidat de question pour un mode donné en excluant les IDs déjà attribués.
+   */
+  private async pickQuestionForMode(
+    mode: DailyChallengeType,
+    dateStr: string,
+    excludedIds: string[],
+  ): Promise<BuiltQuestionCandidate | null> {
+    const seedStr = `${dateStr}:${mode}`;
     const hash = this.hashString(seedStr);
 
-    if (selectedMode === DailyChallengeType.QUIZ) {
-      const total = counts[DailyChallengeType.QUIZ];
+    if (mode === DailyChallengeType.QUIZ) {
+      const whereClause =
+        excludedIds.length > 0
+          ? { status: 'PUBLISHED' as const, id: { notIn: excludedIds } }
+          : { status: 'PUBLISHED' as const };
+      const total = await this.prisma.civicQuizQuestion.count({
+        where: whereClause,
+      });
+      if (total === 0) return null;
+
       const offset = hash % total;
       const question = await this.prisma.civicQuizQuestion.findFirst({
-        where: { status: 'PUBLISHED' },
+        where: whereClause,
         skip: offset,
         take: 1,
         orderBy: { id: 'asc' },
       });
-
-      if (!question) {
-        throw new NotFoundException('Question de quiz indisponible');
-      }
+      if (!question) return null;
 
       const originalCorrect = question.choices[question.answerIndex];
-      // Mélange déterministe équitable des 4 choix (Fisher-Yates basé sur seedStr)
       const shuffledChoices = deterministicShuffle(question.choices, seedStr);
       const newAnswerIndex = shuffledChoices.indexOf(originalCorrect);
 
-      publicDto = {
-        date: dateStr,
-        type: DailyChallengeType.QUIZ,
-        titleFr: 'Défi du jour • Quiz Culturel',
-        titleMg: 'Fanamby anio • Quiz Kolontsaina',
-        badgeLabelFr: 'QUIZ DU JOUR • +15 XP',
-        badgeLabelMg: 'QUIZ ANIO • +15 XP',
-        id: question.id,
-        promptFr: question.prompt,
-        promptMg: question.prompt,
-        options: shuffledChoices,
-        coverImage: question.imageUrl || undefined,
-        xpReward: 15,
+      return {
+        publicDto: {
+          date: dateStr,
+          type: DailyChallengeType.QUIZ,
+          titleFr: 'Défi du jour • Quiz Culturel',
+          titleMg: 'Fanamby anio • Quiz Kolontsaina',
+          badgeLabelFr: 'QUIZ DU JOUR • +15 XP',
+          badgeLabelMg: 'QUIZ ANIO • +15 XP',
+          id: question.id,
+          promptFr: question.prompt,
+          promptMg: question.prompt,
+          options: shuffledChoices,
+          coverImage: question.imageUrl || undefined,
+          xpReward: 15,
+        },
+        secretMeta: {
+          type: DailyChallengeType.QUIZ,
+          id: question.id,
+          correctAnswerText: originalCorrect,
+          correctAnswerIndex: newAnswerIndex,
+          explanationMg:
+            question.explanationMg ||
+            question.explanation ||
+            'Valiny marina sy fanazavana ara-kolontsaina.',
+          explanationFr: question.explanation,
+          clue: question.explanation
+            ? question.explanation.slice(0, 80) + '...'
+            : null,
+        },
       };
+    }
 
-      secretMeta = {
-        type: DailyChallengeType.QUIZ,
-        id: question.id,
-        correctAnswerText: originalCorrect,
-        correctAnswerIndex: newAnswerIndex,
-        explanationMg:
-          question.explanationMg ||
-          question.explanation ||
-          'Valiny marina sy fanazavana ara-kolontsaina.',
-        explanationFr: question.explanation,
-        clue: question.explanation
-          ? question.explanation.slice(0, 80) + '...'
-          : null,
-      };
-    } else if (selectedMode === DailyChallengeType.TRUE_FALSE) {
-      const total = counts[DailyChallengeType.TRUE_FALSE];
+    if (mode === DailyChallengeType.TRUE_FALSE) {
+      const whereClause =
+        excludedIds.length > 0
+          ? { status: 'PUBLISHED' as const, id: { notIn: excludedIds } }
+          : { status: 'PUBLISHED' as const };
+      const total = await this.prisma.trueFalseQuestion.count({
+        where: whereClause,
+      });
+      if (total === 0) return null;
+
       const offset = hash % total;
       const question = await this.prisma.trueFalseQuestion.findFirst({
-        where: { status: 'PUBLISHED' },
+        where: whereClause,
         skip: offset,
         take: 1,
         orderBy: { id: 'asc' },
       });
-
-      if (!question) {
-        throw new NotFoundException('Question Vrai/Faux indisponible');
-      }
+      if (!question) return null;
 
       const promptFr =
         question.questionFr && question.questionFr.trim().length > 0
           ? question.questionFr
           : question.questionMg;
-
       const correctLabel = question.isTrue ? 'Marina' : 'Diso';
 
-      publicDto = {
-        date: dateStr,
-        type: DailyChallengeType.TRUE_FALSE,
-        titleFr: 'Défi du jour • Vrai ou Faux',
-        titleMg: 'Fanamby anio • Marina sa Diso',
-        badgeLabelFr: 'VRAI OU FAUX • +15 XP',
-        badgeLabelMg: 'MARINA SA DISO • +15 XP',
-        id: question.id,
-        promptFr,
-        promptMg: question.questionMg,
-        options: ['Marina', 'Diso'],
-        coverImage: question.image || undefined,
-        xpReward: 15,
+      return {
+        publicDto: {
+          date: dateStr,
+          type: DailyChallengeType.TRUE_FALSE,
+          titleFr: 'Défi du jour • Vrai ou Faux',
+          titleMg: 'Fanamby anio • Marina sa Diso',
+          badgeLabelFr: 'VRAI OU FAUX • +15 XP',
+          badgeLabelMg: 'MARINA SA DISO • +15 XP',
+          id: question.id,
+          promptFr,
+          promptMg: question.questionMg,
+          options: ['Marina', 'Diso'],
+          coverImage: question.image || undefined,
+          xpReward: 15,
+        },
+        secretMeta: {
+          type: DailyChallengeType.TRUE_FALSE,
+          id: question.id,
+          correctAnswerText: correctLabel,
+          explanationMg:
+            question.explanationMg ||
+            question.explanationTrueMg ||
+            question.explanationFalseMg ||
+            '',
+          explanationFr:
+            question.explanationFr ||
+            question.explanationTrueFr ||
+            question.explanationFalseFr ||
+            question.explanationMg ||
+            '',
+        },
       };
+    }
 
-      secretMeta = {
-        type: DailyChallengeType.TRUE_FALSE,
-        id: question.id,
-        correctAnswerText: correctLabel,
-        explanationMg:
-          question.explanationMg ||
-          question.explanationTrueMg ||
-          question.explanationFalseMg ||
-          '',
-        explanationFr:
-          question.explanationFr ||
-          question.explanationTrueFr ||
-          question.explanationFalseFr ||
-          question.explanationMg ||
-          '',
-      };
-    } else {
-      // Ankamantatra (Devinettes)
-      const total = counts[DailyChallengeType.RIDDLE];
-      const offset = hash % total;
-      const question = await this.prisma.riddleQuestion.findFirst({
-        where: { status: 'PUBLISHED' },
-        skip: offset,
-        take: 1,
-        orderBy: { id: 'asc' },
-      });
+    // RIDDLE
+    const whereClause =
+      excludedIds.length > 0
+        ? { status: 'PUBLISHED' as const, id: { notIn: excludedIds } }
+        : { status: 'PUBLISHED' as const };
+    const total = await this.prisma.riddleQuestion.count({
+      where: whereClause,
+    });
+    if (total === 0) return null;
 
-      if (!question) {
-        throw new NotFoundException('Devinette indisponible');
-      }
+    const offset = hash % total;
+    const question = await this.prisma.riddleQuestion.findFirst({
+      where: whereClause,
+      skip: offset,
+      take: 1,
+      orderBy: { id: 'asc' },
+    });
+    if (!question) return null;
 
-      // Si la devinette a des options, on les mélange de manière équitable
-      let options = question.options || [];
-      if (!options.includes(question.correctAnswer)) {
-        options = [question.correctAnswer, ...options].slice(0, 4);
-      }
-      const shuffledOptions = deterministicShuffle(options, seedStr);
+    let options = question.options || [];
+    if (!options.includes(question.correctAnswer)) {
+      options = [question.correctAnswer, ...options].slice(0, 4);
+    }
+    const shuffledOptions = deterministicShuffle(options, seedStr);
 
-      publicDto = {
+    return {
+      publicDto: {
         date: dateStr,
         type: DailyChallengeType.RIDDLE,
         titleFr: 'Défi du jour • Devinette Ancestrale',
@@ -257,33 +256,284 @@ export class DailyChallengeService {
         clue: question.clue,
         coverImage: question.imageUrl || undefined,
         xpReward: 15,
-      };
-
-      secretMeta = {
+      },
+      secretMeta: {
         type: DailyChallengeType.RIDDLE,
         id: question.id,
         correctAnswerText: question.correctAnswer,
         explanationMg: question.explanation,
         explanationFr: question.explanation,
         clue: question.clue,
-      };
+      },
+    };
+  }
+
+  private mapUserDailyToPublicDto(record: {
+    id: string;
+    dateKey: string;
+    challengeType: string;
+    questionId: string;
+    titleFr: string;
+    titleMg: string;
+    badgeLabelFr: string;
+    badgeLabelMg: string;
+    promptFr: string;
+    promptMg: string;
+    options: unknown;
+    clue: string | null;
+    coverImage: string | null;
+    status: string;
+    attemptsCount: number;
+    maxAttempts: number;
+    userAnswer: string | null;
+    isCorrect: boolean | null;
+    xpReward: number;
+    xpAwarded: number;
+    explanationFr: string | null;
+    explanationMg: string | null;
+    expiresAt: Date;
+    completedAt: Date | null;
+  }): DailyChallengePublicDto {
+    const isFinished =
+      record.status === 'COMPLETED' ||
+      record.status === 'FAILED' ||
+      record.status === 'EXPIRED';
+
+    return {
+      assignmentId: record.id,
+      date: record.dateKey,
+      type: record.challengeType as DailyChallengeType,
+      titleFr: record.titleFr,
+      titleMg: record.titleMg,
+      badgeLabelFr: record.badgeLabelFr,
+      badgeLabelMg: record.badgeLabelMg,
+      id: record.questionId,
+      promptFr: record.promptFr,
+      promptMg: record.promptMg,
+      options: Array.isArray(record.options)
+        ? (record.options as string[])
+        : [],
+      clue: record.clue,
+      coverImage: record.coverImage,
+      xpReward: record.xpReward,
+      status: record.status as ChallengeStatusValue,
+      attemptsCount: record.attemptsCount,
+      maxAttempts: record.maxAttempts,
+      userAnswer: record.userAnswer,
+      isCorrect: record.isCorrect,
+      xpAwarded: record.xpAwarded,
+      explanationFr: isFinished ? record.explanationFr : undefined,
+      explanationMg: isFinished ? record.explanationMg : undefined,
+      expiresAt: record.expiresAt.toISOString(),
+      completedAt: record.completedAt ? record.completedAt.toISOString() : null,
+      exhausted: false,
+    };
+  }
+
+  /**
+   * Récupère (ou attribue sans répétition) le défi du jour.
+   * - Pour un utilisateur authentifié : persistance en PostgreSQL avec garantie stricte de non-répétition.
+   * - Pour un visiteur non connecté : aperçu public déterministe par date.
+   */
+  async getDailyChallenge(
+    targetDateStr?: string,
+    userId?: string,
+    timezone?: string,
+  ): Promise<DailyChallengePublicDto> {
+    const safeTz = normalizeTimezone(timezone);
+    const dateStr = targetDateStr || this.getTodayDateString(new Date(), safeTz);
+
+    if (userId) {
+      return this.getOrAssignUserDailyChallenge(userId, dateStr, safeTz);
     }
 
-    // Mise en cache Redis pour 48 heures (2 jours de marge)
+    return this.getGuestDailyChallenge(dateStr);
+  }
+
+  private async getOrAssignUserDailyChallenge(
+    userId: string,
+    dateStr: string,
+    timeZone: string,
+  ): Promise<DailyChallengePublicDto> {
+    await this.expireOutdatedDailyChallenges(userId);
+
+    const existing = await this.prisma.userDailyChallenge.findUnique({
+      where: { userId_dateKey: { userId, dateKey: dateStr } },
+    });
+
+    if (existing) {
+      return this.mapUserDailyToPublicDto(existing);
+    }
+
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const dateObj = new Date(Date.UTC(year, month - 1, day));
+    const dayOfYear = this.getDayOfYear(dateObj);
+
+    const ROTATION_MODES: DailyChallengeType[] = [
+      DailyChallengeType.QUIZ,
+      DailyChallengeType.TRUE_FALSE,
+      DailyChallengeType.RIDDLE,
+    ];
+    const startIdx = dayOfYear % ROTATION_MODES.length;
+    const orderedModes = [
+      ROTATION_MODES[startIdx],
+      ROTATION_MODES[(startIdx + 1) % ROTATION_MODES.length],
+      ROTATION_MODES[(startIdx + 2) % ROTATION_MODES.length],
+    ];
+
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const alreadyExisting = await tx.userDailyChallenge.findUnique({
+          where: { userId_dateKey: { userId, dateKey: dateStr } },
+        });
+        if (alreadyExisting) return alreadyExisting;
+
+        const previousAssignments = await tx.userDailyChallenge.findMany({
+          where: { userId },
+          select: { challengeType: true, questionId: true },
+        });
+
+        const excludedByMode: Record<DailyChallengeType, string[]> = {
+          [DailyChallengeType.QUIZ]: [],
+          [DailyChallengeType.TRUE_FALSE]: [],
+          [DailyChallengeType.RIDDLE]: [],
+        };
+
+        for (const item of previousAssignments) {
+          const t = item.challengeType as DailyChallengeType;
+          if (excludedByMode[t]) {
+            excludedByMode[t].push(item.questionId);
+          }
+        }
+
+        let candidate: BuiltQuestionCandidate | null = null;
+        for (const mode of orderedModes) {
+          candidate = await this.pickQuestionForMode(
+            mode,
+            dateStr,
+            excludedByMode[mode],
+          );
+          if (candidate) break;
+        }
+
+        if (!candidate) {
+          return null;
+        }
+
+        const expiresAt = getEndOfLocalDay(dateStr, timeZone);
+
+        return tx.userDailyChallenge.create({
+          data: {
+            userId,
+            dateKey: dateStr,
+            timezone: timeZone,
+            challengeType: candidate.publicDto.type,
+            questionId: candidate.publicDto.id,
+            titleFr: candidate.publicDto.titleFr,
+            titleMg: candidate.publicDto.titleMg,
+            badgeLabelFr: candidate.publicDto.badgeLabelFr,
+            badgeLabelMg: candidate.publicDto.badgeLabelMg,
+            promptFr: candidate.publicDto.promptFr,
+            promptMg: candidate.publicDto.promptMg,
+            options: candidate.publicDto.options,
+            correctAnswer: candidate.secretMeta.correctAnswerText,
+            correctAnswerIndex: candidate.secretMeta.correctAnswerIndex ?? null,
+            explanationFr: candidate.secretMeta.explanationFr,
+            explanationMg: candidate.secretMeta.explanationMg,
+            clue: candidate.secretMeta.clue ?? null,
+            coverImage: candidate.publicDto.coverImage ?? null,
+            status: 'AVAILABLE',
+            attemptsCount: 0,
+            maxAttempts: this.MAX_ATTEMPTS,
+            xpReward: candidate.publicDto.xpReward,
+            xpAwarded: 0,
+            expiresAt,
+          },
+        });
+      });
+
+      if (!created) {
+        return {
+          date: dateStr,
+          type: orderedModes[0],
+          titleFr: 'Catalogue de défis épuisé',
+          titleMg: 'Tapitra ny fanamby rehetra',
+          badgeLabelFr: 'HISTORIQUE COMPLET',
+          badgeLabelMg: 'VITA REHETRA',
+          id: `exhausted_${dateStr}`,
+          promptFr:
+            'Vous avez déjà relevé tous les défis disponibles sans aucune répétition. Revenez bientôt pour de nouveaux contenus !',
+          promptMg:
+            'Efa vitanao daholo ny fanamby rehetra misy. Miverena tsy ho ela fa hisy vaovao indray !',
+          options: [],
+          xpReward: 0,
+          status: 'EXPIRED',
+          exhausted: true,
+        };
+      }
+
+      return this.mapUserDailyToPublicDto(created);
+    } catch (err) {
+      if (this.isPrismaUniqueError(err)) {
+        const concurrentRecord = await this.prisma.userDailyChallenge.findUnique({
+          where: { userId_dateKey: { userId, dateKey: dateStr } },
+        });
+        if (concurrentRecord) {
+          return this.mapUserDailyToPublicDto(concurrentRecord);
+        }
+      }
+      throw err;
+    }
+  }
+
+  private async getGuestDailyChallenge(
+    dateStr: string,
+  ): Promise<DailyChallengePublicDto> {
+    const cacheKeyPublic = `daily_challenge:public:${dateStr}`;
+    const cachedPublic =
+      await this.redis.get<DailyChallengePublicDto>(cacheKeyPublic);
+    if (cachedPublic) {
+      return { ...cachedPublic, requiresAuth: true };
+    }
+
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const dateObj = new Date(Date.UTC(year, month - 1, day));
+    const dayOfYear = this.getDayOfYear(dateObj);
+
+    const ROTATION_MODES: DailyChallengeType[] = [
+      DailyChallengeType.QUIZ,
+      DailyChallengeType.TRUE_FALSE,
+      DailyChallengeType.RIDDLE,
+    ];
+    const startIdx = dayOfYear % ROTATION_MODES.length;
+    const orderedModes = [
+      ROTATION_MODES[startIdx],
+      ROTATION_MODES[(startIdx + 1) % ROTATION_MODES.length],
+      ROTATION_MODES[(startIdx + 2) % ROTATION_MODES.length],
+    ];
+
+    let candidate: BuiltQuestionCandidate | null = null;
+    for (const mode of orderedModes) {
+      candidate = await this.pickQuestionForMode(mode, dateStr, []);
+      if (candidate) break;
+    }
+
+    if (!candidate) {
+      throw new NotFoundException(
+        'Aucun contenu de jeu disponible pour le défi du jour.',
+      );
+    }
+
     await Promise.all([
-      this.redis.set(cacheKeyPublic, publicDto, 172800),
+      this.redis.set(cacheKeyPublic, candidate.publicDto, 172800),
       this.redis.set(
-        `daily_challenge:secret:${dateStr}:${publicDto.id}`,
-        secretMeta,
+        `daily_challenge:secret:${dateStr}:${candidate.publicDto.id}`,
+        candidate.secretMeta,
         172800,
       ),
     ]);
 
-    this.logger.log(
-      `🎯 [DailyChallenge] Défi du jour généré pour ${dateStr} : Mode=${selectedMode}, ID=${publicDto.id}`,
-    );
-
-    return publicDto;
+    return { ...candidate.publicDto, requiresAuth: true };
   }
 
   /**
@@ -292,29 +542,28 @@ export class DailyChallengeService {
   async submitAnswer(
     userId: string | undefined,
     dto: SubmitDailyAnswerDto,
+    timezone?: string,
   ): Promise<DailyChallengeAnswerResultDto> {
-    const dateStr = dto.date || this.getTodayDateString();
-    const cacheKeySecret = `daily_challenge:secret:${dateStr}:${dto.questionId}`;
+    const safeTz = normalizeTimezone(timezone);
+    const dateStr = dto.date || this.getTodayDateString(new Date(), safeTz);
 
-    let secretMeta = await this.redis.get<DailySecretMeta>(cacheKeySecret);
-
-    // Si absent du cache Redis, on regénère le défi du jour pour reconstituer le secret
-    if (!secretMeta) {
-      await this.getDailyChallenge(dateStr);
-      secretMeta = await this.redis.get<DailySecretMeta>(cacheKeySecret);
+    if (userId) {
+      return this.submitAuthenticatedAnswer(userId, dto, dateStr, safeTz);
     }
 
-    if (!secretMeta) {
-      throw new NotFoundException('Défi du jour expiré ou introuvable.');
-    }
+    return this.submitGuestAnswer(dto, dateStr);
+  }
 
-    const cleanUserAnswer = (dto.userAnswer || '').trim().toLowerCase();
-    const cleanExpected = secretMeta.correctAnswerText.trim().toLowerCase();
+  private isAnswerMatch(
+    type: string,
+    userAnswerRaw: string,
+    expectedText: string,
+    expectedIndex?: number | null,
+  ): boolean {
+    const cleanUserAnswer = (userAnswerRaw || '').trim().toLowerCase();
+    const cleanExpected = expectedText.trim().toLowerCase();
 
-    let isCorrect = false;
-
-    if (secretMeta.type === DailyChallengeType.TRUE_FALSE) {
-      // Supporte "Marina" / "Diso", "Vrai" / "Faux", "true" / "false"
+    if (type === DailyChallengeType.TRUE_FALSE) {
       const isExpectedTrue =
         cleanExpected === 'marina' ||
         cleanExpected === 'true' ||
@@ -328,53 +577,179 @@ export class DailyChallengeService {
         cleanUserAnswer === 'false' ||
         cleanUserAnswer === 'faux';
 
-      if (isExpectedTrue && isUserTrue) isCorrect = true;
-      else if (!isExpectedTrue && isUserFalse) isCorrect = true;
-    } else if (secretMeta.type === DailyChallengeType.QUIZ) {
-      // Compare par valeur textuelle ou par index d'option (0, 1, 2, 3)
-      const userIndex = parseInt(dto.userAnswer, 10);
-      isCorrect =
-        cleanUserAnswer === cleanExpected ||
-        (!isNaN(userIndex) && userIndex === secretMeta.correctAnswerIndex);
-    } else {
-      // RIDDLE
-      isCorrect =
-        cleanUserAnswer === cleanExpected ||
-        cleanExpected.includes(cleanUserAnswer);
+      return (isExpectedTrue && isUserTrue) || (!isExpectedTrue && isUserFalse);
     }
 
-    let xpAwarded = 0;
+    if (type === DailyChallengeType.QUIZ) {
+      const userIndex = parseInt(userAnswerRaw, 10);
+      return (
+        cleanUserAnswer === cleanExpected ||
+        (!isNaN(userIndex) &&
+          expectedIndex !== null &&
+          expectedIndex !== undefined &&
+          userIndex === expectedIndex)
+      );
+    }
 
-    if (isCorrect && userId) {
-      const todayChallengeKey = `daily_xp_awarded:${userId}:${dateStr}`;
-      const alreadyAwarded = await this.redis.get<string>(todayChallengeKey);
+    return (
+      cleanUserAnswer.length > 0 &&
+      (cleanUserAnswer === cleanExpected ||
+        cleanExpected.includes(cleanUserAnswer))
+    );
+  }
 
-      if (!alreadyAwarded) {
-        xpAwarded = 15;
-        await this.redis.set(todayChallengeKey, '1', 86400);
+  private async submitAuthenticatedAnswer(
+    userId: string,
+    dto: SubmitDailyAnswerDto,
+    dateStr: string,
+    timeZone: string,
+  ): Promise<DailyChallengeAnswerResultDto> {
+    await this.getOrAssignUserDailyChallenge(userId, dateStr, timeZone);
 
-        try {
-          await this.prisma.userProgress.upsert({
-            where: { userId },
-            update: { totalXp: { increment: 15 } },
-            create: { userId, totalXp: 15 },
-          });
+    return this.prisma.$transaction(async (tx) => {
+      const record = await tx.userDailyChallenge.findUnique({
+        where: { userId_dateKey: { userId, dateKey: dateStr } },
+      });
 
-          await this.prisma.xpTransaction.create({
-            data: {
-              userId,
-              amount: 15,
-              source: 'GAME_DAILY_CHALLENGE',
-              description: `Fanamby anio (${dateStr}) relevé avec succès (+15 XP) 🌟`,
-            },
-          });
-        } catch (err: unknown) {
-          this.logger.warn(
-            `Erreur lors de l'attribution d'XP au défi : ${String(err)}`,
-          );
-        }
+      if (!record) {
+        throw new NotFoundException('Défi du jour introuvable.');
       }
+
+      if (
+        record.status === 'COMPLETED' ||
+        record.status === 'FAILED' ||
+        record.status === 'EXPIRED'
+      ) {
+        return {
+          isCorrect: Boolean(record.isCorrect),
+          correctAnswer: record.correctAnswer,
+          correctAnswerIndex: record.correctAnswerIndex ?? undefined,
+          explanationMg: record.explanationMg,
+          explanationFr: record.explanationFr,
+          clue: record.clue,
+          xpAwarded: 0,
+          status: record.status as ChallengeStatusValue,
+          attemptsCount: record.attemptsCount,
+          maxAttempts: record.maxAttempts,
+          completedAt: record.completedAt
+            ? record.completedAt.toISOString()
+            : null,
+        };
+      }
+
+      const now = new Date();
+      if (record.expiresAt < now) {
+        const expired = await tx.userDailyChallenge.update({
+          where: { id: record.id },
+          data: { status: 'EXPIRED' },
+        });
+        return {
+          isCorrect: false,
+          correctAnswer: expired.correctAnswer,
+          correctAnswerIndex: expired.correctAnswerIndex ?? undefined,
+          explanationMg: expired.explanationMg,
+          explanationFr: expired.explanationFr,
+          clue: expired.clue,
+          xpAwarded: 0,
+          status: 'EXPIRED',
+          attemptsCount: expired.attemptsCount,
+          maxAttempts: expired.maxAttempts,
+          completedAt: null,
+        };
+      }
+
+      const isCorrect = this.isAnswerMatch(
+        record.challengeType,
+        dto.userAnswer,
+        record.correctAnswer,
+        record.correctAnswerIndex,
+      );
+
+      const nextAttempts = record.attemptsCount + 1;
+      let nextStatus: 'COMPLETED' | 'FAILED' | 'IN_PROGRESS' = 'IN_PROGRESS';
+      let completedAt: Date | null = null;
+      let xpAwarded = 0;
+
+      if (isCorrect) {
+        nextStatus = 'COMPLETED';
+        completedAt = now;
+        xpAwarded = record.xpReward;
+      } else if (nextAttempts >= record.maxAttempts) {
+        nextStatus = 'FAILED';
+        completedAt = now;
+      }
+
+      await tx.userDailyChallenge.update({
+        where: { id: record.id },
+        data: {
+          attemptsCount: nextAttempts,
+          userAnswer: dto.userAnswer,
+          isCorrect,
+          status: nextStatus,
+          xpAwarded,
+          completedAt,
+        },
+      });
+
+      if (xpAwarded > 0) {
+        await tx.userProgress.upsert({
+          where: { userId },
+          update: { totalXp: { increment: xpAwarded } },
+          create: { userId, totalXp: xpAwarded },
+        });
+
+        await tx.xpTransaction.create({
+          data: {
+            userId,
+            amount: xpAwarded,
+            source: 'GAME_DAILY_CHALLENGE',
+            description: `Fanamby anio (${dateStr}) relevé avec succès (+${xpAwarded} XP)`,
+          },
+        });
+      }
+
+      const revealAnswer = nextStatus === 'COMPLETED' || nextStatus === 'FAILED';
+
+      return {
+        isCorrect,
+        correctAnswer: revealAnswer ? record.correctAnswer : '',
+        correctAnswerIndex: revealAnswer
+          ? (record.correctAnswerIndex ?? undefined)
+          : undefined,
+        explanationMg: revealAnswer ? record.explanationMg : null,
+        explanationFr: revealAnswer ? record.explanationFr : null,
+        clue: record.clue,
+        xpAwarded,
+        status: nextStatus,
+        attemptsCount: nextAttempts,
+        maxAttempts: record.maxAttempts,
+        completedAt: completedAt ? completedAt.toISOString() : null,
+      };
+    });
+  }
+
+  private async submitGuestAnswer(
+    dto: SubmitDailyAnswerDto,
+    dateStr: string,
+  ): Promise<DailyChallengeAnswerResultDto> {
+    const cacheKeySecret = `daily_challenge:secret:${dateStr}:${dto.questionId}`;
+    let secretMeta = await this.redis.get<DailySecretMeta>(cacheKeySecret);
+
+    if (!secretMeta) {
+      await this.getGuestDailyChallenge(dateStr);
+      secretMeta = await this.redis.get<DailySecretMeta>(cacheKeySecret);
     }
+
+    if (!secretMeta) {
+      throw new NotFoundException('Défi du jour expiré ou introuvable.');
+    }
+
+    const isCorrect = this.isAnswerMatch(
+      secretMeta.type,
+      dto.userAnswer,
+      secretMeta.correctAnswerText,
+      secretMeta.correctAnswerIndex,
+    );
 
     return {
       isCorrect,
@@ -383,7 +758,62 @@ export class DailyChallengeService {
       explanationMg: secretMeta.explanationMg,
       explanationFr: secretMeta.explanationFr,
       clue: secretMeta.clue,
-      xpAwarded,
+      xpAwarded: 0,
+    };
+  }
+
+  /**
+   * Retourne l'historique chronologique paginé des Défis du jour d'un utilisateur.
+   */
+  async getHistory(
+    userId: string | undefined,
+    page = 1,
+    limit = 20,
+    timezone?: string,
+  ): Promise<DailyChallengeHistoryResponseDto> {
+    if (!userId) {
+      return { items: [], total: 0, page, limit, hasMore: false };
+    }
+
+    normalizeTimezone(timezone);
+    await this.expireOutdatedDailyChallenges(userId);
+
+    const skip = (page - 1) * limit;
+    const [rows, total] = await Promise.all([
+      this.prisma.userDailyChallenge.findMany({
+        where: { userId },
+        orderBy: [{ dateKey: 'desc' }, { createdAt: 'desc' }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.userDailyChallenge.count({ where: { userId } }),
+    ]);
+
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        dateKey: r.dateKey,
+        type: r.challengeType as DailyChallengeType,
+        questionId: r.questionId,
+        titleFr: r.titleFr,
+        titleMg: r.titleMg,
+        promptFr: r.promptFr,
+        promptMg: r.promptMg,
+        status: r.status as ChallengeStatusValue,
+        attemptsCount: r.attemptsCount,
+        maxAttempts: r.maxAttempts,
+        userAnswer: r.userAnswer,
+        isCorrect: r.isCorrect,
+        xpReward: r.xpReward,
+        xpAwarded: r.xpAwarded,
+        createdAt: r.createdAt.toISOString(),
+        expiresAt: r.expiresAt.toISOString(),
+        completedAt: r.completedAt ? r.completedAt.toISOString() : null,
+      })),
+      total,
+      page,
+      limit,
+      hasMore: skip + rows.length < total,
     };
   }
 }

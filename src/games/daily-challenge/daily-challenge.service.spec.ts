@@ -5,6 +5,10 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { DailyChallengeType } from './dto/daily-challenge.dto.js';
 import {
+  getEndOfLocalDay,
+  getLocalDateKey,
+} from '../challenges/challenge-time.util.js';
+import {
   createPrismaMock,
   type PrismaMock,
 } from '../../test-utils/mock-prisma.factory.js';
@@ -130,32 +134,70 @@ describe('DailyChallengeService', () => {
     });
   });
 
-  describe('Validation des réponses et attribution XP', () => {
-    it('devrait valider une réponse True/False et attribuer 15 XP une seule fois par jour', async () => {
-      (prismaMock.civicQuizQuestion.count as jest.Mock).mockResolvedValue(10);
-      (prismaMock.trueFalseQuestion.count as jest.Mock).mockResolvedValue(10);
-      (prismaMock.riddleQuestion.count as jest.Mock).mockResolvedValue(10);
-
-      (prismaMock.trueFalseQuestion.findFirst as jest.Mock).mockResolvedValue({
-        id: 'q_tf_123',
-        questionMg: 'Affirmation malgache',
-        isTrue: true,
-        explanationMg: 'Explication',
-      });
-
-      // Préparer le secret dans le service
-      redisStore['daily_challenge:secret:2026-10-30:q_tf_123'] = {
-        type: DailyChallengeType.TRUE_FALSE,
-        id: 'q_tf_123',
-        correctAnswerText: 'Marina',
-        explanationMg: 'Explication MG',
+  describe('Validation des réponses et attribution XP sécurisée (PostgreSQL)', () => {
+    it('devrait attribuer 15 XP exactement une fois et bloquer la double récompense', async () => {
+      const baseRecord = {
+        id: 'udc_1',
+        userId: 'usr_test',
+        dateKey: '2026-10-30',
+        timezone: 'Indian/Antananarivo',
+        challengeType: DailyChallengeType.TRUE_FALSE,
+        questionId: 'q_tf_123',
+        titleFr: 'Défi du jour • Vrai ou Faux',
+        titleMg: 'Fanamby anio • Marina sa Diso',
+        badgeLabelFr: 'VRAI OU FAUX • +15 XP',
+        badgeLabelMg: 'MARINA SA DISO • +15 XP',
+        promptFr: 'Question FR',
+        promptMg: 'Question MG',
+        options: ['Marina', 'Diso'],
+        correctAnswer: 'Marina',
+        correctAnswerIndex: null,
         explanationFr: 'Explication FR',
+        explanationMg: 'Explication MG',
+        clue: null,
+        coverImage: null,
+        status: 'AVAILABLE',
+        attemptsCount: 0,
+        maxAttempts: 3,
+        userAnswer: null,
+        isCorrect: null,
+        xpReward: 15,
+        xpAwarded: 0,
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 86400000),
+        completedAt: null,
       };
 
+      (prismaMock.userDailyChallenge.updateMany as jest.Mock).mockResolvedValue({
+        count: 0,
+      });
+      (prismaMock.userDailyChallenge.findUnique as jest.Mock)
+        .mockResolvedValueOnce(baseRecord)
+        .mockResolvedValueOnce(baseRecord)
+        .mockResolvedValueOnce({
+          ...baseRecord,
+          status: 'COMPLETED',
+          isCorrect: true,
+          xpAwarded: 15,
+          attemptsCount: 1,
+          completedAt: new Date(),
+        })
+        .mockResolvedValueOnce({
+          ...baseRecord,
+          status: 'COMPLETED',
+          isCorrect: true,
+          xpAwarded: 15,
+          attemptsCount: 1,
+          completedAt: new Date(),
+        });
+
+      (prismaMock.userDailyChallenge.update as jest.Mock).mockResolvedValue({
+        ...baseRecord,
+        status: 'COMPLETED',
+      });
       (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({});
       (prismaMock.xpTransaction.create as jest.Mock).mockResolvedValue({});
 
-      // 1ère tentative correcte
       const result1 = await service.submitAnswer('usr_test', {
         questionId: 'q_tf_123',
         userAnswer: 'Marina',
@@ -164,9 +206,9 @@ describe('DailyChallengeService', () => {
 
       expect(result1.isCorrect).toBe(true);
       expect(result1.xpAwarded).toBe(15);
+      expect(result1.status).toBe('COMPLETED');
       expect(prismaMock.userProgress.upsert).toHaveBeenCalledTimes(1);
 
-      // 2ème tentative le même jour : pas de ré-attribution
       const result2 = await service.submitAnswer('usr_test', {
         questionId: 'q_tf_123',
         userAnswer: 'Marina',
@@ -174,8 +216,212 @@ describe('DailyChallengeService', () => {
       });
 
       expect(result2.isCorrect).toBe(true);
-      expect(result2.xpAwarded).toBe(0); // 0 XP car déjà récompensé
-      expect(prismaMock.userProgress.upsert).toHaveBeenCalledTimes(1); // Pas d'appel supplémentaire
+      expect(result2.xpAwarded).toBe(0);
+      expect(prismaMock.userProgress.upsert).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Non-répétition, concurrence, fuseaux horaires et historique', () => {
+    it('devrait exclure les questions déjà attribuées à l’utilisateur', async () => {
+      (prismaMock.userDailyChallenge.updateMany as jest.Mock).mockResolvedValue({
+        count: 0,
+      });
+      (prismaMock.userDailyChallenge.findUnique as jest.Mock).mockResolvedValue(
+        null,
+      );
+      (prismaMock.userDailyChallenge.findMany as jest.Mock).mockResolvedValue([
+        { challengeType: DailyChallengeType.QUIZ, questionId: 'q_old_1' },
+        { challengeType: DailyChallengeType.TRUE_FALSE, questionId: 'tf_old_1' },
+      ]);
+
+      (prismaMock.civicQuizQuestion.count as jest.Mock).mockResolvedValue(1);
+      (prismaMock.civicQuizQuestion.findFirst as jest.Mock).mockResolvedValue({
+        id: 'q_new_2',
+        prompt: 'Nouvelle question',
+        choices: ['A', 'B', 'C', 'D'],
+        answerIndex: 1,
+        explanation: 'Explication',
+      });
+      (prismaMock.trueFalseQuestion.count as jest.Mock).mockResolvedValue(1);
+      (prismaMock.trueFalseQuestion.findFirst as jest.Mock).mockResolvedValue({
+        id: 'tf_new_2',
+        questionMg: 'Fanontaniana vaovao',
+        questionFr: 'Nouvelle question VF',
+        isTrue: true,
+        explanationMg: 'Fanazavana',
+      });
+      (prismaMock.riddleQuestion.count as jest.Mock).mockResolvedValue(1);
+      (prismaMock.riddleQuestion.findFirst as jest.Mock).mockResolvedValue({
+        id: 'riddle_new_2',
+        riddleMg: 'Ankamantatra vaovao',
+        riddleFr: 'Nouvelle devinette',
+        options: ['X', 'Y', 'Z', 'W'],
+        correctAnswer: 'X',
+        explanation: 'Explication',
+        clue: 'Indice',
+      });
+
+      (prismaMock.userDailyChallenge.create as jest.Mock).mockImplementation(
+        ({ data }: { data: any }) =>
+          Promise.resolve({
+            id: 'udc_new',
+            createdAt: new Date(),
+            completedAt: null,
+            userAnswer: null,
+            isCorrect: null,
+            ...data,
+          }),
+      );
+
+      const res = await service.getDailyChallenge(
+        '2026-12-09',
+        'usr_1',
+        'Indian/Antananarivo',
+      );
+
+      expect(res.exhausted).toBe(false);
+      expect(['q_new_2', 'tf_new_2', 'riddle_new_2']).toContain(res.id);
+    });
+
+    it('devrait retourner exhausted=true si toutes les questions ont déjà été attribuées', async () => {
+      (prismaMock.userDailyChallenge.updateMany as jest.Mock).mockResolvedValue({
+        count: 0,
+      });
+      (prismaMock.userDailyChallenge.findUnique as jest.Mock).mockResolvedValue(
+        null,
+      );
+      (prismaMock.userDailyChallenge.findMany as jest.Mock).mockResolvedValue([
+        { challengeType: DailyChallengeType.QUIZ, questionId: 'q_1' },
+      ]);
+      (prismaMock.civicQuizQuestion.count as jest.Mock).mockResolvedValue(0);
+      (prismaMock.trueFalseQuestion.count as jest.Mock).mockResolvedValue(0);
+      (prismaMock.riddleQuestion.count as jest.Mock).mockResolvedValue(0);
+
+      const res = await service.getDailyChallenge(
+        '2026-12-09',
+        'usr_1',
+        'Indian/Antananarivo',
+      );
+
+      expect(res.exhausted).toBe(true);
+      expect(res.options).toEqual([]);
+      expect(prismaMock.userDailyChallenge.create).not.toHaveBeenCalled();
+    });
+
+    it('devrait gérer les attributions simultanées (P2002) sans erreur', async () => {
+      const existingRow = {
+        id: 'udc_winner',
+        dateKey: '2026-12-09',
+        challengeType: DailyChallengeType.QUIZ,
+        questionId: 'q_1',
+        titleFr: 'Défi du jour • Quiz Culturel',
+        titleMg: 'Fanamby anio • Quiz Kolontsaina',
+        badgeLabelFr: 'QUIZ DU JOUR • +15 XP',
+        badgeLabelMg: 'QUIZ ANIO • +15 XP',
+        promptFr: 'Prompt',
+        promptMg: 'Prompt',
+        options: ['A', 'B', 'C', 'D'],
+        clue: null,
+        coverImage: null,
+        status: 'AVAILABLE',
+        attemptsCount: 0,
+        maxAttempts: 3,
+        userAnswer: null,
+        isCorrect: null,
+        xpReward: 15,
+        xpAwarded: 0,
+        explanationFr: 'Exp',
+        explanationMg: 'Exp',
+        expiresAt: new Date(Date.now() + 86400000),
+        completedAt: null,
+      };
+
+      (prismaMock.userDailyChallenge.updateMany as jest.Mock).mockResolvedValue({
+        count: 0,
+      });
+      (prismaMock.userDailyChallenge.findUnique as jest.Mock)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(existingRow);
+      (prismaMock.userDailyChallenge.findMany as jest.Mock).mockResolvedValue(
+        [],
+      );
+      (prismaMock.civicQuizQuestion.count as jest.Mock).mockResolvedValue(1);
+      (prismaMock.civicQuizQuestion.findFirst as jest.Mock).mockResolvedValue({
+        id: 'q_1',
+        prompt: 'Prompt',
+        choices: ['A', 'B', 'C', 'D'],
+        answerIndex: 0,
+        explanation: 'Exp',
+      });
+      (prismaMock.trueFalseQuestion.count as jest.Mock).mockResolvedValue(1);
+      (prismaMock.trueFalseQuestion.findFirst as jest.Mock).mockResolvedValue({
+        id: 'tf_1',
+        questionMg: 'Q',
+        questionFr: 'Q',
+        isTrue: true,
+        explanationMg: 'E',
+      });
+      (prismaMock.riddleQuestion.count as jest.Mock).mockResolvedValue(1);
+      (prismaMock.riddleQuestion.findFirst as jest.Mock).mockResolvedValue({
+        id: 'r_1',
+        riddleMg: 'R',
+        riddleFr: 'R',
+        options: ['A', 'B', 'C', 'D'],
+        correctAnswer: 'A',
+        explanation: 'E',
+      });
+      (prismaMock.userDailyChallenge.create as jest.Mock).mockRejectedValue({
+        code: 'P2002',
+      });
+
+      const res = await service.getDailyChallenge('2026-12-09', 'usr_1');
+      expect(res.assignmentId).toBe('udc_winner');
+    });
+
+    it('devrait retourner l’historique paginé et conserver les statuts', async () => {
+      (prismaMock.userDailyChallenge.updateMany as jest.Mock).mockResolvedValue({
+        count: 0,
+      });
+      (prismaMock.userDailyChallenge.findMany as jest.Mock).mockResolvedValue([
+        {
+          id: 'h_2',
+          dateKey: '2026-12-09',
+          challengeType: DailyChallengeType.QUIZ,
+          questionId: 'q_2',
+          titleFr: 'Quiz',
+          titleMg: 'Quiz',
+          promptFr: 'P2',
+          promptMg: 'P2',
+          status: 'COMPLETED',
+          attemptsCount: 1,
+          maxAttempts: 3,
+          userAnswer: 'A',
+          isCorrect: true,
+          xpReward: 15,
+          xpAwarded: 15,
+          createdAt: new Date(),
+          expiresAt: new Date(),
+          completedAt: new Date(),
+        },
+      ]);
+      (prismaMock.userDailyChallenge.count as jest.Mock).mockResolvedValue(5);
+
+      const history = await service.getHistory('usr_1', 1, 1);
+      expect(history.items).toHaveLength(1);
+      expect(history.total).toBe(5);
+      expect(history.hasMore).toBe(true);
+    });
+
+    it('devrait calculer correctement la date locale selon le fuseau horaire', () => {
+      const utcInstant = new Date('2026-12-09T22:30:00.000Z');
+      expect(getLocalDateKey(utcInstant, 'Indian/Antananarivo')).toBe(
+        '2026-12-10',
+      );
+      expect(getLocalDateKey(utcInstant, 'Europe/Paris')).toBe('2026-12-09');
+
+      const endOfDay = getEndOfLocalDay('2026-12-10', 'Indian/Antananarivo');
+      expect(endOfDay.toISOString()).toBe('2026-12-10T20:59:59.999Z');
     });
   });
 });

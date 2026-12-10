@@ -32,3 +32,20 @@ enum ModuleType {
   CATEGORY
   FEATURE
 }
+
+enum ChallengeStatus {
+  AVAILABLE
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+enum ChallengeCategory {
+  QUIZ
+  RIDDLE
+  TRUE_FALSE
+  CULTURE
+  REVISION
+  GENERAL
+}
