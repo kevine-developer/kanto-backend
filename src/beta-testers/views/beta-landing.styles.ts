@@ -58,14 +58,20 @@ export const BETA_LANDING_CSS = `
   /* ─── SECTION HÉRO ÉDITORIALE ASYMÉTRIQUE ────────────────────────────────── */
   .section-editorial-hero {
     width: 100%;
-    padding: 36px 16px 48px;
+    padding: 28px 16px 36px;
     display: flex;
     justify-content: center;
   }
 
   @media (min-width: 768px) {
     .section-editorial-hero {
-      padding: 64px 32px 72px;
+      padding: 40px 24px 48px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .section-editorial-hero {
+      padding: 48px 32px 56px;
     }
   }
 
@@ -74,15 +80,22 @@ export const BETA_LANDING_CSS = `
     max-width: 1200px;
     display: grid;
     grid-template-columns: 1fr;
-    gap: 36px;
+    gap: 28px;
     align-items: start;
   }
 
-  @media (min-width: 960px) {
+  @media (min-width: 768px) {
+    .editorial-hero-grid {
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 32px;
+      align-items: start;
+    }
+  }
+
+  @media (min-width: 1024px) {
     .editorial-hero-grid {
       grid-template-columns: 1.12fr 0.96fr;
       gap: 56px;
-      align-items: start;
     }
   }
 
@@ -146,49 +159,31 @@ export const BETA_LANDING_CSS = `
     max-width: 58ch;
   }
 
-  .editorial-guarantees {
-    display: grid;
-    grid-template-columns: 1fr;
-    border-top: 1px solid var(--color-border);
-    margin-top: 8px;
-  }
-
-  @media (min-width: 560px) {
-    .editorial-guarantees {
-      grid-template-columns: 1fr 1fr;
-    }
-  }
-
-  .guarantee-item {
-    padding: 16px 0;
-    border-bottom: 1px solid var(--color-border-subtle);
+  .editorial-highlights {
+    list-style: none;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  @media (min-width: 560px) {
-    .guarantee-item:nth-child(odd) {
-      padding-right: 20px;
-    }
-    .guarantee-item:nth-child(even) {
-      padding-left: 20px;
-      border-left: 1px solid var(--color-border-subtle);
-    }
-  }
-
-  .guarantee-term {
-    font-size: 0.82rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--color-heading);
-  }
-
-  .guarantee-desc {
-    font-size: 0.88rem;
-    line-height: 1.55;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border-subtle);
+    font-size: 0.84rem;
+    font-weight: 500;
     color: var(--color-ink-muted);
+  }
+
+  .editorial-highlights li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .editorial-highlights li::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    opacity: 0.7;
   }
 
   /* ─── PANNEAU D'ACCÈS AU PROGRAMME BÊTA ──────────────────────────────────── */
@@ -434,10 +429,7 @@ export const BETA_LANDING_CSS = `
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 18px;
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-xs);
+    padding-top: 4px;
   }
 
   .android-group-head {
@@ -460,42 +452,6 @@ export const BETA_LANDING_CSS = `
     font-size: 0.88rem;
     color: var(--color-ink-muted);
     line-height: 1.55;
-  }
-
-  .android-steps-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .android-steps-list li {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-  }
-
-  .android-step-index {
-    font-family: var(--font-serif);
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--color-accent);
-    padding-top: 6px;
-    min-width: 24px;
-    flex-shrink: 0;
-  }
-
-  .android-step-body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .android-step-title {
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--color-heading);
   }
 
   /* Consentement explicite RGPD */
@@ -595,14 +551,20 @@ export const BETA_LANDING_CSS = `
   /* ─── SECTION TÉLÉCHARGEMENT DIRECT DES STORES ───────────────────────────── */
   .section-step {
     width: 100%;
-    padding: 52px 16px 64px;
+    padding: 32px 16px 40px;
     display: flex;
     justify-content: center;
   }
 
   @media (min-width: 768px) {
     .section-step {
-      padding: 68px 32px 80px;
+      padding: 44px 24px 52px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .section-step {
+      padding: 56px 32px 64px;
     }
   }
 
@@ -703,12 +665,9 @@ export const BETA_LANDING_CSS = `
   }
 
   .store-platform-icon {
-    width: 42px;
-    height: 42px;
-    border-radius: var(--radius-xs);
-    background: var(--color-bg-alt);
-    color: var(--color-ink);
-    border: 1px solid var(--color-border);
+    width: 36px;
+    height: 36px;
+    color: var(--color-accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -753,21 +712,9 @@ export const BETA_LANDING_CSS = `
   }
 
   .store-kanto-desc {
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     color: var(--color-ink-muted);
-    line-height: 1.6;
-  }
-
-  .store-kanto-specs {
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 18px;
-    padding-top: 8px;
-    border-top: 1px solid var(--color-border-subtle);
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-ink-muted);
+    line-height: 1.58;
   }
 
   .store-kanto-footer {
@@ -844,7 +791,7 @@ export const BETA_LANDING_CSS = `
   /* ─── SECTION FAQ ÉDITORIALE (2 COLONNES SUR DESKTOP) ────────────────────── */
   .section-faq {
     width: 100%;
-    padding: 56px 16px 68px;
+    padding: 36px 16px 44px;
     display: flex;
     justify-content: center;
     border-top: 1px solid var(--color-border);
@@ -852,7 +799,13 @@ export const BETA_LANDING_CSS = `
 
   @media (min-width: 768px) {
     .section-faq {
-      padding: 76px 32px 88px;
+      padding: 48px 24px 56px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .section-faq {
+      padding: 60px 32px 68px;
     }
   }
 
@@ -861,13 +814,19 @@ export const BETA_LANDING_CSS = `
     max-width: 1200px;
     display: grid;
     grid-template-columns: 1fr;
-    gap: 28px;
+    gap: 24px;
     align-items: start;
   }
 
-  @media (min-width: 900px) {
+  @media (min-width: 768px) {
     .faq-container {
       grid-template-columns: 0.78fr 1.4fr;
+      gap: 36px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .faq-container {
       gap: 56px;
     }
   }

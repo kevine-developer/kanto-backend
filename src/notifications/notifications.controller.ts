@@ -161,13 +161,35 @@ export class NotificationsController {
   }
 
   /**
-   * Endpoint administration : Récupère toutes les notifications envoyées.
+   * Endpoint administration : Récupère les notifications envoyées (filtrables par `scope`).
    */
   @Get('admin/notifications')
   @UseGuards(AuthGuard)
   @Roles(['ADMIN', 'admin'])
-  getAllAdminNotifications() {
-    return this.notificationsService.getAllAdminNotifications();
+  getAllAdminNotifications(
+    @Query('scope') scope?: 'all' | 'manual' | 'internal',
+  ) {
+    return this.notificationsService.getAllAdminNotifications(scope);
+  }
+
+  /**
+   * Endpoint administration : Récupère les logs paginés des notifications internes de l'app.
+   */
+  @Get('admin/notifications/internal-logs')
+  @UseGuards(AuthGuard)
+  @Roles(['ADMIN', 'admin'])
+  getAdminInternalNotificationLogs(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('category') category?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.notificationsService.getAdminInternalNotificationLogs({
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+      category,
+      search,
+    });
   }
 
   /**
