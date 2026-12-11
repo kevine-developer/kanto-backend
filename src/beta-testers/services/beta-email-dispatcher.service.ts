@@ -55,101 +55,74 @@ const BUILTIN_FALLBACK_TEMPLATES: Record<
     subject: 'Bienvenue dans le programme Bêta Kanto MG — Vos étapes d’accès',
     title: 'Votre accès au programme Bêta Kanto MG',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Votre inscription au programme officiel de bêta-test de <strong>Kanto MG</strong> (plateforme : <strong>{{platform}}</strong>) a été enregistrée avec succès. Misaotra betsaka pour votre engagement à nos côtés pour faire rayonner la langue et la culture malgaches !</p>
-<p>Pour installer l'application sur votre iPhone ou iPad via Apple TestFlight et débuter votre exploration, suivez simplement les étapes ci-dessous :</p>
+<p>Votre inscription au programme bêta de <strong>Kanto MG</strong> ({{platform}}) est confirmée. Misaotra betsaka pour votre aide.</p>
 
-<div style="background-color: #FAF9F6; border: 1px solid #E5E2DB; padding: 16px 18px; margin: 18px 0; border-radius: 8px;">
-  <div style="font-weight: 700; color: #181816; font-size: 14.5px; margin-bottom: 10px;">
+<div style="background-color: #F9F8F5; border: 1px solid #E7E4DC; padding: 16px 18px; margin: 18px 0; border-radius: 6px;">
+  <div style="font-weight: 600; color: #161614; font-size: 14px; margin-bottom: 10px;">
     Pour iPhone &amp; iPad (Apple iOS)
   </div>
-  <ol style="margin: 0; padding-left: 20px; color: #4A4944; line-height: 1.6; font-size: 13.5px;">
+  <ol style="margin: 0; padding-left: 18px; color: #4A4945; line-height: 1.6; font-size: 13.5px;">
     <li style="margin-bottom: 10px;">
       <strong>Étape 1 : Installer Apple TestFlight</strong><br>
-      Téléchargez l'application officielle gratuite d'Apple sur l'App Store :<br>
-      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
+      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Télécharger TestFlight sur l'App Store &rarr;</a>
     </li>
     <li>
       <strong>Étape 2 : Rejoindre la bêta Kanto MG</strong><br>
-      Depuis votre appareil iOS, cliquez sur l'invitation pour installer l'application :<br>
-      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 2 : Rejoindre le test sur TestFlight &rarr;</a>
+      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Ouvrir l'invitation sur TestFlight &rarr;</a>
     </li>
   </ol>
 </div>
 
-<div style="margin-top: 22px; padding: 14px 18px; background-color: #F5F4F0; border-radius: 8px; font-size: 13px; color: #555550; line-height: 1.5; border: 1px solid #E5E2DB;">
-  <strong>Vos impressions nous aident à progresser :</strong> Si vous rencontrez la moindre anomalie ou si vous souhaitez suggérer une amélioration culturelle ou ergonomique, vous pouvez répondre directement à cet e-mail ou utiliser notre portail de retours.
-</div>
-
-<p style="margin-top: 18px;">Nous vous souhaitons une excellente découverte de Kanto MG !</p>`,
+<p style="font-size: 13px; color: #75726B; line-height: 1.55;">Pour signaler un bug ou partager une suggestion, répondez simplement à cet e-mail.</p>`,
     buttonText: 'Accéder au portail de téléchargement',
     buttonUrl: 'https://app-kanto.gastsar.fr/#telechargement',
     secondaryButtonText: 'Transmettre un avis ou un bug',
     secondaryButtonUrl: 'https://app-kanto.gastsar.fr/#feedback',
     accentColor: '#4A6741',
-    footerText:
-      'Kanto MG — Le sanctuaire de la culture malgache. Une question ? Écrivez à {{supportEmail}}.',
+    footerText: 'Kanto MG · Une question ? Écrivez à {{supportEmail}}.',
   },
   ALREADY_REGISTERED: {
     subject: 'Vous êtes déjà inscrit au programme Bêta Kanto MG — Vos accès',
     title: 'Votre accès au programme Bêta Kanto MG',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Une demande d’inscription a été effectuée avec cette adresse e-mail (<strong>{{userEmail}}</strong>). Vous faites déjà partie de nos bêta-testeurs officiels pour la plateforme : <strong>{{platform}}</strong>.</p>
-<p>Vos accès sont actifs ! Voici la marche à suivre pour installer ou retrouver Kanto MG sur votre appareil iOS :</p>
+<p>Cette adresse (<strong>{{userEmail}}</strong>) est déjà enregistrée. Vous faites déjà partie de nos bêta-testeurs officiels ({{platform}}).</p>
 
-<div style="background-color: #FAF9F6; border: 1px solid #E5E2DB; padding: 16px 18px; margin: 18px 0; border-radius: 8px;">
-  <div style="font-weight: 700; color: #181816; font-size: 14.5px; margin-bottom: 10px;">
+<div style="background-color: #F9F8F5; border: 1px solid #E7E4DC; padding: 16px 18px; margin: 18px 0; border-radius: 6px;">
+  <div style="font-weight: 600; color: #161614; font-size: 14px; margin-bottom: 10px;">
     Pour iPhone &amp; iPad (Apple iOS)
   </div>
-  <ol style="margin: 0; padding-left: 20px; color: #4A4944; line-height: 1.6; font-size: 13.5px;">
+  <ol style="margin: 0; padding-left: 18px; color: #4A4945; line-height: 1.6; font-size: 13.5px;">
     <li style="margin-bottom: 10px;">
       <strong>Étape 1 : Installer Apple TestFlight</strong><br>
-      Téléchargez l'application officielle gratuite sur l'App Store :<br>
-      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
+      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Télécharger TestFlight sur l'App Store &rarr;</a>
     </li>
     <li>
       <strong>Étape 2 : Ouvrir l'invitation TestFlight</strong><br>
-      Rejoignez la version de test Kanto MG depuis votre iPhone ou iPad :<br>
-      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #4A6741; font-weight: 600; text-decoration: underline;">Étape 2 : Ouvrir le test sur TestFlight &rarr;</a>
+      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Ouvrir le test sur TestFlight &rarr;</a>
     </li>
   </ol>
 </div>
 
-<div style="margin-top: 18px; padding: 14px 16px; background-color: #FDF6EB; border: 1px solid #F3DEC0; border-radius: 8px; font-size: 13px; color: #7C5216; line-height: 1.55;">
-  <strong>Un problème pour accéder aux tests ou une question ?</strong><br>
-  Si vous rencontrez la moindre difficulté technique pour installer l'application, si votre accès TestFlight n'est pas reconnu, ou si vous n'êtes pas à l'origine de cette demande, vous pouvez contacter directement l'administrateur à l'adresse <a href="mailto:{{supportEmail}}" style="color: #4A6741; font-weight: 700; text-decoration: underline;">{{supportEmail}}</a> ou simplement répondre à cet e-mail.
-</div>
-
-<p style="margin-top: 18px;">Misaotra betsaka pour votre fidélité et votre soutien continu !</p>`,
+<p style="font-size: 13px; color: #75726B; line-height: 1.55;"><strong>Un problème pour accéder aux tests ou une question ?</strong> Contactez l'administrateur à <a href="mailto:{{supportEmail}}" style="color: #4A6741; font-weight: 600; text-decoration: underline;">{{supportEmail}}</a>.</p>`,
     buttonText: 'Accéder au portail de téléchargement',
     buttonUrl: 'https://app-kanto.gastsar.fr/#telechargement',
     secondaryButtonText: 'Contacter l’administrateur',
     secondaryButtonUrl: 'mailto:{{supportEmail}}',
     accentColor: '#4A6741',
-    footerText:
-      'Kanto MG — Le sanctuaire de la culture malgache. Une question ? Écrivez à {{supportEmail}}.',
+    footerText: 'Kanto MG · Une question ? Écrivez à {{supportEmail}}.',
   },
   UNSUBSCRIBE_CONFIRMATION: {
     subject: 'Confirmation de votre désinscription du programme Bêta Kanto MG',
-    title: 'Votre désinscription a bien été prise en compte',
+    title: 'Désinscription confirmée',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Nous vous confirmons que votre demande de retrait du programme de bêta-test de <strong>Kanto MG</strong> a bien été enregistrée et traitée.</p>
-<div style="background-color: #FDF2F0; border: 1px solid #F0CECA; padding: 14px 18px; margin: 18px 0; border-radius: 8px;">
-  <strong style="color: #6F1C12;">Protection de vos données &amp; Accès :</strong>
-  <ul style="margin: 8px 0 0 0; padding-left: 20px; color: #6F1C12; line-height: 1.55;">
-    <li>Vos accès aux versions fermées de test (Apple TestFlight) ont été révoqués.</li>
-    <li>Votre adresse e-mail a été immédiatement retirée de nos listes de diffusion.</li>
-    <li>Conformément au RGPD, aucune sollicitation ultérieure ne vous sera adressée.</li>
-  </ul>
-</div>
-<p><em>Misaotra betsaka</em> pour l'intérêt et le temps que vous avez accordés à Kanto MG et au rayonnement de la culture malgache.</p>
-<p>Si cette action était involontaire ou si vous souhaitez nous rejoindre à l'avenir, la porte de Kanto MG vous reste toujours ouverte.</p>`,
+<p>Votre retrait du programme bêta de <strong>Kanto MG</strong> a bien été pris en compte : vos accès TestFlight ont été révoqués et votre adresse retirée de nos listes conformément au RGPD.</p>
+<p><em>Misaotra betsaka</em> pour votre temps. Vous pourrez nous rejoindre à nouveau à tout moment.</p>`,
     buttonText: 'Rejoindre à nouveau le programme',
     buttonUrl: 'https://app-kanto.gastsar.fr/beta',
     secondaryButtonText: 'Partager une suggestion',
     secondaryButtonUrl: 'https://app-kanto.gastsar.fr/beta?tab=feedback',
-    accentColor: '#C0392B',
-    footerText:
-      'Kanto MG — Le sanctuaire de la culture malgache. Une question ? Écrivez à {{supportEmail}}.',
+    accentColor: '#4A6741',
+    footerText: 'Kanto MG · Une question ? Écrivez à {{supportEmail}}.',
   },
 };
 
@@ -250,8 +223,10 @@ export class BetaEmailDispatcherService {
       (templateCode === 'CONFIRMATION' ||
         templateCode === 'ALREADY_REGISTERED' ||
         templateCode === 'UNSUBSCRIBE_CONFIRMATION')
-        ? this.stripLegacyAndroidStepsBlock(contentRawSource)
-        : contentRawSource;
+        ? this.normalizeLegacyBoxes(
+            this.stripLegacyAndroidStepsBlock(contentRawSource),
+          )
+        : this.normalizeLegacyBoxes(contentRawSource);
     const buttonTextRaw = tpl?.buttonText ?? fallback?.buttonText ?? '';
     const buttonUrlRaw = tpl?.buttonUrl ?? fallback?.buttonUrl ?? '';
     const secondaryButtonTextRaw =
@@ -391,6 +366,19 @@ export class BetaEmailDispatcherService {
       .replace(/compte Google Play ou TestFlight/gi, 'accès TestFlight')
       .replace(/\(Google Play et\/ou TestFlight\)/gi, '(Apple TestFlight)')
       .replace(/\(Google Play \/ TestFlight\)/gi, '(Apple TestFlight)');
+  }
+
+  /**
+   * Supprime les bordures latérales épaisses (border-left) et fonds pastel hérités
+   * d'anciens modèles enregistrés en base pour garantir un rendu minimaliste homogène.
+   */
+  private normalizeLegacyBoxes(html: string): string {
+    return html
+      .replace(/border-left\s*:\s*[^;"']+;?/gi, '')
+      .replace(
+        /background-color\s*:\s*#(?:FBF9F5|FDF9F3|F4F7F2|F5F7FA|FDF7F7|FDF2F0|FDF6EB)\s*;?/gi,
+        'background-color: #F9F8F5;',
+      );
   }
 
   /**

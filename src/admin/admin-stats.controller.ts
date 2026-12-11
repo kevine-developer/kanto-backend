@@ -147,6 +147,7 @@ export class AdminStatsController {
     @Query('action') action?: string,
     @Query('targetType') targetType?: string,
     @Query('userId') userId?: string,
+    @Query('search') search?: string,
   ) {
     return this.auditService.listLogs({
       page,
@@ -154,6 +155,7 @@ export class AdminStatsController {
       action,
       targetType,
       userId,
+      search,
     });
   }
 }

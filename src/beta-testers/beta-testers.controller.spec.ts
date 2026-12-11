@@ -221,6 +221,30 @@ describe('BetaTestersController', () => {
       expect(res.send).toHaveBeenCalledWith(
         expect.stringContaining('kantomg://proverbe/prov_123'),
       );
+
+      const html = (res.send as jest.Mock).mock.calls[0][0] as string;
+      const mainContent = html.split('<footer')[0] ?? html;
+      expect(mainContent).not.toContain('btn-join-google-group');
+      expect(mainContent).not.toContain('btn-android-play-confirm');
+      expect(mainContent).not.toContain('btn-android-play-download');
+      expect(
+        mainContent.match(
+          /https:\/\/groups\.google\.com\/g\/communaute-kanto/g,
+        ),
+      ).toHaveLength(1);
+      expect(
+        mainContent.match(
+          /https:\/\/play\.google\.com\/apps\/testing\/com\.devengalere\.kantomg/g,
+        ),
+      ).toHaveLength(1);
+      expect(
+        mainContent.match(
+          /https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.devengalere\.kantomg/g,
+        ),
+      ).toHaveLength(1);
+      expect(mainContent.indexOf('id="telechargement"')).toBeLessThan(
+        mainContent.indexOf('id="inscription"'),
+      );
     });
 
     it('doit rejeter une cible deeplink malveillante dans targetPath', async () => {

@@ -195,6 +195,7 @@ describe('BetaEmailDispatcherService', () => {
     expect(callArgs.html).toContain('Pour iPhone &amp; iPad (Apple iOS)');
     expect(callArgs.html).toContain('Étape TestFlight');
     expect(callArgs.html).toContain('accès TestFlight');
+    expect(callArgs.html).not.toContain('border-left');
   });
 
   it('doit filtrer et supprimer automatiquement tous les emojis natifs du sujet et du contenu', async () => {

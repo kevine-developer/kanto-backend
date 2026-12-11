@@ -54,7 +54,7 @@ export class AdminAuditService {
   }
 
   /**
-   * Récupère les entrées du journal d'audit avec pagination et filtres.
+   * Récupère les entrées du journal d'audit avec pagination, filtres et recherche.
    */
   async listLogs(params: {
     page?: string;
@@ -62,13 +62,14 @@ export class AdminAuditService {
     action?: string;
     targetType?: string;
     userId?: string;
+    search?: string;
   }) {
     const { page, limit, skip } = calculatePagination({
       page: params.page,
       limit: params.limit,
     });
 
-    const where: any = {};
+    const where: Record<string, unknown> = {};
     if (params.action) {
       where.action = params.action;
     }
@@ -77,6 +78,20 @@ export class AdminAuditService {
     }
     if (params.userId) {
       where.userId = params.userId;
+    }
+
+    const search = params.search?.trim();
+    if (search) {
+      where.OR = [
+        { userName: { contains: search, mode: 'insensitive' } },
+        { userId: { contains: search, mode: 'insensitive' } },
+        { action: { contains: search, mode: 'insensitive' } },
+        { targetType: { contains: search, mode: 'insensitive' } },
+        { targetId: { contains: search, mode: 'insensitive' } },
+        { targetLabel: { contains: search, mode: 'insensitive' } },
+        { reason: { contains: search, mode: 'insensitive' } },
+        { ipAddress: { contains: search, mode: 'insensitive' } },
+      ];
     }
 
     const [total, logs] = await Promise.all([

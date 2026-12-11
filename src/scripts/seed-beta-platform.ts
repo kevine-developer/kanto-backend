@@ -22,32 +22,25 @@ const DEFAULT_TEMPLATES = [
     secondaryButtonUrl: 'https://app-kanto.gastsar.fr/#feedback',
     accentColor: '#4A6741',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Votre inscription au programme officiel de bêta-test de <strong>Kanto MG</strong> (plateforme : <strong>{{platform}}</strong>) a été enregistrée avec succès. Misaotra betsaka pour votre engagement à nos côtés pour faire rayonner la langue et la culture malgaches !</p>
-<p>Pour installer l'application sur votre iPhone ou iPad via Apple TestFlight et débuter votre exploration, suivez simplement les étapes ci-dessous :</p>
+<p>Votre inscription au programme bêta de <strong>Kanto MG</strong> ({{platform}}) est confirmée. Misaotra betsaka pour votre aide.</p>
 
-<div style="background-color: #FBF9F5; border: 1px solid #EAE3D5; border-left: 4px solid #C58B38; padding: 16px 18px; margin: 20px 0; border-radius: 8px;">
-  <div style="font-weight: 700; color: #4A3515; font-size: 15px; margin-bottom: 10px;">
+<div style="background-color: #F9F8F5; border: 1px solid #E7E4DC; padding: 16px 18px; margin: 18px 0; border-radius: 6px;">
+  <div style="font-weight: 600; color: #161614; font-size: 14px; margin-bottom: 10px;">
     Pour iPhone &amp; iPad (Apple iOS)
   </div>
-  <ol style="margin: 0; padding-left: 20px; color: #3D3528; line-height: 1.6; font-size: 14px;">
+  <ol style="margin: 0; padding-left: 18px; color: #4A4945; line-height: 1.6; font-size: 13.5px;">
     <li style="margin-bottom: 10px;">
       <strong>Étape 1 : Installer Apple TestFlight</strong><br>
-      Téléchargez l'application officielle gratuite d'Apple sur l'App Store :<br>
-      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
+      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Télécharger TestFlight sur l'App Store &rarr;</a>
     </li>
     <li>
       <strong>Étape 2 : Rejoindre la bêta Kanto MG</strong><br>
-      Depuis votre appareil iOS, cliquez sur l'invitation pour installer l'application :<br>
-      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 2 : Rejoindre le test sur TestFlight &rarr;</a>
+      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Ouvrir l'invitation sur TestFlight &rarr;</a>
     </li>
   </ol>
 </div>
 
-<div style="margin-top: 22px; padding: 14px 18px; background-color: #F5F4F0; border-radius: 8px; font-size: 13px; color: #555550; line-height: 1.5; border: 1px solid #E5E2DB;">
-  <strong>Vos impressions nous aident à progresser :</strong> Si vous rencontrez la moindre anomalie ou si vous souhaitez suggérer une amélioration culturelle ou ergonomique, vous pouvez répondre directement à cet e-mail ou utiliser notre portail de retours.
-</div>
-
-<p style="margin-top: 18px;">Nous vous souhaitons une excellente découverte de Kanto MG !</p>`,
+<p style="font-size: 13px; color: #75726B; line-height: 1.55;">Pour signaler un bug ou partager une suggestion, répondez simplement à cet e-mail.</p>`,
     contentText: `Manao ahoana {{userName}}, votre inscription au programme bêta Kanto MG ({{platform}}) est confirmée !
 
 Pour iOS (Apple TestFlight) :
@@ -72,33 +65,25 @@ Support : {{supportEmail}}`,
     secondaryButtonUrl: 'mailto:{{supportEmail}}',
     accentColor: '#4A6741',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Une demande d’inscription a été effectuée avec cette adresse e-mail (<strong>{{userEmail}}</strong>). Vous faites déjà partie de nos bêta-testeurs officiels pour la plateforme : <strong>{{platform}}</strong>.</p>
-<p>Vos accès sont actifs ! Voici la marche à suivre pour installer ou retrouver Kanto MG sur votre appareil iOS :</p>
+<p>Cette adresse (<strong>{{userEmail}}</strong>) est déjà enregistrée. Vous faites déjà partie de nos bêta-testeurs officiels ({{platform}}).</p>
 
-<div style="background-color: #FBF9F5; border: 1px solid #EAE3D5; border-left: 4px solid #C58B38; padding: 16px 18px; margin: 20px 0; border-radius: 8px;">
-  <div style="font-weight: 700; color: #4A3515; font-size: 15px; margin-bottom: 10px;">
+<div style="background-color: #F9F8F5; border: 1px solid #E7E4DC; padding: 16px 18px; margin: 18px 0; border-radius: 6px;">
+  <div style="font-weight: 600; color: #161614; font-size: 14px; margin-bottom: 10px;">
     Pour iPhone &amp; iPad (Apple iOS)
   </div>
-  <ol style="margin: 0; padding-left: 20px; color: #3D3528; line-height: 1.6; font-size: 14px;">
+  <ol style="margin: 0; padding-left: 18px; color: #4A4945; line-height: 1.6; font-size: 13.5px;">
     <li style="margin-bottom: 10px;">
       <strong>Étape 1 : Installer Apple TestFlight</strong><br>
-      Téléchargez l'application officielle gratuite sur l'App Store :<br>
-      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 1 : Télécharger TestFlight sur l'App Store &rarr;</a>
+      <a href="https://apps.apple.com/app/testflight/id899247664" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Télécharger TestFlight sur l'App Store &rarr;</a>
     </li>
     <li>
       <strong>Étape 2 : Ouvrir l'invitation TestFlight</strong><br>
-      Rejoignez la version de test Kanto MG depuis votre iPhone ou iPad :<br>
-      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 4px; color: #C58B38; font-weight: 600; text-decoration: underline;">Étape 2 : Ouvrir le test sur TestFlight &rarr;</a>
+      <a href="{{testFlightLink}}" target="_blank" style="display: inline-block; margin-top: 3px; color: #4A6741; font-weight: 600; text-decoration: underline;">Ouvrir le test sur TestFlight &rarr;</a>
     </li>
   </ol>
 </div>
 
-<div style="margin-top: 22px; padding: 14px 18px; background-color: #FDF9F3; border: 1px solid #EADBCC; border-left: 4px solid #C58B38; border-radius: 8px; font-size: 13px; color: #4A3515; line-height: 1.5;">
-  <strong>Un problème pour accéder aux tests ou une question ?</strong><br>
-  Si vous rencontrez la moindre difficulté technique pour installer l'application, si votre accès TestFlight n'est pas reconnu, ou si vous n'êtes pas à l'origine de cette demande, vous pouvez contacter directement l'administrateur à l'adresse <a href="mailto:{{supportEmail}}" style="color: #4A6741; font-weight: 700; text-decoration: underline;">{{supportEmail}}</a> ou simplement répondre à cet e-mail.
-</div>
-
-<p style="margin-top: 18px;">Misaotra betsaka pour votre fidélité et votre soutien continu !</p>`,
+<p style="font-size: 13px; color: #75726B; line-height: 1.55;"><strong>Un problème pour accéder aux tests ou une question ?</strong> Contactez l'administrateur à <a href="mailto:{{supportEmail}}" style="color: #4A6741; font-weight: 600; text-decoration: underline;">{{supportEmail}}</a>.</p>`,
     contentText: `Manao ahoana {{userName}}, vous êtes déjà inscrit au programme bêta Kanto MG pour la plateforme {{platform}}.
 
 Vos accès iOS sont actifs :
@@ -153,15 +138,14 @@ Si vous rencontrez un problème d'accès ou avez une question, contactez directe
     secondaryButtonUrl: '{{downloadLink}}',
     accentColor: '#4A6741',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Votre compte Google Play (<strong>{{userEmail}}</strong>) est désormais autorisé à rejoindre le test fermé de <strong>Kanto MG</strong>.</p>
-<div style="background-color: #F4F7F2; border-left: 4px solid #4A6741; padding: 14px 18px; margin: 18px 0; border-radius: 6px;">
-  <strong style="color: #2D4227;">Instructions d'installation en 2 étapes :</strong>
-  <ol style="margin: 8px 0 0 0; padding-left: 20px; color: #3A4B35; line-height: 1.5;">
-    <li>Cliquez sur le bouton ci-dessous pour accepter l'invitation avec votre compte Google (<strong>{{userEmail}}</strong>).</li>
-    <li>Cliquez sur « Télécharger sur Google Play » pour installer l'application sur votre smartphone ou tablette Android.</li>
+<p>Votre compte Google Play (<strong>{{userEmail}}</strong>) est autorisé pour le test fermé de <strong>Kanto MG</strong>.</p>
+<div style="background-color: #F9F8F5; border: 1px solid #E7E4DC; padding: 16px 18px; margin: 18px 0; border-radius: 6px;">
+  <strong style="color: #161614;">Installation en 2 étapes :</strong>
+  <ol style="margin: 8px 0 0 0; padding-left: 18px; color: #4A4945; line-height: 1.6;">
+    <li>Validez l'invitation avec votre compte Google (<strong>{{userEmail}}</strong>).</li>
+    <li>Téléchargez l'application sur Google Play.</li>
   </ol>
-</div>
-<p><em>Important : Vous devez être connecté sur Google Play avec l'adresse {{userEmail}} pour voir la fiche privée de l'application.</em></p>`,
+</div>`,
     contentText: `Votre invitation Google Play pour Kanto MG est prête. Validez votre accès ici : {{androidTestingLink}} puis téléchargez sur le Play Store : {{downloadLink}}`,
     footerText: 'Une question ? Écrivez-nous à {{supportEmail}}.',
   },
@@ -173,18 +157,16 @@ Si vous rencontrez un problème d'accès ou avez une question, contactez directe
     senderName: 'Kanto MG • Équipe iOS',
     buttonText: 'Ouvrir dans TestFlight',
     buttonUrl: '{{testFlightLink}}',
-    accentColor: '#16442A',
+    accentColor: '#4A6741',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Vous êtes officiellement invité à tester <strong>Kanto MG</strong> sur iOS via <strong>Apple TestFlight</strong> !</p>
-<div style="background-color: #F5F7FA; border-left: 4px solid #16442A; padding: 14px 18px; margin: 18px 0; border-radius: 6px;">
-  <strong style="color: #0E2919;">Comment installer l'application sur iOS :</strong>
-  <ol style="margin: 8px 0 0 0; padding-left: 20px; color: #2C3E33; line-height: 1.5;">
-    <li>Téléchargez l'application gratuite <strong>Apple TestFlight</strong> depuis l'App Store de votre iPhone ou iPad si vous ne l'avez pas encore.</li>
-    <li>Cliquez sur le bouton ci-dessous depuis votre appareil iOS pour rejoindre la bêta et installer Kanto MG.</li>
-    <li>Ouvrez l'application et commencez votre exploration !</li>
+<p>Vous êtes invité à tester <strong>Kanto MG</strong> sur iOS via <strong>Apple TestFlight</strong>.</p>
+<div style="background-color: #F9F8F5; border: 1px solid #E7E4DC; padding: 16px 18px; margin: 18px 0; border-radius: 6px;">
+  <strong style="color: #161614;">Installation sur iOS :</strong>
+  <ol style="margin: 8px 0 0 0; padding-left: 18px; color: #4A4945; line-height: 1.6;">
+    <li>Installez l'application gratuite <strong>Apple TestFlight</strong> depuis l'App Store.</li>
+    <li>Ouvrez le bouton ci-dessous depuis votre iPhone ou iPad pour installer Kanto MG.</li>
   </ol>
-</div>
-<p>TestFlight vous permettra de recevoir automatiquement les mises à jour et d'envoyer facilement des captures d'écran de bugs.</p>`,
+</div>`,
     contentText: `Votre invitation TestFlight pour Kanto MG est prête. Installez Apple TestFlight puis cliquez sur : {{testFlightLink}} pour installer l'application.`,
     footerText: 'Support iOS Kanto MG : {{supportEmail}}.',
   },
@@ -276,19 +258,10 @@ Si vous rencontrez un problème d'accès ou avez une question, contactez directe
     buttonUrl: 'https://app-kanto.gastsar.fr/beta',
     secondaryButtonText: 'Partager une suggestion',
     secondaryButtonUrl: 'https://app-kanto.gastsar.fr/beta?tab=feedback',
-    accentColor: '#C0392B',
+    accentColor: '#4A6741',
     contentHtml: `<p>Manao ahoana {{userName}},</p>
-<p>Nous vous confirmons que votre demande de retrait du programme de bêta-test de <strong>Kanto MG</strong> a bien été enregistrée et traitée.</p>
-<div style="background-color: #FDF7F7; border-left: 4px solid #C0392B; padding: 14px 18px; margin: 18px 0; border-radius: 6px;">
-  <strong style="color: #922B21;">Protection de vos données &amp; Accès :</strong>
-  <ul style="margin: 8px 0 0 0; padding-left: 20px; color: #5B2C27; line-height: 1.5;">
-    <li>Vos accès aux versions de test fermé (Apple TestFlight) ont été révoqués.</li>
-    <li>Votre adresse e-mail a été immédiatement retirée de nos listes de diffusion.</li>
-    <li>Conformément au RGPD, aucune sollicitation ultérieure ne vous sera adressée.</li>
-  </ul>
-</div>
-<p><em>Misaotra betsaka</em> pour l'intérêt et le temps que vous avez accordés à Kanto MG et au rayonnement de la culture malgache.</p>
-<p>Si cette démarche résulte d'une fausse manipulation ou si vous souhaitez nous rejoindre à l'avenir, la porte de Kanto MG vous reste toujours ouverte.</p>`,
+<p>Votre retrait du programme bêta de <strong>Kanto MG</strong> a bien été pris en compte : vos accès TestFlight ont été révoqués et votre adresse retirée de nos listes conformément au RGPD.</p>
+<p><em>Misaotra betsaka</em> pour votre temps. Vous pourrez nous rejoindre à nouveau à tout moment.</p>`,
     contentText: `Manao ahoana {{userName}}, votre désinscription du programme bêta Kanto MG est confirmée. Vos accès aux tests et listes de diffusion ont été révoqués conformément au RGPD. Misaotra betsaka pour votre participation. Vous pouvez vous réinscrire à tout moment : https://app-kanto.gastsar.fr/beta`,
     footerText:
       'Kanto MG — Ny harena ara-kolontsaina malagasy eo am-pelatananao.',

@@ -330,12 +330,111 @@ export class NotificationsService {
   }
 
   /**
-   * Récupère la liste complète des notifications pour le backoffice Admin.
+   * Récupère la liste des notifications pour le backoffice Admin.
+   * - Par défaut (`all` ou absent) : toutes les notifications (rétrocompatibilité).
+   * - `manual` : uniquement les diffusions manuelles (broadcast global sans userId).
+   * - `internal` : uniquement les notifications internes de l'application.
    */
-  async getAllAdminNotifications() {
+  async getAllAdminNotifications(scope: 'all' | 'manual' | 'internal' = 'all') {
+    const where =
+      scope === 'manual'
+        ? { isBroadcast: true, userId: null }
+        : scope === 'internal'
+          ? { OR: [{ isBroadcast: false }, { userId: { not: null } }] }
+          : undefined;
+
     return this.prisma.notification.findMany({
+      ...(where ? { where } : {}),
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  /**
+   * Récupère les journaux paginés des notifications internes automatiques de l'application.
+   */
+  async getAdminInternalNotificationLogs(params?: {
+    page?: number;
+    limit?: number;
+    category?: string;
+    search?: string;
+  }) {
+    const page = Math.max(1, Number(params?.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(params?.limit) || 25));
+    const skip = (page - 1) * limit;
+    const category = params?.category?.trim();
+    const search = params?.search?.trim();
+
+    const internalScopeWhere = {
+      OR: [{ isBroadcast: false }, { userId: { not: null } }],
+    };
+
+    const filters: Record<string, unknown>[] = [internalScopeWhere];
+    if (category && category !== 'ALL') {
+      filters.push({ category });
+    }
+    if (search) {
+      filters.push({
+        OR: [
+          { titleMg: { contains: search, mode: 'insensitive' } },
+          { titleFr: { contains: search, mode: 'insensitive' } },
+          { messageMg: { contains: search, mode: 'insensitive' } },
+          { messageFr: { contains: search, mode: 'insensitive' } },
+          { badgeText: { contains: search, mode: 'insensitive' } },
+          { user: { name: { contains: search, mode: 'insensitive' } } },
+          { user: { email: { contains: search, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    const where = filters.length === 1 ? internalScopeWhere : { AND: filters };
+
+    const [data, total, totalInternal, totalUnreadInternal] = await Promise.all(
+      [
+        this.prisma.notification.findMany({
+          where,
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        this.prisma.notification.count({ where }),
+        this.prisma.notification.count({ where: internalScopeWhere }),
+        this.prisma.notification.count({
+          where: { ...internalScopeWhere, isRead: false },
+        }),
+      ],
+    );
+
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+      summary: {
+        totalInternal,
+        totalUnreadInternal,
+      },
+    };
   }
 
   /**

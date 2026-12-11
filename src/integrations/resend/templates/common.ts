@@ -5,43 +5,43 @@
  */
 
 export const KANTO_COLORS = {
-  // Vert Tanimbary (Signature principale de l'application)
+  // Vert Tanimbary (Unique couleur signature de Kanto MG)
   tanimbary: '#4A6741',
   tanimbaryHover: '#385131',
-  tanimbaryLight: '#EEF3EC',
-  tanimbaryBorder: '#CBD8C6',
-  tanimbaryText: '#2F452A',
+  tanimbaryLight: '#F4F6F3',
+  tanimbaryBorder: '#E2E6DF',
+  tanimbaryText: '#354930',
 
-  // Ocre Doré / Ambre (Sagesse et culture malgache)
-  ambre: '#C58B38',
-  ambreHover: '#A8732A',
-  ambreLight: '#FDF6EB',
-  ambreBorder: '#F3DEC0',
-  ambreText: '#7C5216',
+  // Accents secondaires atténués (sobriété éditoriale)
+  ambre: '#7A6340',
+  ambreHover: '#614E32',
+  ambreLight: '#F8F7F3',
+  ambreBorder: '#E8E5DE',
+  ambreText: '#574832',
 
-  // Terracotta / Tany Mena (Actions de sécurité et alertes)
+  // Terracotta / Alerte critique sobre (texte uniquement, sans fond criard)
   terracotta: '#8B2519',
   terracottaHover: '#701B12',
-  terracottaLight: '#FDF2F0',
-  terracottaBorder: '#F0CECA',
-  terracottaText: '#6F1C12',
+  terracottaLight: '#F9F6F5',
+  terracottaBorder: '#EAE2E0',
+  terracottaText: '#7A2319',
 
-  // Teintes sombres neutres
-  dark: '#1A1A1A',
-  darkHover: '#2A2A2A',
+  // Teintes neutres
+  dark: '#181816',
+  darkHover: '#2C2C29',
 
-  // Structure & surfaces (Papier ivoire Kanto MG)
-  bodyBg: '#F5F4F0',
-  cardBg: '#FEFEFC',
-  cardSubtleBg: '#F8F7F3',
-  cardBorder: '#E5E2DB',
-  divider: '#ECE9E1',
+  // Structure & surfaces (Papier chaud minimaliste)
+  bodyBg: '#F6F5F1',
+  cardBg: '#FFFFFF',
+  cardSubtleBg: '#F9F8F5',
+  cardBorder: '#E7E4DC',
+  divider: '#EFECE6',
 
   // Typographie & texte
-  textPrimary: '#181816',
-  textSecondary: '#4A4944',
-  textMuted: '#6E6C65',
-  textFootnote: '#8C8A82',
+  textPrimary: '#161614',
+  textSecondary: '#4A4945',
+  textMuted: '#75726B',
+  textFootnote: '#928F87',
 } as const;
 
 export const FONT_STACK =

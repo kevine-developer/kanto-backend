@@ -86,16 +86,13 @@ export function renderBetaWaitlistScript(): string {
     if (cardDlAndroid) cardDlAndroid.classList.add('is-detected');
   }
 
-  // ─── AFFICHAGE DIRECT DE LA SECTION TÉLÉCHARGEMENT (/download / QR) ───────
+  // ─── GESTION DU MODE TÉLÉCHARGEMENT (/download) ────────────────────────────
   var mainEl = document.getElementById('main-content');
   var initTabAttr = mainEl ? (mainEl.getAttribute('data-initial-tab') || '') : '';
-  var isDownloadEntry = initTabAttr === 'download' || /\\/download\\/?$/i.test(window.location.pathname || '');
-  if (isDownloadEntry && (!window.location.hash || window.location.hash === '#telechargement')) {
+  if (initTabAttr !== 'download' && window.location.hash === '#telechargement') {
     var dlSection = document.getElementById('telechargement');
     if (dlSection && typeof dlSection.scrollIntoView === 'function') {
-      setTimeout(function() {
-        dlSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 90);
+      dlSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
@@ -327,17 +324,9 @@ export function renderBetaWaitlistScript(): string {
       var data = await res.json();
 
       if (data.android) {
-        var aPanelConfirmBtn = document.getElementById('btn-android-play-confirm');
-        var aPanelDlBtn = document.getElementById('btn-android-play-download');
         var aConfirmBtn = document.getElementById('confirm-link-google-play');
         var aDlBtn = document.getElementById('dl-btn-android-main');
         var aBadge = document.getElementById('dl-android-badge');
-        if (aPanelConfirmBtn && data.android.playStoreWebLink) {
-          aPanelConfirmBtn.href = data.android.playStoreWebLink;
-        }
-        if (aPanelDlBtn && (data.android.playStoreAppLink || data.android.playStoreWebLink)) {
-          aPanelDlBtn.href = data.android.playStoreAppLink || data.android.playStoreWebLink;
-        }
         if (aConfirmBtn && data.android.playStoreWebLink) {
           aConfirmBtn.href = data.android.playStoreWebLink;
         }

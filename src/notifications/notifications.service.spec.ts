@@ -16,6 +16,7 @@ describe('NotificationsService', () => {
       notification: {
         findMany: jest.fn(),
         findUnique: jest.fn(),
+        count: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
@@ -293,6 +294,60 @@ describe('NotificationsService', () => {
       expect(res.pendingReportsCount).toBe(1);
       // L'alerte avec filtre de grossièretés doit être classée en critique
       expect(res.alerts[0].priority).toBe('critical');
+    });
+  });
+
+  describe('getAllAdminNotifications & getAdminInternalNotificationLogs', () => {
+    it('filtre uniquement les diffusions manuelles quand scope=manual', async () => {
+      mockPrisma.notification.findMany.mockResolvedValueOnce([]);
+
+      await service.getAllAdminNotifications('manual');
+
+      expect(mockPrisma.notification.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { isBroadcast: true, userId: null },
+        }),
+      );
+    });
+
+    it('pagine et filtre les journaux internes de l’application', async () => {
+      mockPrisma.notification.findMany.mockResolvedValueOnce([
+        {
+          id: 'notif_int_1',
+          userId: 'user_1',
+          isBroadcast: false,
+          category: 'community',
+          titleMg: 'Valin-kafatra',
+          titleFr: 'Réponse commentaire',
+          messageMg: 'Hafatra',
+          isRead: false,
+          createdAt: new Date(),
+          user: { id: 'user_1', name: 'Rasoa', email: 'rasoa@kanto.mg' },
+        },
+      ]);
+      mockPrisma.notification.count
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(12)
+        .mockResolvedValueOnce(4);
+
+      const res = await service.getAdminInternalNotificationLogs({
+        page: 1,
+        limit: 20,
+        category: 'community',
+        search: 'Rasoa',
+      });
+
+      expect(res.data).toHaveLength(1);
+      expect(res.meta).toEqual({
+        total: 1,
+        page: 1,
+        limit: 20,
+        totalPages: 1,
+      });
+      expect(res.summary).toEqual({
+        totalInternal: 12,
+        totalUnreadInternal: 4,
+      });
     });
   });
 });
