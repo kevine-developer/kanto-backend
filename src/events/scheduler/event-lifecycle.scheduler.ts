@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
+import { NotificationCatalogService } from '../../notifications/notification-catalog.service.js';
 import { EventStatus } from '../../../generated/prisma/client.js';
 
 @Injectable()
@@ -13,6 +14,8 @@ export class EventLifecycleScheduler {
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
     private readonly notificationsService: NotificationsService,
+    @Optional()
+    private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
 
   /**
@@ -70,23 +73,48 @@ export class EventLifecycleScheduler {
       );
 
       // Notification de démarrage aux inscrits
+      const startTpl = this.notificationCatalogService
+        ? await this.notificationCatalogService.resolveTemplate(
+            'EVENT_STARTED',
+            {
+              eventId: event.id,
+              eventTitleFr: event.titleFr,
+              eventTitleMg: event.titleMg,
+            },
+          )
+        : null;
+      if (this.notificationCatalogService && !startTpl) continue;
+
       for (const p of event.participations) {
         try {
           await this.notificationsService.createNotification({
             userId: p.userId,
-            titleMg: 'Nanomboka ny hetsika !',
-            titleFr: 'L’événement vient de commencer !',
-            messageMg: `Efa misokatra izao ny hetsika "${event.titleMg}". Midira handray anjara !`,
-            messageFr: `L'événement "${event.titleFr}" est désormais ouvert. Rejoignez le défi dès maintenant !`,
-            category: 'game',
-            badgeText: 'Nanomboka',
-            badgeType: 'new',
-            iconName: 'play-outline',
-            iconColor: '#4A6741',
-            targetRoute: `/(screens)/events/${event.id}`,
+            titleMg:
+              startTpl?.titleMg || `Nanomboka ny hetsika « ${event.titleMg} »`,
+            titleFr:
+              startTpl?.titleFr ||
+              `L’événement « ${event.titleFr} » est ouvert`,
+            messageMg:
+              startTpl?.messageMg ||
+              `Efa misokatra ny hetsika « ${event.titleMg} ». Midira handray anjara dieny izao.`,
+            messageFr:
+              startTpl?.messageFr ||
+              `Les épreuves de « ${event.titleFr} » viennent de démarrer. Entrez dans l’arène dès maintenant.`,
+            category: startTpl?.category || 'game',
+            badgeText: startTpl?.badgeText || 'Nanomboka',
+            badgeType: startTpl?.badgeType || 'new',
+            iconName: startTpl?.iconName || 'play-outline',
+            iconColor: startTpl?.iconColor || '#4A6741',
+            targetRoute:
+              startTpl?.targetRoute || `/(screens)/events/${event.id}`,
             isBroadcast: false,
+            idempotencyKey: `event_started_${event.id}_${p.userId}`,
           });
-        } catch {}
+        } catch (err) {
+          this.logger.warn(
+            `[EventScheduler] Notification ouverture ignorée pour ${p.userId} : ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       }
     }
 
@@ -94,7 +122,7 @@ export class EventLifecycleScheduler {
   }
 
   /**
-   * 2. Clôture les événements actifs arrivés à date de fin.
+   * 2. Clôture les événements actifs arrivés à date de fin et notifie les participants des résultats.
    */
   private async completeFinishedEvents(): Promise<number> {
     const now = new Date();
@@ -102,6 +130,9 @@ export class EventLifecycleScheduler {
       where: {
         status: EventStatus.ACTIVE,
         endDate: { lte: now },
+      },
+      include: {
+        participations: { select: { userId: true } },
       },
     });
 
@@ -114,6 +145,48 @@ export class EventLifecycleScheduler {
       this.logger.log(
         `🏁 [EventScheduler] Événement clôturé automatiquement : ${event.id} (${event.slug})`,
       );
+
+      const endTpl = this.notificationCatalogService
+        ? await this.notificationCatalogService.resolveTemplate(
+            'EVENT_COMPLETED_RESULTS',
+            {
+              eventId: event.id,
+              eventTitleFr: event.titleFr,
+              eventTitleMg: event.titleMg,
+            },
+          )
+        : null;
+      if (this.notificationCatalogService && !endTpl) continue;
+
+      for (const p of event.participations) {
+        try {
+          await this.notificationsService.createNotification({
+            userId: p.userId,
+            titleMg:
+              endTpl?.titleMg || 'Nifarana ny hetsika : jereo ny vokatra',
+            titleFr:
+              endTpl?.titleFr || `Résultats disponibles : ${event.titleFr}`,
+            messageMg:
+              endTpl?.messageMg ||
+              `Nifarana ny hetsika « ${event.titleMg} ». Jereo ny filaharana sy ny vokatra azonao.`,
+            messageFr:
+              endTpl?.messageFr ||
+              `L’événement « ${event.titleFr} » est terminé. Consultez le classement final et vos résultats.`,
+            category: endTpl?.category || 'game',
+            badgeText: endTpl?.badgeText || 'Vokatra',
+            badgeType: endTpl?.badgeType || 'info',
+            iconName: endTpl?.iconName || 'trophy-outline',
+            iconColor: endTpl?.iconColor || '#4A6741',
+            targetRoute: endTpl?.targetRoute || `/(screens)/events/${event.id}`,
+            isBroadcast: false,
+            idempotencyKey: `event_completed_${event.id}_${p.userId}`,
+          });
+        } catch (err) {
+          this.logger.warn(
+            `[EventScheduler] Notification clôture ignorée pour ${p.userId} : ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
     }
 
     return toComplete.length;
@@ -140,23 +213,47 @@ export class EventLifecycleScheduler {
       const metadata = (event.metadata as any) || {};
       if (metadata.reminder24hSent) continue;
 
-      for (const p of event.participations) {
-        try {
-          await this.notificationsService.createNotification({
-            userId: p.userId,
-            titleMg: 'Hetsika manomboka rahampitso !',
-            titleFr: 'Événement demain !',
-            messageMg: `Rahampitso no manomboka ny hetsika "${event.titleMg}". Miomana !`,
-            messageFr: `L'événement "${event.titleFr}" commence dans moins de 24h. Tenez-vous prêt !`,
-            category: 'community',
-            badgeText: 'Rahampitso',
-            badgeType: 'info',
-            iconName: 'time-outline',
-            iconColor: '#C58B38',
-            targetRoute: `/(screens)/events/${event.id}`,
-            isBroadcast: false,
-          });
-        } catch {}
+      const upcomingTpl = this.notificationCatalogService
+        ? await this.notificationCatalogService.resolveTemplate(
+            'EVENT_UPCOMING_24H',
+            {
+              eventId: event.id,
+              eventTitleFr: event.titleFr,
+              eventTitleMg: event.titleMg,
+            },
+          )
+        : null;
+
+      if (!this.notificationCatalogService || upcomingTpl) {
+        for (const p of event.participations) {
+          try {
+            await this.notificationsService.createNotification({
+              userId: p.userId,
+              titleMg: upcomingTpl?.titleMg || 'Hetsika manomboka rahampitso',
+              titleFr:
+                upcomingTpl?.titleFr || `Événement demain : ${event.titleFr}`,
+              messageMg:
+                upcomingTpl?.messageMg ||
+                `Rahampitso no manomboka ny hetsika « ${event.titleMg} ». Miomana handray anjara.`,
+              messageFr:
+                upcomingTpl?.messageFr ||
+                `L’événement « ${event.titleFr} » débute dans moins de 24h. Préparez votre participation.`,
+              category: upcomingTpl?.category || 'community',
+              badgeText: upcomingTpl?.badgeText || 'Rahampitso',
+              badgeType: upcomingTpl?.badgeType || 'info',
+              iconName: upcomingTpl?.iconName || 'time-outline',
+              iconColor: upcomingTpl?.iconColor || '#C58B38',
+              targetRoute:
+                upcomingTpl?.targetRoute || `/(screens)/events/${event.id}`,
+              isBroadcast: false,
+              idempotencyKey: `event_24h_${event.id}_${p.userId}`,
+            });
+          } catch (err) {
+            this.logger.warn(
+              `[EventScheduler] Notification J-1 ignorée pour ${p.userId} : ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        }
       }
 
       await this.prisma.event.update({

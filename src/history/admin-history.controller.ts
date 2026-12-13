@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { HistoryService } from './history.service.js';
@@ -27,6 +28,7 @@ import {
   UpdateHistoryDateDto,
   CreateNationalEmblemDto,
   UpdateNationalEmblemDto,
+  UpdateHistoryTimelineConfigDto,
 } from './dto/history.dto.js';
 
 @Controller('admin/history')
@@ -34,6 +36,16 @@ import {
 @Roles(['ADMIN', 'admin'])
 export class AdminHistoryController {
   constructor(private readonly historyService: HistoryService) {}
+
+  @Get('timeline-config')
+  getTimelineConfig() {
+    return this.historyService.getTimelineConfig();
+  }
+
+  @Put('timeline-config')
+  updateTimelineConfig(@Body() body: UpdateHistoryTimelineConfigDto) {
+    return this.historyService.updateTimelineConfig(body);
+  }
 
   @Post('seed')
   async seedDefaults(@Body() body?: { force?: boolean }) {

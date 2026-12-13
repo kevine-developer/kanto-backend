@@ -1,12 +1,18 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { HistoryService } from './history.service.js';
-import { ReportHistoryDto } from './dto/history.dto.js';
+import { HistoryChronologyQueryDto, ReportHistoryDto } from './dto/history.dto.js';
 import { AuthGuard, Session, type UserSession } from '../auth/index.js';
 import { Throttle } from '@nestjs/throttler';
 
 @Controller('history')
 export class HistoryController {
   constructor(private readonly historyService: HistoryService) {}
+
+  // 0. Configuration chronologique des frises (10 ans Présidents, 20 ans autres)
+  @Get('timeline-config')
+  getTimelineConfig() {
+    return this.historyService.getTimelineConfig();
+  }
 
   // 1. Thèmes & Leçons
   @Get('lessons')
@@ -21,8 +27,8 @@ export class HistoryController {
 
   // 2. Présidents
   @Get('presidents')
-  getPresidents() {
-    return this.historyService.getPresidents(false);
+  getPresidents(@Query() query: HistoryChronologyQueryDto) {
+    return this.historyService.getPresidents(false, query);
   }
 
   @Get('presidents/:id')
@@ -37,8 +43,8 @@ export class HistoryController {
   }
 
   @Get('banknotes')
-  getBanknotes() {
-    return this.historyService.getBanknotes(false);
+  getBanknotes(@Query() query: HistoryChronologyQueryDto) {
+    return this.historyService.getBanknotes(false, query);
   }
 
   @Get('banknotes/:id')
@@ -70,8 +76,8 @@ export class HistoryController {
 
   // 6. Dates Historiques
   @Get('dates')
-  getHistoryDates() {
-    return this.historyService.getHistoryDates(false);
+  getHistoryDates(@Query() query: HistoryChronologyQueryDto) {
+    return this.historyService.getHistoryDates(false, query);
   }
 
   @Get('dates/:id')
@@ -81,8 +87,8 @@ export class HistoryController {
 
   // 7. Emblèmes & Sceaux d'État
   @Get('national-emblems')
-  getNationalEmblems() {
-    return this.historyService.getNationalEmblems(false);
+  getNationalEmblems(@Query() query: HistoryChronologyQueryDto) {
+    return this.historyService.getNationalEmblems(false, query);
   }
 
   @Get('national-emblems/:id')

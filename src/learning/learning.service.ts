@@ -88,6 +88,40 @@ export class LearningService implements OnModuleInit {
         if (track) {
           createdTracks++;
           for (const l of t.lessons) {
+            // Préserver la configuration personnalisée (ex: audioEnabled) définie depuis l'administration
+            let existingLesson: any = null;
+            try {
+              existingLesson = await this.prisma.learningLesson.findUnique({
+                where: { slug: l.slug },
+                select: { sections: true },
+              });
+            } catch {
+              // Ignorer
+            }
+
+            let sectionsToSave: any[] = [...l.sections];
+            if (existingLesson?.sections) {
+              let existingSections: any[] = [];
+              if (Array.isArray(existingLesson.sections)) {
+                existingSections = existingLesson.sections;
+              } else if (typeof existingLesson.sections === 'string') {
+                try {
+                  existingSections = JSON.parse(existingLesson.sections);
+                } catch {
+                  existingSections = [];
+                }
+              }
+              const existingConfig = existingSections.find(
+                (sec) => sec && sec.type === 'config',
+              );
+              if (existingConfig) {
+                sectionsToSave = [
+                  existingConfig,
+                  ...l.sections.filter((sec: any) => sec?.type !== 'config'),
+                ];
+              }
+            }
+
             await this.prisma.learningLesson.upsert({
               where: { slug: l.slug },
               create: {
@@ -101,7 +135,7 @@ export class LearningService implements OnModuleInit {
                 orderIndex: l.orderIndex,
                 durationMinutes: l.durationMinutes,
                 isPublished: true,
-                sections: l.sections as any,
+                sections: sectionsToSave as any,
               },
               update: {
                 trackId: track.id,
@@ -112,7 +146,7 @@ export class LearningService implements OnModuleInit {
                 type: l.type as any,
                 orderIndex: l.orderIndex,
                 durationMinutes: l.durationMinutes,
-                sections: l.sections as any,
+                sections: sectionsToSave as any,
               },
             });
             createdLessons++;
@@ -144,6 +178,8 @@ export class LearningService implements OnModuleInit {
     let completedTracksCount = 0;
     let dueReviewsCount = 0;
     let continueLesson: any = null;
+    let todayCompletedMinutes = 0;
+    let streakDays = 0;
 
     tracks.forEach((track) => {
       totalLessonsCount += track.lessonsCount;
@@ -163,6 +199,57 @@ export class LearningService implements OnModuleInit {
         });
       } catch {
         // En cas d'erreur de base de données, continuer avec 0
+      }
+
+      // Calcul réel des minutes du jour et de la série active d'apprentissage
+      try {
+        const progressEntries = await this.prisma.userLessonProgress.findMany({
+          where: { userId },
+          select: {
+            status: true,
+            completedAt: true,
+            updatedAt: true,
+            timeSpentSeconds: true,
+            lesson: { select: { durationMinutes: true } },
+          },
+          orderBy: { updatedAt: 'desc' },
+        });
+
+        const now = new Date();
+        const toDayKey = (d: Date) => d.toISOString().slice(0, 10);
+        const todayKey = toDayKey(now);
+        const activeDays = new Set<string>();
+
+        for (const entry of progressEntries) {
+          const activityDate = entry.completedAt || entry.updatedAt;
+          if (!activityDate) continue;
+          const dayKey = toDayKey(new Date(activityDate));
+          activeDays.add(dayKey);
+
+          if (dayKey === todayKey && entry.status === 'COMPLETED') {
+            const mins =
+              entry.timeSpentSeconds && entry.timeSpentSeconds > 0
+                ? Math.max(1, Math.round(entry.timeSpentSeconds / 60))
+                : (entry.lesson?.durationMinutes ?? 5);
+            todayCompletedMinutes += mins;
+          }
+        }
+
+        if (activeDays.size > 0) {
+          const cursor = new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+          );
+          // Si aucune activité aujourd'hui mais hier actif, démarrer le comptage à partir d'hier
+          if (!activeDays.has(toDayKey(cursor))) {
+            cursor.setUTCDate(cursor.getUTCDate() - 1);
+          }
+          while (activeDays.has(toDayKey(cursor))) {
+            streakDays += 1;
+            cursor.setUTCDate(cursor.getUTCDate() - 1);
+          }
+        }
+      } catch {
+        // En cas d'indisponibilité DB (ex: fallback tests), conserver 0
       }
 
       // Recherche de la leçon à continuer (dernière en cours)
@@ -234,8 +321,8 @@ export class LearningService implements OnModuleInit {
         completionRate: overallProgressPercent,
         dueReviewsCount,
         todayGoalMinutes: 15,
-        todayCompletedMinutes: Math.min(15, completedLessonsCount * 5),
-        streakDays: 1,
+        todayCompletedMinutes: Math.min(15, todayCompletedMinutes),
+        streakDays,
       },
       tracks,
       recommendedTracks: tracks.slice(0, 2),
@@ -537,7 +624,7 @@ export class LearningService implements OnModuleInit {
           type: 'intro',
         });
       } else if (s.type === 'concept') {
-        // Notion / Vocabulaire clé : source unique de vérité pour l'apprentissage du mot
+        // Notion / Vocabulaire clé OU bloc concept narratif (ex: Civisme / Histoire)
         if (s.termMg) {
           vocabulary.push({
             wordMg: s.termMg,
@@ -545,6 +632,14 @@ export class LearningService implements OnModuleInit {
             phonetic: s.phonetic || undefined,
             exampleMg: s.explanation || undefined,
             exampleFr: s.meaningFr || undefined,
+          });
+        } else if (s.textFr || s.textMg) {
+          sections.push({
+            titleFr: s.titleFr || 'Point essentiel',
+            titleMg: s.titleMg || 'Hevitra fototra',
+            contentFr: s.textFr || s.explanation || '',
+            contentMg: s.textMg || '',
+            type: 'explanation',
           });
         }
       } else if (s.type === 'example') {

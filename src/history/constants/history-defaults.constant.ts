@@ -507,7 +507,7 @@ export const DEFAULT_CIVIC_LESSONS: DefaultCivicLesson[] = [
 ];
 
 // =========================================================================
-// 2. LES PRÉSIDENTS DE MADAGASCAR (8 figures républicaines)
+// 2. LES PRÉSIDENTS & CHEFS D'ÉTAT DE MADAGASCAR (1959 - Présent, chronologique)
 // =========================================================================
 export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
   {
@@ -575,9 +575,9 @@ export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
     name: 'Colonel Richard Ratsimandrava',
     titleFr: 'Héros National du Fokonolona',
     titleMg: "Maherifon'ny Fokonolona",
-    republic: "Chef d'État (6 Jours)",
-    republicMg: 'Filoham-panjakana (6 Andro)',
-    period: 'Février 1975',
+    republic: 'Transition Militaire (6 Jours)',
+    republicMg: 'Tetezamita Miaramila (6 Andro)',
+    period: '5 - 11 Février 1975',
     quoteFr: '« Tsy hiamboho adidy aho, mon Général ! »',
     quoteMg: '« Tsy hiamboho adidy aho, mon Général ! »',
     bioFr:
@@ -600,33 +600,62 @@ export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
     status: 'PUBLISHED',
   },
   {
+    id: 'andriamahazo',
+    name: 'Général Gilles Andriamahazo',
+    titleFr: 'Président du Directoire Militaire',
+    titleMg: "Filohan'ny Direktoara Miaramila",
+    republic: 'Transition Militaire (Directoire)',
+    republicMg: 'Tetezamita Miaramila (Direktoara)',
+    period: 'Fév. - Juin 1975',
+    quoteFr: '« Maintenir la cohésion nationale dans l’épreuve. »',
+    quoteMg: '« Mitandro ny firaisam-pirenena ao anatin’ny fitsapana. »',
+    bioFr:
+      "Désigné à la tête du Directoire Militaire après l'assassinat du Colonel Richard Ratsimandrava, il assure l'ordre républicain et la stabilité de l'État pendant quatre mois avant de transmettre le pouvoir en juin 1975.",
+    bioMg:
+      "Nitarika ny Direktoara Miaramila taorian'ny nahafatesan'ny Kolonely Richard Ratsimandrava. Niantoka ny filaminam-panjakana nandritra ny efa-bolana talohan'ny namindrana ny fahefana tamin'ny Jona 1975.",
+    achievementsFr: [
+      'Préservation de la paix civile après la crise de février 1975',
+      'Organisation de la continuité institutionnelle et administrative',
+      'Transmission pacifique du pouvoir au Conseil Suprême de la Révolution',
+    ],
+    achievementsMg: [
+      'Fiarovana ny filaminam-bahoaka taorian’ny Febroary 1975',
+      'Fiantohana ny fitohizan’ny raharaham-panjakana',
+      'Famindram-pahefana tamim-pilaminana tamin’ny Jona 1975',
+    ],
+    badgeColor: '#5B6770',
+    imageUrl: null,
+    orderIndex: 3,
+    status: 'PUBLISHED',
+  },
+  {
     id: 'ratsiraka',
     name: 'Didier Ratsiraka',
     titleFr: 'Fondateur de la 2ème République',
     titleMg: 'Mpanorina ny Repoblika Faharoa',
-    republic: '2ème République & 3ème Rép.',
-    republicMg: 'Repoblika Faharoa sy Fahatelo',
-    period: '1975 - 1993 & 1997 - 2002',
+    republic: '2ème République',
+    republicMg: 'Repoblika Faharoa',
+    period: '1975 - 1993',
     quoteFr: '« La souveraineté de Madagascar est inaliénable. »',
     quoteMg:
       '« Tsy azo amidy na ovana ny fiandrianam-pirenen’i Madagasikara. »',
     bioFr:
-      "Officier de marine surnommé l'Amiral, il installe la République Démocratique de Madagascar avec la Charte de la Révolution Socialiste (Boky Mena). Il marque la politique étrangère du non-alignement avant de revenir démocratiquement en 1997.",
+      "Officier de marine surnommé l'Amiral, il accède au pouvoir en juin 1975 à la tête du Conseil Suprême de la Révolution et fonde la République Démocratique de Madagascar avec la Charte de la Révolution Socialiste (Boky Mena). Il dirige le pays durant toute la IIème République jusqu'à la transition démocratique de 1991-1993.",
     bioMg:
-      "Manamboninahitra amin'ny Tafika an-dranomasina, nanorina ny Repoblika Demokratika Malagasy tamin'ny alalan'ny Boky Mena. Nitarika ny firenena tamin'ny vanim-potoana roa lehibe.",
+      "Manamboninahitra amin'ny Tafika an-dranomasina, nandray ny fitondrana tamin'ny Jona 1975 ary nanorina ny Repoblika Demokratika Malagasy tamin'ny alalan'ny Boky Mena. Nitarika ny Repoblika Faharoa hatramin'ny Martsa 1993.",
     achievementsFr: [
-      "Création des grands corps de l'État et des académies militaires",
-      'Diplomatie active au sein des pays non-alignés et de l’Afrique australe',
-      "Construction du Palais d'État d'Iavoloha et des grands axes routiers",
+      'Adoption de la Charte de la Révolution Socialiste (Boky Mena, 1975)',
+      'Création des universités décentralisées et diplomatie du non-alignement',
+      "Construction du Palais d'État d'Iavoloha et des infrastructures nationales",
     ],
     achievementsMg: [
-      'Fanorenana ny Lapam-panjakana Iavoloha sy ny lalam-pirenena',
-      'Fampiroboroboana ny diplaomasia teo anivon’ny firenena tsy miandany',
-      'Fananganana orinasa sy rafitra miaramila matanjaka',
+      'Fampiharana ny Boky Mena sy ny Repoblika Demokratika Malagasy (1975)',
+      'Fananganana ny oniversite eny amin’ny faritany sy diplaomasia tsy miandany',
+      'Fanorenana ny Lapam-panjakana Iavoloha sy rafitra nasionaly maro',
     ],
     badgeColor: '#8C4820',
     imageUrl: null,
-    orderIndex: 3,
+    orderIndex: 4,
     status: 'PUBLISHED',
   },
   {
@@ -644,7 +673,7 @@ export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
     bioFr:
       "Chirurgien thoracique de renommée mondiale surnommé « L'Homme au chapeau de paille », il conduit le mouvement des Forces Vives de 1991 et instaure un régime parlementaire prônant la réconciliation nationale.",
     bioMg:
-      'Dokotera mpandidy fo malaza eran-tany, nitarika ny Hery Velona tamin’ny 1991. Nampihatra ny demokrasia parlemetera sy ny fampihavanam-pirenena marina.',
+      'Dokotera mpandidy fo malaza eran-tany, nitarika ny Hery Velona tamin’ny 1991. Nampihatra ny demokrasia parlemantera sy ny fampihavanam-pirenena marina.',
     achievementsFr: [
       'Adoption de la Constitution pluraliste de la 3ème République',
       'Création du Comité de Réconciliation Nationale (CRN)',
@@ -657,7 +686,66 @@ export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
     ],
     badgeColor: '#B57C1E',
     imageUrl: null,
-    orderIndex: 4,
+    orderIndex: 5,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'ratsirahonana',
+    name: 'Norbert Ratsirahonana',
+    titleFr: 'Président par Intérim',
+    titleMg: 'Filohan’ny Repoblika Mpisolo toerana',
+    republic: '3ème République (Intérim)',
+    republicMg: 'Repoblika Fahatelo (Vonjy maika)',
+    period: 'Sept. 1996 - Fév. 1997',
+    quoteFr: '« Le respect de la Constitution garantit la stabilité de la Nation. »',
+    quoteMg: '« Ny fanajana ny Lalàmpanorenana no miantoka ny fitoniam-pirenena. »',
+    bioFr:
+      "Premier ministre et ancien président de la Haute Cour Constitutionnelle, il assure l'intérim de la présidence après l'empêchement du Professeur Albert Zafy et organise dans le calme l'élection présidentielle anticipée de 1996.",
+    bioMg:
+      "Praiminisitra sady Filohan'ny Fitsarana Avo momba ny Lalàmpanorenana teo aloha, nisolo toerana vonjimaika taorian'ny fanalana ny Profesora Albert Zafy ary nikarakara ny fifidianana filoham-pirenena tamin'ny 1996.",
+    achievementsFr: [
+      'Assurance de la transition constitutionnelle apaisée en 1996-1997',
+      'Organisation du scrutin présidentiel démocratique et passation pacifique',
+      'Maintien de la continuité des institutions judiciaires et républicaines',
+    ],
+    achievementsMg: [
+      'Fiantohana ny filaminana ara-panjakana tamin’ny 1996-1997',
+      'Fikarakarana ny fifidianana filoham-pirenena sy famindram-pahefana milamina',
+      'Fiarovana ny fitohizan’ny andrim-panjakana repoblikana',
+    ],
+    badgeColor: '#6D5A7A',
+    imageUrl: null,
+    orderIndex: 6,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'ratsiraka-3eme-rep',
+    name: 'Didier Ratsiraka',
+    titleFr: 'Président de la 3ème République',
+    titleMg: 'Filohan’ny Repoblika Fahatelo',
+    republic: '3ème République',
+    republicMg: 'Repoblika Fahatelo',
+    period: '1997 - 2002',
+    quoteFr: '« Il faut construire une République humaniste et écologique. »',
+    quoteMg:
+      '« Mila manangana Repoblika mandala ny maha-olona sy ny tontolo iainana isika. »',
+    bioFr:
+      "Vainqueur de l'élection présidentielle de 1996 au suffrage universel, l'Amiral Didier Ratsiraka revient à la magistrature suprême en février 1997 sous la IIIème République. Son mandat met l'accent sur la libéralisation économique, la révision constitutionnelle de 1998 et le projet des provinces autonomes jusqu'à la crise de 2002.",
+    bioMg:
+      "Voafidy tamin'ny fifidianana filoham-pirenena tamin'ny 1996 ary nandray ny fahefana tamin'ny Febroary 1997 tao anatin'ny Repoblika Fahatelo. Nampiroborobo ny fanavaozana ara-toekarena sy ny faritany mizakatena tamin'ny 1998 talohan'ny krizy tamin'ny 2002.",
+    achievementsFr: [
+      'Élection présidentielle de 1996 et retour démocratique en février 1997',
+      'Révision constitutionnelle de 1998 instituant les provinces autonomes',
+      "Relance des programmes de libéralisation économique et d'ouverture extérieure",
+    ],
+    achievementsMg: [
+      'Fiverenana teo amin’ny fitondrana tamin’ny alalan’ny fifidianana demokratika (Feb. 1997)',
+      'Fanitsiana ny Lalàmpanorenana tamin’ny 1998 nametraka ny faritany mizakatena',
+      'Fampiroboroboana ny toekarena misokatra sy ny fifandraisana iraisam-pirenena',
+    ],
+    badgeColor: '#8C4820',
+    imageUrl: null,
+    orderIndex: 7,
     status: 'PUBLISHED',
   },
   {
@@ -686,36 +774,36 @@ export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
     ],
     badgeColor: '#1E6B6B',
     imageUrl: null,
-    orderIndex: 5,
+    orderIndex: 8,
     status: 'PUBLISHED',
   },
   {
-    id: 'rajoelina',
-    name: 'Andry Rajoelina',
-    titleFr: 'Fondateur de la 4ème République',
-    titleMg: 'Mpanorina ny Repoblika Fahaefatra',
-    republic: 'Transition & 4ème Rép.',
-    republicMg: 'Tetezamita sy Repoblika Fahaefatra',
-    period: '2009 - 2014 & 2019 - Présent',
+    id: 'rajoelina-transition',
+    name: 'Andry Nirina Rajoelina',
+    titleFr: 'Président de la Haute Autorité de Transition',
+    titleMg: "Filohan'ny Fahefana Avon'ny Tetezamita",
+    republic: 'Transition (HAT)',
+    republicMg: 'Tetezamita (HAT)',
+    period: '2009 - 2014',
     quoteFr: '« Ny fitiavan-tanindrazana no hery mampiray antsika. »',
     quoteMg: '« Ny fitiavan-tanindrazana no hery mampiray antsika. »',
     bioFr:
-      'Maire de la capitale puis président de la Haute Autorité de Transition en 2009, il fait adopter la Constitution de la 4ème République en 2010. Élu en 2018 et réélu en 2023, il lance le Plan Émergence de Madagascar.',
+      "Maire d'Antananarivo élu en 2007, il prend la tête de la Haute Autorité de Transition (HAT) en mars 2009 après la crise politique. Il pilote la transition institutionnelle, fait adopter par référendum la Constitution de la IVème République en 2010 et organise les élections de 2013 sans s'y présenter.",
     bioMg:
-      "Ben'ny tanànan'Antananarivo teo aloha, nitarika ny Tetezamita tamin'ny 2009 ary nametraka ny Repoblika faha-4 tamin'ny 2010. Voafidy tamin'ny 2018 sy 2023 hitondra ny fampandrosoana.",
+      "Ben'ny tanànan'Antananarivo voafidy tamin'ny 2007, nitarika ny Fahefana Avon'ny Tetezamita (HAT) tamin'ny Martsa 2009. Nanatanteraka ny fitsapankevi-bahoaka nametraka ny Repoblika faha-4 tamin'ny 2010 ary nikarakara ny fifidianana tamin'ny 2013.",
     achievementsFr: [
-      'Adoption de la Constitution de la 4ème République (11 Décembre 2010)',
-      'Constructions de grands complexes hospitaliers, scolaires et sportifs',
-      "Projets d'infrastructures d'envergure nationale (Rocades, téléphérique)",
+      'Présidence de la Haute Autorité de Transition (2009-2014)',
+      'Promulgation de la Constitution de la IVème République (11 Décembre 2010)',
+      'Création des hôpitaux Manara-penitra et organisation des élections de 2013',
     ],
     achievementsMg: [
-      "Lalàmpanorenan'ny Repoblika faha-4 (11 Desambra 2010)",
-      'Hopitaly manara-penitra sy sekoly manerana ny faritra',
-      'Fotodrafitrasa goavana sy fampitaovana ny tanora',
+      'Fitarihana ny Fahefana Avon’ny Tetezamita (2009-2014)',
+      "Fampandaniana ny Lalàmpanorenan'ny Repoblika faha-4 (11 Desambra 2010)",
+      'Fanorenana hopitaly manara-penitra sy fikarakarana ny fifidianana 2013',
     ],
-    badgeColor: '#E05A1B',
+    badgeColor: '#C57B27',
     imageUrl: null,
-    orderIndex: 6,
+    orderIndex: 9,
     status: 'PUBLISHED',
   },
   {
@@ -731,7 +819,7 @@ export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
     quoteMg:
       '« Ny fanarenana ny firenena dia mitaky fitoniana sy fifanatonana. »',
     bioFr:
-      "Expert-comptable et ministre des Finances, il est élu premier président constitutionnel de la IVe République en 2013. Il assure le retour à l'ordre constitutionnel et réintègre Madagascar dans le concert des nations.",
+      "Expert-comptable et ministre des Finances, il est élu premier président constitutionnel de la IVe République en décembre 2013 (investi en janvier 2014). Il assure le retour à l'ordre constitutionnel et réintègre Madagascar dans le concert des nations.",
     bioMg:
       "Manampahaizana momba ny kaonty sy Minisitry ny Vola teo aloha. Filoha voalohany voafidy tamin'ny Repoblika faha-4, namerina an'i Madagasikara teo amin'ny sehatra iraisam-pirenena.",
     achievementsFr: [
@@ -746,7 +834,98 @@ export const DEFAULT_PRESIDENTS: DefaultPresident[] = [
     ],
     badgeColor: '#2F4A75',
     imageUrl: null,
-    orderIndex: 7,
+    orderIndex: 10,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'rakotovao',
+    name: 'Rivo Rakotovao',
+    titleFr: 'Président par Intérim (Président du Sénat)',
+    titleMg: 'Filohan’ny Repoblika Mpisolo toerana',
+    republic: '4ème République (Intérim)',
+    republicMg: 'Repoblika Fahaefatra (Vonjy maika)',
+    period: 'Sept. 2018 - Janv. 2019',
+    quoteFr:
+      '« La continuité de l’État repose sur le respect du calendrier électoral. »',
+    quoteMg:
+      '« Ny fitohizan’ny Fanjakana dia miankina amin’ny fanajana ny fifidianana. »',
+    bioFr:
+      "Président du Sénat, il assure conformément à l'article 52 de la Constitution l'intérim de la Présidence de la République à la suite de la démission de Hery Rajaonarimampianina pour se présenter à l'élection de 2018.",
+    bioMg:
+      "Filohan'ny Antenimierandoholona, nandray ny fitondrana vonjimaika araka ny andininy faha-52 amin'ny Lalàmpanorenana taorian'ny fametraham-pialan'i Hery Rajaonarimampianina hiatrika ny fifidianana 2018.",
+    achievementsFr: [
+      "Application stricte de l'article 52 de la Constitution de 2010",
+      'Supervision impartiale des deux tours de l’élection présidentielle de 2018',
+      'Passation démocratique du pouvoir en janvier 2019',
+    ],
+    achievementsMg: [
+      'Fampiharana ara-dalàna ny andininy faha-52 amin’ny Lalàmpanorenana',
+      'Fandrindrana ny fihodinana roa tamin’ny fifidianana filoham-pirenena 2018',
+      'Famindram-pahefana demokratika tamin’ny Janoary 2019',
+    ],
+    badgeColor: '#516B8A',
+    imageUrl: null,
+    orderIndex: 11,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'rajoelina',
+    name: 'Andry Nirina Rajoelina',
+    titleFr: 'Président de la 4ème République',
+    titleMg: "Filohan'ny Repoblika Fahaefatra",
+    republic: '4ème République',
+    republicMg: 'Repoblika Fahaefatra',
+    period: '2019 - Oct. 2025',
+    quoteFr: '« Ensemble pour l’émergence et le développement de Madagascar. »',
+    quoteMg: '« Miaraka ho amin’ny fampandrosoana haingana an’i Madagasikara. »',
+    bioFr:
+      'Élu au suffrage universel en décembre 2018 (investi en janvier 2019) puis réélu en novembre 2023 pour un second mandat constitutionnel de la IVème République. Il initie le Plan Émergence Madagascar (PEM) et de grands chantiers d’infrastructures avant sa destitution en octobre 2025 à la suite d’une mobilisation populaire.',
+    bioMg:
+      "Voafidy ho Filohan'ny Repoblika faha-4 tamin'ny Desambra 2018 (nandray ny toerana tamin'ny Janoary 2019) ary voafidy indray tamin'ny Novambra 2023. Nitarika ny Plan Émergence Madagascar (PEM) talohan'ny nialany teo amin'ny fitondrana tamin'ny Oktobra 2025.",
+    achievementsFr: [
+      'Lancement du Plan Émergence Madagascar (PEM) — mandats 2019-2023 et 2023-2025',
+      'Réalisations d’infrastructures (stade Barea Mahamasina, écoles, rocades, téléphérique)',
+      'Fin de mandat anticipée en octobre 2025 suite à la crise politique et populaire',
+    ],
+    achievementsMg: [
+      'Fampiharana ny fandaharan’asa PEM nandritra ny fe-potoana 2019-2025',
+      'Fananganana fotodrafitrasa (Kianja Barea, sekoly, lalam-baovao, teleferika)',
+      'Fiafaran’ny fitondrana tamin’ny Oktobra 2025 taorian’ny hetsi-bahoaka',
+    ],
+    badgeColor: '#D94E28',
+    imageUrl: null,
+    orderIndex: 12,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'randrianirina',
+    name: 'Colonel Michaël Randrianirina',
+    titleFr: 'Président de la Transition (Refondation)',
+    titleMg: "Filohan'ny Tetezamita (Fanavaozana)",
+    republic: 'Transition (Refondation)',
+    republicMg: 'Tetezamita (Fanavaozana)',
+    period: 'Oct. 2025 - Présent',
+    quoteFr:
+      '« La refondation républicaine doit replacer l’intérêt du peuple au centre. »',
+    quoteMg:
+      '« Ny fanavaozana ny Repoblika dia tokony hametraka ny tombontsoam-bahoaka ho lohalaharana. »',
+    bioFr:
+      'Officier supérieur et ancien commandant du CAPSAT, il est confirmé par la Haute Cour Constitutionnelle et investi le 17 octobre 2025 en tant que Président de la Transition (« Refondation de la République de Madagascar ») après la chute du gouvernement en octobre 2025, avec pour feuille de route la réforme des institutions et la préparation des futurs scrutins.',
+    bioMg:
+      "Manamboninahitra ambony sy komandin'ny CAPSAT teo aloha, neken'ny Fitsarana Avo momba ny Lalàmpanorenana ary napetraka tamin'ny 17 Oktobra 2025 ho Filohan'ny Tetezamita (« Fanavaozana ny Repoblikan'i Madagasikara ») hanomana ny fanavaozana ara-panjakana sy ny fifidianana.",
+    achievementsFr: [
+      'Investiture officielle par la Haute Cour Constitutionnelle le 17 octobre 2025',
+      'Lancement des consultations nationales pour la Refondation institutionnelle',
+      'Révision du cadre électoral avec la CENI en vue d’un retour à l’ordre constitutionnel',
+    ],
+    achievementsMg: [
+      'Fandraisana fahefana neken’ny HCC tamin’ny 17 Oktobra 2025',
+      'Fanombohana ny dinika nasionaly ho amin’ny Fanavaozana ara-panjakana',
+      'Fanomanana ny fanavaozana ny lalàm-pifidianana sy ny fiverenana amin’ny rafitra ara-dalàna',
+    ],
+    badgeColor: '#3A5F47',
+    imageUrl: null,
+    orderIndex: 13,
     status: 'PUBLISHED',
   },
 ];
@@ -1966,45 +2145,44 @@ export const DEFAULT_NATURE_EMBLEMS: DefaultNatureEmblem[] = [
 ];
 
 // =========================================================================
-// 6. GRANDES DATES DE LA NATION MALGACHE (5 jalons patriotiques)
+// 6. GRANDES DATES DE LA NATION MALGACHE (Jalons historiques & constitutionnels)
 // =========================================================================
 export const DEFAULT_HISTORY_DATES: DefaultHistoryDate[] = [
   {
-    id: 'date-1960',
-    year: '1960',
-    exactDate: '26 Juin 1960',
-    titleFr: "Proclamation de l'Indépendance",
-    titleMg: 'Fanambarana ny Fahaleovantena',
-    era: 'Naissance de la République Moderne',
+    id: 'date-1817',
+    year: '1817',
+    exactDate: '23 Octobre 1817',
+    titleFr: 'Traité d’Amitié & Reconnaissance du Royaume',
+    titleMg: 'Fifanarahana Fihavanana & Fankatoavana ny Fanjakana',
+    era: 'Royaume de Madagascar',
     summaryFr:
-      'Après 64 années de colonisation française, Madagascar recouvre solennellement sa souveraineté nationale au stade de Mahamasina, sous la présidence de Philibert Tsiranana.',
+      'Le Roi Radama Ier signe avec le gouverneur britannique Farquhar un traité historique qui abolit l’exportation d’esclaves et reconnaît Radama comme « Roi de Madagascar ».',
     summaryMg:
-      'Taorian’ny 64 taona naha-zanatany, niverina tamin’i Madagasikara ny fiandrianam-pirenena teny amin’ny kianjan’i Mahamasina teo ambany fitarihan’ny Filoha Philibert Tsiranana.',
+      'Nanao sonia fifanarahana tamin’ny governora anglisy ny Mpanjaka Radama I, nampitsahatra ny fivarotana andevo ary nankatoavina ho « Mpanjakan’i Madagasikara ».',
     impactFr:
-      'Fête nationale annuelle célébrée par tous les Malgaches dans le monde entier.',
+      "Introduction de l'écriture latine du malgache, de l'imprimerie et de l'école moderne.",
     impactMg:
-      'Fetim-pirenena ankalazaina isan-taona manerana an’izao tontolo izao.',
-    accentColor: '#2A6B3D',
+      'Fampidirana ny soratra latina ho an’ny teny malagasy, ny fanaovan-gazety sy ny sekoly.',
+    accentColor: '#2F5C75',
     imageUrl: null,
     orderIndex: 0,
     status: 'PUBLISHED',
   },
   {
-    id: 'date-1958',
-    year: '1958',
-    exactDate: '14 Octobre 1958',
-    titleFr: 'Proclamation de la République Malgache',
-    titleMg: 'Fijoroan’ny Repoblika Malagasy',
-    era: 'Fondation des Institutions',
+    id: 'date-1896',
+    year: '1896',
+    exactDate: '6 Août 1896',
+    titleFr: 'Loi d’Annexion & Fin de la Royauté',
+    titleMg: 'Lalàna Naha-zanatany & Faran’ny Fanjakana',
+    era: 'Période Coloniale',
     summaryFr:
-      'Adoption du statut d’État membre de la Communauté et création officielle de la République Malgache, avec son drapeau blanc-rouge-vert et son hymne « Ry Tanindrazanay Malala ô ».',
+      'Le parlement français déclare Madagascar colonie française. La reine Ranavalona III est exilée à la Réunion puis à Alger, mettant fin à des siècles de royauté unifiée.',
     summaryMg:
-      'Famoronana ofisialy ny Repoblika Malagasy, niaraka tamin’ny sainam-pirenena fotsy-mena-maitso sy ny hiram-pirenena « Ry Tanindrazanay Malala ô ».',
+      'Nambaran’ny fanjakana frantsay ho zanatany i Madagasikara. Nalefa sesitany tany Alger ny Mpanjakavavy Ranavalona III ka nifarana teo ny fitondrana mpanjaka.',
     impactFr:
-      'Naissance de l’État de droit républicain et choix des symboles nationaux.',
-    impactMg:
-      'Fipoiran’ny fanjakana repoblikanina sy ny marika famantarana ny firenena.',
-    accentColor: '#8C4F1A',
+      'Début de la résistance des Menalamba et perte temporaire de la souveraineté.',
+    impactMg: 'Fiandohan’ny hetsika Menalamba sy fiarovana ny fiandrianana.',
+    accentColor: '#5B4468',
     imageUrl: null,
     orderIndex: 1,
     status: 'PUBLISHED',
@@ -2030,42 +2208,123 @@ export const DEFAULT_HISTORY_DATES: DefaultHistoryDate[] = [
     status: 'PUBLISHED',
   },
   {
-    id: 'date-1896',
-    year: '1896',
-    exactDate: '6 Août 1896',
-    titleFr: 'Loi d’Annexion & Fin de la Royauté',
-    titleMg: 'Lalàna Naha-zanatany & Faran’ny Fanjakana',
-    era: 'Période Coloniale',
+    id: 'date-1958',
+    year: '1958',
+    exactDate: '14 Octobre 1958',
+    titleFr: 'Proclamation de la République Malgache',
+    titleMg: 'Fijoroan’ny Repoblika Malagasy',
+    era: 'Fondation des Institutions',
     summaryFr:
-      'Le parlement français déclare Madagascar colonie française. La reine Ranavalona III est exilée à la Réunion puis à Alger, mettant fin à des siècles de royauté unifiée.',
+      'Adoption du statut d’État membre de la Communauté et création officielle de la République Malgache, avec son drapeau blanc-rouge-vert et son hymne « Ry Tanindrazanay Malala ô ».',
     summaryMg:
-      'Nambaran’ny fanjakana frantsay ho zanatany i Madagasikara. Nalefa sesitany tany Alger ny Mpanjakavavy Ranavalona III ka nifarana teo ny fitondrana mpanjaka.',
+      'Famoronana ofisialy ny Repoblika Malagasy, niaraka tamin’ny sainam-pirenena fotsy-mena-maitso sy ny hiram-pirenena « Ry Tanindrazanay Malala ô ».',
     impactFr:
-      'Début de la résistance des Menalamba et perte temporaire de la souveraineté.',
-    impactMg: 'Fiandohan’ny hetsika Menalamba sy fiarovana ny fiandrianana.',
-    accentColor: '#5B4468',
+      'Naissance de l’État de droit républicain et choix des symboles nationaux.',
+    impactMg:
+      'Fipoiran’ny fanjakana repoblikanina sy ny marika famantarana ny firenena.',
+    accentColor: '#8C4F1A',
     imageUrl: null,
     orderIndex: 3,
     status: 'PUBLISHED',
   },
   {
-    id: 'date-1817',
-    year: '1817',
-    exactDate: '23 Octobre 1817',
-    titleFr: 'Traité d’Amitié & Reconnaissance du Royaume',
-    titleMg: 'Fifanarahana Fihavanana & Fankatoavana ny Fanjakana',
-    era: 'Royaume de Madagascar',
+    id: 'date-1960',
+    year: '1960',
+    exactDate: '26 Juin 1960',
+    titleFr: "Proclamation de l'Indépendance",
+    titleMg: 'Fanambarana ny Fahaleovantena',
+    era: 'Naissance de la République Moderne',
     summaryFr:
-      'Le Roi Radama Ier signe avec le gouverneur britannique Farquhar un traité historique qui abolit l’exportation d’esclaves et reconnaît Radama comme « Roi de Madagascar ».',
+      'Après 64 années de colonisation française, Madagascar recouvre solennellement sa souveraineté nationale au stade de Mahamasina, sous la présidence de Philibert Tsiranana.',
     summaryMg:
-      'Nanao sonia fifanarahana tamin’ny governora anglisy ny Mpanjaka Radama I, nampitsahatra ny fivarotana andevo ary nankatoavina ho « Mpanjakan’i Madagasikara ».',
+      'Taorian’ny 64 taona naha-zanatany, niverina tamin’i Madagasikara ny fiandrianam-pirenena teny amin’ny kianjan’i Mahamasina teo ambany fitarihan’ny Filoha Philibert Tsiranana.',
     impactFr:
-      "Introduction de l'écriture latine du malgache, de l'imprimerie et de l'école moderne.",
+      'Fête nationale annuelle célébrée par tous les Malgaches dans le monde entier.',
     impactMg:
-      'Fampidirana ny soratra latina ho an’ny teny malagasy, ny fanaovan-gazety sy ny sekoly.',
-    accentColor: '#2F5C75',
+      'Fetim-pirenena ankalazaina isan-taona manerana an’izao tontolo izao.',
+    accentColor: '#2A6B3D',
     imageUrl: null,
     orderIndex: 4,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'date-1975',
+    year: '1975',
+    exactDate: '21 Décembre 1975',
+    titleFr: 'Proclamation de la Deuxième République',
+    titleMg: 'Fananganana ny Repoblika Faharoa',
+    era: 'République Démocratique Malgache',
+    summaryFr:
+      'Adoption par référendum de la Charte de la Révolution Socialiste et de la Constitution instituant la République Démocratique de Madagascar sous la présidence de Didier Ratsiraka.',
+    summaryMg:
+      'Fankatoavana tamin’ny fitsapankevi-bahoaka ny Boky Mena sy ny Lalàmpanorenan’ny Repoblika Demokratikan’i Madagasikara.',
+    impactFr:
+      'Réorganisation administrative autour des Fokonolona et des collectivités décentralisées.',
+    impactMg:
+      'Fandaminana vaovao ny fitantanana mifototra amin’ny Fokonolona sy ny fitsinjaram-pahefana.',
+    accentColor: '#9E3D36',
+    imageUrl: null,
+    orderIndex: 5,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'date-1992',
+    year: '1992',
+    exactDate: '19 Août 1992',
+    titleFr: 'Constitution de la Troisième République',
+    titleMg: 'Lalàmpanorenan’ny Repoblika Fahatelo',
+    era: 'Ouverture Démocratique',
+    summaryFr:
+      'À l’issue des mobilisations des Forces Vives, le peuple adopte par référendum la Constitution de la IIIe République ouvrant l’ère du multipartisme intégral.',
+    summaryMg:
+      'Taorian’ny tolona nataon’ny Hery Velona, nankatoavin’ny vahoaka ny Lalàmpanorenan’ny Repoblika faha-3 nametraka ny fahalalahana ara-politika sy ny antoko maro.',
+    impactFr:
+      'Alternance démocratique et refondation du cadre pluraliste malgache.',
+    impactMg:
+      'Fifandimbiasana ara-demokrasia sy fanamafisana ny fahalalahana maneho hevitra.',
+    accentColor: '#3A7D5C',
+    imageUrl: null,
+    orderIndex: 6,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'date-2010',
+    year: '2010',
+    exactDate: '11 Décembre 2010',
+    titleFr: 'Promulgation de la IVème République',
+    titleMg: 'Fampandaniana ny Repoblika Fahaefatra',
+    era: 'IVème République',
+    summaryFr:
+      'Promulgation de la Constitution de la Quatrième République adoptée par référendum en novembre 2010, réorganisant les institutions autour du bicaméralisme et des collectivités territoriales.',
+    summaryMg:
+      'Famoahana ny Lalàmpanorenan’ny Repoblika faha-4 izay nankatoavina tamin’ny fitsapankevi-bahoaka tamin’ny Novambra 2010.',
+    impactFr:
+      'Cadre constitutionnel de la vie politique malgache de 2010 à 2025.',
+    impactMg:
+      'Rafitra ara-dalàmpanorenana nitondra ny fiainam-pirenena nanomboka ny 2010 hatramin’ny 2025.',
+    accentColor: '#2F4A75',
+    imageUrl: null,
+    orderIndex: 7,
+    status: 'PUBLISHED',
+  },
+  {
+    id: 'date-2025',
+    year: '2025',
+    exactDate: '17 Octobre 2025',
+    titleFr: 'Transition & Refondation de la République',
+    titleMg: 'Tetezamita & Fanavaozana ny Repoblika',
+    era: 'Transition (Refondation)',
+    summaryFr:
+      'Après la mobilisation nationale d’octobre 2025, la Haute Cour Constitutionnelle investit le Colonel Michaël Randrianirina comme Président de la Transition chargée de la Refondation institutionnelle.',
+    summaryMg:
+      'Taorian’ny hetsi-bahoaka tamin’ny Oktobra 2025, napetraky ny HCC tamin’ny 17 Oktobra 2025 ny Kolonely Michaël Randrianirina hitondra ny Fanavaozana ara-panjakana.',
+    impactFr:
+      'Lancement d’un cycle de réformes constitutionnelles et électorales.',
+    impactMg:
+      'Fanombohana ny dinika nasionaly sy ny fanavaozana ny lalàm-pifidianana.',
+    accentColor: '#3A5F47',
+    imageUrl: null,
+    orderIndex: 8,
     status: 'PUBLISHED',
   },
 ];

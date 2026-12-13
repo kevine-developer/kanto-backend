@@ -11,8 +11,13 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { NotificationsService } from './notifications.service.js';
+import { NotificationCatalogService } from './notification-catalog.service.js';
 import { CreateNotificationDto } from './dto/notifications.dto.js';
 import { RegisterPushTokenDto } from './dto/push-token.dto.js';
+import {
+  TestCatalogNotificationDto,
+  UpdateNotificationTemplateDto,
+} from './dto/notification-catalog.dto.js';
 import {
   AuthGuard,
   OptionalAuth,
@@ -22,12 +27,17 @@ import {
 } from '../auth/index.js';
 
 import { VipExpirationScheduler } from './scheduler/vip-expiration.scheduler.js';
+import { StreakReminderScheduler } from './scheduler/streak-reminder.scheduler.js';
+import { LearningReviewReminderScheduler } from './scheduler/learning-review-reminder.scheduler.js';
 
 @Controller()
 export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,
+    private readonly notificationCatalogService: NotificationCatalogService,
     private readonly vipExpirationScheduler: VipExpirationScheduler,
+    private readonly streakReminderScheduler: StreakReminderScheduler,
+    private readonly learningReviewReminderScheduler: LearningReviewReminderScheduler,
   ) {}
 
   /**
@@ -66,6 +76,16 @@ export class NotificationsController {
       lang,
       effectiveUserId,
     );
+  }
+
+  /**
+   * Endpoint mobile : Récupère les modèles actifs et textes FR/MG des créneaux intelligents.
+   */
+  @Get('notifications/smart-templates')
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
+  getSmartTemplates() {
+    return this.notificationCatalogService.getPublicSmartTemplates();
   }
 
   /**
@@ -233,6 +253,55 @@ export class NotificationsController {
   }
 
   /**
+   * Endpoint administration : Liste complète et état du catalogue des notifications de l'app.
+   */
+  @Get('admin/notifications/catalog')
+  @UseGuards(AuthGuard)
+  @Roles(['ADMIN', 'admin'])
+  getNotificationCatalog() {
+    return this.notificationCatalogService.getAdminCatalog();
+  }
+
+  /**
+   * Endpoint administration : Met à jour l'activation ou le contenu FR/MG d'un modèle de notification.
+   */
+  @Patch('admin/notifications/catalog/:key')
+  @UseGuards(AuthGuard)
+  @Roles(['ADMIN', 'admin'])
+  updateNotificationCatalogItem(
+    @Param('key') key: string,
+    @Body() body: UpdateNotificationTemplateDto,
+  ) {
+    return this.notificationCatalogService.updateTemplateConfig(key, body);
+  }
+
+  /**
+   * Endpoint administration : Réinitialise un modèle de notification à ses textes par défaut.
+   */
+  @Post('admin/notifications/catalog/:key/reset')
+  @UseGuards(AuthGuard)
+  @Roles(['ADMIN', 'admin'])
+  resetNotificationCatalogItem(@Param('key') key: string) {
+    return this.notificationCatalogService.resetTemplateConfig(key);
+  }
+
+  /**
+   * Endpoint administration : Envoie un aperçu Push Expo d'un modèle du catalogue.
+   */
+  @Post('admin/notifications/catalog/:key/test-push')
+  @UseGuards(AuthGuard)
+  @Roles(['ADMIN', 'admin'])
+  testCatalogNotification(
+    @Param('key') key: string,
+    @Body() body?: TestCatalogNotificationDto,
+  ) {
+    return this.notificationCatalogService.testCatalogTemplate(
+      key,
+      body?.targetToken,
+    );
+  }
+
+  /**
    * Endpoint administration : Déclenche manuellement la routine de scan et d'expiration des VIP.
    */
   @Post('admin/notifications/trigger-vip-expiration')
@@ -240,5 +309,23 @@ export class NotificationsController {
   @Roles(['ADMIN', 'admin'])
   triggerVipExpiration() {
     return this.vipExpirationScheduler.runVipExpirationRoutine();
+  }
+
+  /**
+   * Endpoint administration : Déclenche manuellement les rappels de série et révisions SRS.
+   */
+  @Post('admin/notifications/trigger-engagement-reminders')
+  @UseGuards(AuthGuard)
+  @Roles(['ADMIN', 'admin'])
+  async triggerEngagementReminders() {
+    const [streakReminders, learningReviews] = await Promise.all([
+      this.streakReminderScheduler.runStreakRiskCheck(),
+      this.learningReviewReminderScheduler.runLearningReviewReminders(),
+    ]);
+    return {
+      success: true,
+      streakReminders,
+      learningReviews,
+    };
   }
 }

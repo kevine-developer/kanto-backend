@@ -31,40 +31,40 @@ export const heritageRepublicainTrack: SeedTrack = {
       title: 'Les Présidents de Madagascar et l’Histoire Républicaine',
       titleMg: 'Ireo Filoham-pirenena sy ny Tantaram-panjakana',
       summary:
-        'La chronologie complète des chefs d’État de Madagascar depuis 1959 : Tsiranana, Ramanantsoa, Ratsimandrava, Ratsiraka, Zafy, Ravalomanana, Rajoelina et Rajaonarimampianina.',
+        'La chronologie complète des chefs d’État de Madagascar depuis 1959 : Tsiranana, Ramanantsoa, Ratsimandrava, Andriamahazo, Ratsiraka, Zafy, Ratsirahonana, Ravalomanana, Rajoelina (Transition puis IVe Rép.), Rajaonarimampianina, Rakotovao et Randrianirina.',
       summaryMg:
-        'Tantaran’ireo filoha nifandimby nitondra ny Repoblika nanomboka tamin’ny 1959 ka hatramin’izao fotoana izao.',
+        'Tantaran’ireo filoha sy lehibem-panjakana nifandimby nanomboka tamin’ny 1959 ka hatramin’izao fotoana izao.',
       type: 'CULTURE',
       orderIndex: 1,
-      durationMinutes: 14,
+      durationMinutes: 16,
       sections: [
         {
           type: 'intro',
           textFr:
-            'Depuis la naissance de la République en 1958, Madagascar a été guidée par des dirigeants aux trajectoires et visions politiques diverses. Connaître la succession des Présidents et les grandes étapes constitutionnelles permet de comprendre les défis contemporains de la nation.',
+            'Depuis la naissance de la République en 1958, Madagascar a été guidée par des dirigeants élus et des autorités de transition aux trajectoires distinctes. Comprendre la séparation nette entre les Républiques constitutionnelles et les phases de transition éclaire l’histoire politique contemporaine de la nation.',
           textMg:
-            'Nanomboka tamin’ny 1958, nifandimby nitondra an’i Madagasikara ireo Filoham-pirenena nanana ny fomba fijeriny. Zava-dehibe ny fahalalana ny tantaran’izy ireo.',
+            'Nanomboka tamin’ny 1958, nifandimby nitondra an’i Madagasikara ireo Filoha voafidy sy ny fitondrana tetezamita. Zava-dehibe ny mahafantatra ny fahasamihafan’ny vanim-potoana tsirairay.',
         },
         {
           type: 'concept',
           textFr:
-            'Les pionniers de la République :\n• Philibert Tsiranana (1959-1972) : Premier Président de la République malgache, surnommé le « Père de l’indépendance ». Il a bâti les premières universités et infrastructures de l’État moderne.\n• Général Gabriel Ramanantsoa (1972-1975) : Chef du gouvernement militaire suite aux mouvements de mai 1972, il a engagé la révision des accords de coopération et la création de la monnaie nationale.\n• Colonel Richard Ratsimandrava (février 1975) : Promoteur de la réorganisation de la nation autour du Fokonolona (« Tsy hiady am-patana »), assassiné six jours après son accession au pouvoir.',
+            'Les pionniers et la Transition militaire (1959 - 1975) :\n• Philibert Tsiranana (1959-1972) : Premier Président de la République (Ière Rép.), « Père de l’indépendance », bâtisseur des premières universités.\n• Général Gabriel Ramanantsoa (1972-1975) : Chef du gouvernement militaire suite à mai 1972, initiateur de la sortie du Franc CFA et de la Banque Centrale.\n• Colonel Richard Ratsimandrava (5-11 fév. 1975) : Promoteur du Fokonolona (« Tsy hiady am-patana »), assassiné 6 jours après son investiture.\n• Général Gilles Andriamahazo (fév.-juin 1975) : Président du Directoire Militaire garantissant la cohésion nationale après la crise de février 1975.',
           textMg:
-            'I Philibert Tsiranana (1959-1972) Rain’ny Fahaleovantena, ny Jeneraly Gabriel Ramanantsoa (1972-1975) mpitari-tolona ara-tafika, ary ny Kolonely Richard Ratsimandrava (1975) maherifon’ny Fokonolona.',
+            'Ireo mpisava lalana (1959-1975) : Philibert Tsiranana (Repoblika I), Jeneraly Gabriel Ramanantsoa (1972-1975), Kolonely Richard Ratsimandrava (6 andro) ary ny Jeneraly Gilles Andriamahazo (Direktoara Miaramila).',
         },
         {
           type: 'concept',
           textFr:
-            'La IIe et la IIIe République :\n• Didier Ratsiraka (1975-1993 et 1997-2002) : Fondateur de la République démocratique (Boky Mena, socialisme malgache) puis initiateur de la politique d’humanisme écologique.\n• Professeur Albert Zafy (1993-1996) : Chirurgien de renom, apôtre de la démocratie pluraliste et promoteur du Fampihavanana (réconciliation nationale).\n• Marc Ravalomanana (2002-2009) : Entrepreneur et maire d’Antananarivo devenu président, initiateur du Madagascar Action Plan (MAP) et de la modernisation des routes.',
+            'La IIe et la IIIe République (1975 - 2009) :\n• Didier Ratsiraka (1975-1993 et 1997-2002) : Fondateur de la IIe République démocratique et socialiste (Boky Mena), réélu démocratiquement sous la IIIe République.\n• Professeur Albert Zafy (1993-1996) : Chirurgien de renom, apôtre du multipartisme et du Fampihavanana.\n• Norbert Ratsirahonana (sept. 1996 - fév. 1997) : Président par intérim assurant l’organisation apaisée de l’élection présidentielle.\n• Marc Ravalomanana (2002-2009) : Initiateur du Madagascar Action Plan (MAP), du passage officiel à l’Ariary et de la modernisation routière.',
           textMg:
-            'Didier Ratsiraka (Repoblika II sy III), ny Profesora Albert Zafy (apôstolin’ny demokrasia sy fampihavanana), ary Marc Ravalomanana (bata-tetika MAP sy lalam-pirenena).',
+            'Repoblika II sy III : Didier Ratsiraka (1975-1993 sy 1997-2002), Profesora Albert Zafy (1993-1996), Norbert Ratsirahonana (mpisolo toerana 1996-1997) ary Marc Ravalomanana (2002-2009).',
         },
         {
           type: 'concept',
           textFr:
-            'La IVe République (depuis 2010) :\n• Andry Rajoelina (2009-2014 et 2019-Présent) : Leader de la transition de 2009, fondateur constitutionnel de la IVe République et président élu en 2018 et 2023, promoteur des grands projets d’infrastructures et de l’émergence.\n• Hery Rajaonarimampianina (2014-2018) : Premier président élu de la IVe République, expert-comptable ayant axé son mandat sur le retour à l’ordre constitutionnel et les conférences des bailleurs.',
+            'Transition (HAT), IVe République et Refondation (2009 - Présent) :\n• Andry Nirina Rajoelina — Phase de Transition / HAT (2009-2014) : Président de la Haute Autorité de Transition après la crise de 2009, il fait adopter la Constitution de la IVe République (11 décembre 2010).\n• Hery Rajaonarimampianina (2014-2018) : Premier président élu de la IVe République, marquant le retour à l’ordre constitutionnel et l’accueil du Sommet de la Francophonie (2016).\n• Rivo Rakotovao (sept. 2018 - janv. 2019) : Président par intérim (Président du Sénat) conformément à l’article 52 de la Constitution.\n• Andry Nirina Rajoelina — 4ème République (2019 - Oct. 2025) : Élu en 2018 et réélu en 2023 (Plan Émergence Madagascar), destitué en octobre 2025 suite à un mouvement populaire.\n• Colonel Michaël Randrianirina (Oct. 2025 - Présent) : Investi le 17 octobre 2025 Président de la Transition (« Refondation de la République ») pour conduire la réforme institutionnelle.',
           textMg:
-            'Ny Repoblika faha-IV : Andry Rajoelina nitarika ny tetezamita sy lany tamin’ny 2018 sy 2023, ary Hery Rajaonarimampianina filoha voalohany lany tamin’ny 2013.',
+            'Tetezamita HAT (Andry Rajoelina 2009-2014), Repoblika faha-IV (Hery Rajaonarimampianina 2014-2018, Rivo Rakotovao 2018-2019, Andry Rajoelina 2019-Oktobra 2025), ary ny Tetezamita Fanavaozana tarihin’ny Kolonely Michaël Randrianirina (Oktobra 2025 - Ankehitriny).',
         },
         {
           type: 'didYouKnow',

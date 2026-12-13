@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
+import { DEFAULT_PRESIDENTS } from '../src/history/constants/history-defaults.constant.js';
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
@@ -156,212 +157,8 @@ const CIVIC_LESSONS_SEED = [
 ];
 
 // ============================================================
-// 2. PRÉSIDENTS DE MADAGASCAR
+// 2. PRÉSIDENTS DE MADAGASCAR (importés depuis DEFAULT_PRESIDENTS)
 // ============================================================
-const PRESIDENTS_SEED = [
-  {
-    id: 'tsiranana',
-    name: 'Philibert Tsiranana',
-    titleFr: "Père de l'Indépendance",
-    titleMg: "Rain'ny Fahaleovantena",
-    republic: '1ère République',
-    republicMg: 'Repoblika Voalohany',
-    period: '1959 - 1972',
-    quoteFr: "« La paix est le premier capital d'une nation. »",
-    quoteMg: '« Ny fandriampahalemana no fototry ny fampandrosoana. »',
-    bioFr:
-      "Instituteur originaire d'Anahidrano (Majunga), il proclame l'indépendance de Madagascar le 26 juin 1960 et fonde le Parti Social Démocrate (PSD). Il prône un socialisme pragmatique et le développement agricole.",
-    bioMg:
-      "Mpampianatra avy any Anahidrano (Mahajanga), nanambara ny fahaleovantenan'i Madagasikara tamin'ny 26 jona 1960. Nitarika ny antoko PSD ary nanandratra ny fambolena sy ny fihavanana.",
-    achievementsFr: [
-      "Proclamation de l'Indépendance nationale (26 Juin 1960)",
-      'Création des infrastructures universitaires et scolaires provinciales',
-      "Mise en place de l'administration républicaine moderne",
-    ],
-    achievementsMg: [
-      'Fanambarana ny Fahaleovantena (26 Jona 1960)',
-      'Fananganana sekoly sy oniversite manerana ny Nosy',
-      'Fandaminana ny fitantanan-draharaham-panjakana',
-    ],
-    badgeColor: '#2A6B3D',
-    imageUrl: null,
-    orderIndex: 1,
-  },
-  {
-    id: 'ramanantsoa',
-    name: 'Général Gabriel Ramanantsoa',
-    titleFr: 'Chef du Gouvernement Militaire',
-    titleMg: "Lehiben'ny Governemanta Miaramila",
-    republic: 'Transition Militaire',
-    republicMg: 'Tetezamita Miaramila',
-    period: '1972 - 1975',
-    quoteFr:
-      "« C'est dans la discipline et la rigueur que le pays se relève. »",
-    quoteMg:
-      "« Amin'ny filaminana sy ny fitsipi-pifehezana no hanarenana ny firenena. »",
-    bioFr:
-      'Général de division diplômé de Saint-Cyr, il reçoit les pleins pouvoirs du Président Tsiranana à la suite des événements de mai 1972. Il amorce la renégociation des accords de coopération et la malgachisation.',
-    bioMg:
-      "Jeneraly nahazo fiofanana tao Saint-Cyr, nandray ny fahefana feno taorian'ny hetsi-bahoaka May 1972. Nanomboka ny famerenana ny fiandrianam-pirenena sy ny fanagasiana.",
-    achievementsFr: [
-      'Sortie de la zone franc et création de la Banque Centrale de Madagascar (1973)',
-      'Départ des troupes militaires françaises de la base de Diégo-Suarez',
-      "Adoption d'un nouveau modèle de développement autocentré",
-    ],
-    achievementsMg: [
-      "Fialana tamin'ny faritra Franc sy fananganana ny Banky Foiben'i Madagasikara (1973)",
-      "Fialan'ny toby miaramila frantsay tao Antsiranana",
-      "Fampanjakana ny toe-karena miankina amin'ny tena",
-    ],
-    badgeColor: '#4A5568',
-    imageUrl: null,
-    orderIndex: 2,
-  },
-  {
-    id: 'ratsimandrava',
-    name: 'Colonel Richard Ratsimandrava',
-    titleFr: 'Héros Populaire & Fokonolona',
-    titleMg: 'Mpanorina ny Fokonolona',
-    republic: 'Transition Militaire',
-    republicMg: 'Tetezamita Miaramila',
-    period: '5 Fév. 1975 - 11 Fév. 1975',
-    quoteFr:
-      '« Tsy hiamboho adidy aho, Tompoko ! » (Je ne fuirai point mon devoir)',
-    quoteMg: '« Tsy hiamboho adidy aho, Tompoko ! »',
-    bioFr:
-      'Officier intègre et visionnaire, il théorise la décentralisation par les communautés de base (Fokonolona). Son assassinat tragique six jours après son investiture marque profondément la mémoire nationale.',
-    bioMg:
-      "Manamboninahitra mendrika sy hendry, nampandroso ny foto-kevitry ny Fokonolona ho fototry ny fampandrosoana. Namoy ny ainy 6 andro monja taorian'ny nandraisany ny fahefana.",
-    achievementsFr: [
-      'Théorisation et mise en œuvre du Fokonolona comme socle économique',
-      "Symbole éternel d'intégrité républicaine et de dévouement à la patrie",
-    ],
-    achievementsMg: [
-      'Fametrahana ny Fokonolona ho herim-pamokarana fototra',
-      'Lasa mahery fo naneho ny fitiavan-tanindrazana tsy miolakolana',
-    ],
-    badgeColor: '#C53030',
-    imageUrl: null,
-    orderIndex: 3,
-  },
-  {
-    id: 'ratsiraka-1',
-    name: 'Didier Ratsiraka (Amiral)',
-    titleFr: "L'Amiral Rouge",
-    titleMg: 'Ny Amiraly Mena',
-    republic: '2ème République (RDM)',
-    republicMg: 'Repoblika Faharoa',
-    period: '1975 - 1993',
-    quoteFr:
-      '« La révolution socialiste est la voie vers la dignité nationale. »',
-    quoteMg:
-      "« Ny tolom-piavotana no lalana mankany amin'ny fahaleovantena marina. »",
-    bioFr:
-      "Officier de marine et diplomate, il instaure la République Démocratique de Madagascar guidée par le 'Boky Mena'. Il nationalise les secteurs clés et développe l'enseignement provincial décentralisé.",
-    bioMg:
-      "Miaramila an-dranomasina sy mpitondra fanjakana, nanorina ny Repoblika Demokratika Malagasy tamin'ny alalan'ny Boky Mena. Nanamarina ny sehatra stratejika sy ny oniversite isam-paritany.",
-    achievementsFr: [
-      'Création des 6 universités décentralisées dans chaque province',
-      "Généralisation de l'accès aux soins de santé de base communautaires",
-      'Diplomatie active du non-alignement sur la scène internationale',
-    ],
-    achievementsMg: [
-      'Fananganana ny oniversite 6 isam-paritany',
-      'Fanitarana ny tobim-pahasalamana fototra manerana ny Nosy',
-      "Fanamarihana an'i Madagasikara teo amin'ny sehatra iraisam-pirenena",
-    ],
-    badgeColor: '#9B2C2C',
-    imageUrl: null,
-    orderIndex: 4,
-  },
-  {
-    id: 'zafy',
-    name: 'Professeur Albert Zafy',
-    titleFr: "L'Homme au Chapeau de Paille",
-    titleMg: "Mpitolona ho an'ny Demokrasia",
-    republic: '3ème République',
-    republicMg: 'Repoblika Fahatelo',
-    period: '1993 - 1996',
-    quoteFr:
-      '« La démocratie véritable réside dans la réconciliation nationale. »',
-    quoteMg:
-      '« Ny fampihavanam-pirenena no lalan-tokana hanarenana ny firenena. »',
-    bioFr:
-      "Chirurgien cardiologue de renommée mondiale originaire d'Ambilobe, figure de proue du mouvement des Forces Vives de 1991. Il instaure un régime parlementaire et consacre sa vie à la réconciliation nationale.",
-    bioMg:
-      "Dokotera mpandidy fo malaza avy any Ambilobe, nitarika ny Hery Velona Rasalama tamin'ny 1991. Nanandratra ny fitondrana parlemantera sy ny fampihavanam-pirenena.",
-    achievementsFr: [
-      'Avènement du multipartisme démocratique et de la liberté de presse',
-      'Création des institutions de réconciliation (CRN)',
-      'Plaidoyer constant pour une décentralisation effective',
-    ],
-    achievementsMg: [
-      'Fahafahana maneho hevitra sy fampiroboroboana ny demokrasia',
-      'Fametrahana ny komity fampihavanam-pirenena (CRN)',
-      "Tolona ho an'ny fitsinjaram-pahefana tena izy",
-    ],
-    badgeColor: '#D69E2E',
-    imageUrl: null,
-    orderIndex: 5,
-  },
-  {
-    id: 'ravalomanana',
-    name: 'Marc Ravalomanana',
-    titleFr: 'Le Bâtisseur Entrepreneur',
-    titleMg: 'Mpanorina sy Mpandraharaha',
-    republic: '3ème République',
-    republicMg: 'Repoblika Fahatelo',
-    period: '2002 - 2009',
-    quoteFr:
-      '« Aza matahotra, minoa fotsiny ihany ! » (Ne crains pas, crois seulement !)',
-    quoteMg: '« Aza matahotra, minoa fotsiny ihany ! »',
-    bioFr:
-      "Entrepreneur autodidacte d'Imerinkasinina, maire d'Antananarivo avant d'accéder à la présidence en 2002. Il lance le Madagascar Action Plan (MAP) axé sur les routes, l'éducation et la croissance économique.",
-    bioMg:
-      "Mpandraharaha niorina avy tamin'ny herin'ny tenany tao Imerinkasinina, Ben'ny tanànan'Antananarivo talohan'ny naha filoha azy tamin'ny 2002. Nampiroborobo ny MAP sy ny fotodrafitrasa.",
-    achievementsFr: [
-      'Construction et réhabilitation massive du réseau routier national (RN)',
-      "Réforme monétaire : adoption officielle de l'Ariary comme monnaie unique",
-      "Programme d'éducation primaire universelle avec kits scolaires",
-    ],
-    achievementsMg: [
-      "Fanamboarana lalam-pirenena maro manerana an'i Madagasikara",
-      'Famerenana ny Ariary ho vola tokana manerana ny firenena',
-      "Fampitaovana sy fampianarana maimaimpoana ho an'ny ankizy",
-    ],
-    badgeColor: '#2B6CB0',
-    imageUrl: null,
-    orderIndex: 6,
-  },
-  {
-    id: 'rajoelina',
-    name: 'Andry Rajoelina',
-    titleFr: 'Initiateur de la 4ème République',
-    titleMg: 'Mpanorina ny Repoblika Faha-4',
-    republic: 'Transition & 4ème République',
-    republicMg: 'Repoblika Faha-4',
-    period: '2009 - 2014 / 2019 - Présent',
-    quoteFr: "« Fampandrosoana haingana ho an'ny Malagasy rehetra. »",
-    quoteMg: "« Fampandrosoana haingana ho an'ny Malagasy rehetra. »",
-    bioFr:
-      'Jeune entrepreneur et maire de la capitale en 2007, il préside la Haute Autorité de Transition avant de promulguer la Constitution de la 4ème République. Réélu au suffrage universel direct en 2018 et 2023.',
-    bioMg:
-      "Mpandraharaha tanora sady Ben'ny tanànan'Antananarivo tamin'ny 2007, nitarika ny Tetezamita ary nanorina ny Lalàmpanorenan'ny Repoblika faha-4. Voafidy tamin'ny 2018 sy 2023.",
-    achievementsFr: [
-      'Promulgation de la Constitution de la IVème République (11 Déc. 2010)',
-      'Modernisation des infrastructures hospitalières (Manara-penitra) et sportives',
-      'Projets énergétiques renouvelables et téléphérique urbain à Antananarivo',
-    ],
-    achievementsMg: [
-      "Fandaniana ny Lalàmpanorenan'ny Repoblika Faha-4 (11 Des. 2010)",
-      'Fananganana hopitaly sy kianja manara-penitra isam-paritra',
-      'Tetikasa fampandrosoana ny herinaratra azo havaozina',
-    ],
-    badgeColor: '#DD6B20',
-    imageUrl: null,
-    orderIndex: 7,
-  },
-];
 
 // ============================================================
 // 3. MUSÉE DES BILLETS MALGACHES
@@ -832,21 +629,53 @@ async function seedHistory() {
   }
   console.log(`✅ ${CIVIC_LESSONS_SEED.length} thèmes et leçons insérés`);
 
-  // 2. Presidents
-  for (const item of PRESIDENTS_SEED) {
+  // 2. Presidents (synchronisés depuis DEFAULT_PRESIDENTS)
+  for (const item of DEFAULT_PRESIDENTS) {
     const existing = await prisma.president.findUnique({
       where: { id: item.id },
     });
+    const preservedImage = existing?.imageUrl || item.imageUrl || null;
     await prisma.president.upsert({
       where: { id: item.id },
-      create: item,
+      create: {
+        id: item.id,
+        name: item.name,
+        titleFr: item.titleFr,
+        titleMg: item.titleMg,
+        republic: item.republic,
+        republicMg: item.republicMg,
+        period: item.period,
+        quoteFr: item.quoteFr,
+        quoteMg: item.quoteMg,
+        bioFr: item.bioFr,
+        bioMg: item.bioMg,
+        achievementsFr: item.achievementsFr,
+        achievementsMg: item.achievementsMg,
+        badgeColor: item.badgeColor,
+        imageUrl: preservedImage,
+        orderIndex: item.orderIndex,
+        status: item.status,
+      },
       update: {
-        ...item,
-        imageUrl: existing?.imageUrl || item.imageUrl || null,
+        name: item.name,
+        titleFr: item.titleFr,
+        titleMg: item.titleMg,
+        republic: item.republic,
+        republicMg: item.republicMg,
+        period: item.period,
+        quoteFr: item.quoteFr,
+        quoteMg: item.quoteMg,
+        bioFr: item.bioFr,
+        bioMg: item.bioMg,
+        achievementsFr: item.achievementsFr,
+        achievementsMg: item.achievementsMg,
+        badgeColor: item.badgeColor,
+        imageUrl: preservedImage,
+        orderIndex: item.orderIndex,
       },
     });
   }
-  console.log(`✅ ${PRESIDENTS_SEED.length} présidents insérés`);
+  console.log(`✅ ${DEFAULT_PRESIDENTS.length} présidents synchronisés`);
 
   // 3. Banknotes
   for (const item of BANKNOTES_SEED) {

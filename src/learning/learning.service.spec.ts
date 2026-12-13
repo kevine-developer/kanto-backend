@@ -481,5 +481,80 @@ describe('LearningService', () => {
       );
       expect(imageSection.credit).toBe('Fianakaviana Kanto');
     });
+
+    it('devrait convertir les sections concept narratives sans termMg en sections de lecture dans la leçon Présidents', async () => {
+      prismaMock.learningLesson.findUnique.mockRejectedValue(
+        new Error('DB unreachable'),
+      );
+
+      const lesson = await service.getLessonBySlug(
+        'presidents-de-madagascar-et-chefs-d-etat',
+      );
+
+      const narrativeConcepts = lesson.sections.filter(
+        (s: any) => s.type === 'explanation',
+      );
+      expect(narrativeConcepts.length).toBeGreaterThanOrEqual(3);
+      const joinedFr = narrativeConcepts.map((s: any) => s.contentFr).join('\n');
+      expect(joinedFr).toContain('Phase de Transition / HAT (2009-2014)');
+      expect(joinedFr).toContain('4ème République (2019 - Oct. 2025)');
+      expect(joinedFr).toContain('Michaël Randrianirina');
+      expect(lesson.microQuiz.length).toBe(5);
+    });
+
+    it('devrait préserver la section config personnalisée (audioEnabled) lors de syncSeedTracksAndLessons', async () => {
+      prismaMock.learningTrack.updateMany = jest
+        .fn()
+        .mockResolvedValue({ count: 0 });
+      prismaMock.learningTrack.upsert = jest
+        .fn()
+        .mockImplementation((args: any) =>
+          Promise.resolve({ id: 'track-1', slug: args.where.slug }),
+        );
+      prismaMock.learningLesson.findUnique.mockResolvedValue({
+        sections: [{ type: 'config', audioEnabled: false }],
+      });
+      prismaMock.learningLesson.upsert = jest
+        .fn()
+        .mockResolvedValue({ id: 'lesson-1' });
+
+      await service.syncSeedTracksAndLessons();
+
+      expect(prismaMock.learningLesson.upsert).toHaveBeenCalled();
+      const firstCallArg = prismaMock.learningLesson.upsert.mock.calls[0][0];
+      expect(firstCallArg.update.sections[0]).toEqual({
+        type: 'config',
+        audioEnabled: false,
+      });
+    });
+
+    it('devrait calculer aujourd’hui et la série réelle depuis userLessonProgress', async () => {
+      prismaMock.learningTrack.findMany.mockRejectedValue(
+        new Error('DB unreachable'),
+      );
+      const now = new Date();
+      const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      prismaMock.userLessonProgress.findMany.mockResolvedValue([
+        {
+          status: 'COMPLETED',
+          completedAt: now,
+          updatedAt: now,
+          timeSpentSeconds: 360,
+          lesson: { durationMinutes: 5 },
+        },
+        {
+          status: 'COMPLETED',
+          completedAt: yesterday,
+          updatedAt: yesterday,
+          timeSpentSeconds: 300,
+          lesson: { durationMinutes: 5 },
+        },
+      ]);
+
+      const dashboard = await service.getDashboard('user-1');
+
+      expect(dashboard.overview.todayCompletedMinutes).toBe(6);
+      expect(dashboard.overview.streakDays).toBe(2);
+    });
   });
 });

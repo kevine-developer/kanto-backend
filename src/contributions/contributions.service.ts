@@ -321,7 +321,7 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
-    // 5. Notification centralisée et accusé de réception par e-mail
+    // 5. Notification centralisée et accusé de réception par e-mail (in-app + push + email)
     void this.eventNotificationService
       .dispatchNotificationEvent({
         type: 'CONTRIBUTION_SUBMITTED',
@@ -333,27 +333,6 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       .catch((err) => {
         this.logger.warn(
           `Échec dispatch CONTRIBUTION_SUBMITTED à ${params.userId}: ${err}`,
-        );
-      });
-    // 5. Notification in-app neutre à l'utilisateur
-    void this.notificationsService
-      .createNotification({
-        userId: params.userId,
-        titleMg: 'Fandraisana anjara : Voaray ny tolotrao',
-        titleFr: 'Contribution : Proposition bien reçue',
-        messageMg: `Voaray soa aman-tsara ny fandraisana anjaranao (« ${params.titlePreview} ») ary andalam-pandinihana ataon'ny ekipa. Hampahafantarina anao ny tohin'izany.`,
-        messageFr: `Votre contribution (« ${params.titlePreview} ») a bien été enregistrée et est en attente de validation par notre équipe. Vous serez informé(e) de la suite donnée à votre proposition.`,
-        category: 'community',
-        badgeText: 'Fandraisana anjara',
-        badgeType: 'info',
-        iconName: 'document-text-outline',
-        iconColor: '#3B82F6',
-        isBroadcast: false,
-        targetRoute: '/(tabs)/profil',
-      })
-      .catch((err) => {
-        this.logger.warn(
-          `Échec envoi notification confirmation soumission à ${params.userId}: ${err}`,
         );
       });
 
@@ -2358,10 +2337,10 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       const commenterName = comment.user?.name || 'Mpikambana iray';
       try {
         await this.notificationsService.createNotification({
-          titleMg: "Hevitra vaovao tamin'ny fandraisana anjara 💬",
-          titleFr: 'Nouveau commentaire sur votre contribution 💬',
-          messageMg: `Nandray anjara tamin'ny dinika i ${commenterName} ary namela hevitra tamin'ny fandraisana anjaranao.`,
-          messageFr: `${commenterName} a partagé un commentaire et enrichi l'échange autour de votre contribution.`,
+          titleMg: 'Hevitra vaovao amin’ny fandraisana anjaranao',
+          titleFr: 'Nouveau commentaire sur votre contribution',
+          messageMg: `Nandray anjara tamin’ny dinika i ${commenterName} ary namela hevitra amin’ny tolotrao.`,
+          messageFr: `${commenterName} a partagé un commentaire autour de votre contribution.`,
           category: 'community',
           badgeText: 'Hevitra',
           badgeType: 'info',
@@ -2388,9 +2367,9 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       const replierName = comment.user?.name || 'Mpikambana iray';
       try {
         await this.notificationsService.createNotification({
-          titleMg: 'Valin-kafatra tamin’ny hevitrao 💬',
-          titleFr: 'Réponse à votre commentaire 💬',
-          messageMg: `Namaly ny hevitrao teo amin'ny fandraisana anjara i ${replierName}.`,
+          titleMg: 'Valin-kafatra amin’ny hevitrao',
+          titleFr: 'Réponse à votre commentaire',
+          messageMg: `Namaly ny hevitrao teo amin’ny fandraisana anjara i ${replierName}.`,
           messageFr: `${replierName} a répondu à votre commentaire sur la contribution.`,
           category: 'community',
           badgeText: 'Hevitra',
@@ -2639,7 +2618,7 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
         iconColor: '#EA580C',
         isBroadcast: false,
         userId: contribution.userId,
-        targetRoute: '/(tabs)/profil',
+        targetRoute: '/(screens)/profile/myContributions',
       });
     } catch (notifErr) {
       this.logger.error(
@@ -2740,18 +2719,18 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
 
       try {
         await this.notificationsService.createNotification({
-          titleMg: 'Fitarainana nekena : Naverina navoaka ! ✅',
-          titleFr: 'Réclamation acceptée : Contribution rétablie ! ✅',
-          messageMg: `Nekena ny fanazavanao momba ny fandraisana anjara (« ${contribution.textMg.slice(0, 45)}... »). Naverina navoaka ho hitan'ny rehetra izany. Misaotra anao !`,
-          messageFr: `Votre réclamation a été validée avec succès pour (« ${contribution.textMg.slice(0, 45)}... »). Votre contribution est de nouveau visible par la communauté !`,
+          titleMg: 'Fitarainana nekena : naverina navoaka',
+          titleFr: 'Réclamation acceptée : contribution rétablie',
+          messageMg: `Nekena ny fanazavanao momba ny « ${contribution.textMg.slice(0, 45)}... ». Naverina navoaka izany.`,
+          messageFr: `Votre réclamation a été validée pour (« ${contribution.textMg.slice(0, 45)}... »). Votre contribution est de nouveau visible.`,
           category: 'community',
           badgeText: 'Nekena',
           badgeType: 'reward',
           iconName: 'checkmark-circle-outline',
-          iconColor: '#10B981',
+          iconColor: '#4A6741',
           isBroadcast: false,
           userId: contribution.userId,
-          targetRoute: '/(tabs)/profil',
+          targetRoute: '/(screens)/profile/myContributions',
         });
       } catch (e) {
         this.logger.error('Erreur notification réclamation acceptée:', e);
@@ -2787,7 +2766,7 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
           iconColor: '#EF4444',
           isBroadcast: false,
           userId: contribution.userId,
-          targetRoute: '/(tabs)/profil',
+          targetRoute: '/(screens)/profile/myContributions',
         });
       } catch (e) {
         this.logger.error('Erreur notification réclamation rejetée:', e);

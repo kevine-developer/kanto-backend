@@ -9,6 +9,7 @@ import { SyncProgressionDto } from './dto/sync-progression.dto.js';
 import { ReplaceProgressionDto } from './dto/replace-progression.dto.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
 import {
   CoinsEconomyConfig,
   DEFAULT_COINS_ECONOMY_CONFIG,
@@ -28,6 +29,8 @@ export class ProgressionService {
     private readonly redisService: RedisService,
     private readonly badgesService: BadgesService,
     @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional()
+    private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
 
   /**
@@ -225,14 +228,6 @@ export class ProgressionService {
       );
     }
 
-    // Évalue automatiquement les badges suite à l'activité de streak / XP
-    void this.badgesService.checkAndUnlockBadges(userId).catch((err) => {
-      this.logger.warn(
-        `Échec de la vérification des badges après dailyLogin pour ${userId}:`,
-        err,
-      );
-    });
-
     // 1. Notification in-app de bienvenue lors de la première connexion
     if (result.isInitialUserProgress) {
       void this.sendWelcomeNotification(userId);
@@ -384,14 +379,6 @@ export class ProgressionService {
         'sync',
       );
     }
-
-    // Évalue automatiquement les badges suite à la synchronisation d'XP et de progression
-    void this.badgesService.checkAndUnlockBadges(userId).catch((err) => {
-      this.logger.warn(
-        `Échec de la vérification des badges après sync pour ${userId}:`,
-        err,
-      );
-    });
 
     // Notification de montée de niveau — uniquement si une vraie progression a eu lieu dans cette sync
     if (
@@ -595,13 +582,6 @@ export class ProgressionService {
       updated.progress.streakDays,
       source,
     );
-
-    void this.badgesService.checkAndUnlockBadges(userId).catch((err) => {
-      this.logger.warn(
-        `Échec de la vérification des badges après awardXp pour ${userId}:`,
-        err,
-      );
-    });
 
     // Notification de montée de niveau
     if (
@@ -860,28 +840,39 @@ export class ProgressionService {
       const existing = await this.prisma.notification.findFirst({
         where: {
           userId,
-          titleFr: { contains: 'Bienvenue sur Kanto' },
+          OR: [
+            { titleFr: { contains: 'Bienvenue sur Kanto' } },
+            { badgeText: 'Tongasoa' },
+          ],
         },
       });
       if (existing) {
         return;
       }
 
+      const tpl = this.notificationCatalogService
+        ? await this.notificationCatalogService.resolveTemplate('WELCOME')
+        : null;
+      if (this.notificationCatalogService && !tpl) return;
+
       await this.notificationsService.createNotification({
         userId,
         isBroadcast: false,
-        titleMg: "Tongasoa eto amin'ny Kanto ! 🇲🇬",
-        titleFr: 'Bienvenue sur Kanto ! 🇲🇬',
+        titleMg: tpl?.titleMg || 'Tongasoa eto amin’ny Kanto',
+        titleFr: tpl?.titleFr || 'Bienvenue sur Kanto MG',
         messageMg:
-          'Faly miarahaba anao izahay. Diniho ireo Ohabolana, Angano, Kabary ary Lalao nentim-paharazana Malagasy !',
+          tpl?.messageMg ||
+          'Faly mandray anao izahay. Diniho ny ohabolana, angano, kabary, lesona ary lalao mirakitra ny kolontsaina malagasy.',
         messageFr:
-          'Nous sommes ravis de vous compter parmi nous. Explorez les proverbes, contes, récits historiques et jeux traditionnels malgaches !',
-        category: 'culture',
-        badgeText: 'Tongasoa',
-        badgeType: 'new',
-        iconName: 'sparkles-outline',
-        iconColor: '#C0392B',
-        targetRoute: '/(tabs)',
+          tpl?.messageFr ||
+          'Nous sommes ravis de vous accueillir. Explorez les proverbes, contes, cours de langue, histoire et jeux traditionnels malgaches.',
+        category: tpl?.category || 'culture',
+        badgeText: tpl?.badgeText || 'Tongasoa',
+        badgeType: tpl?.badgeType || 'new',
+        iconName: tpl?.iconName || 'compass-outline',
+        iconColor: tpl?.iconColor || '#C0392B',
+        targetRoute: tpl?.targetRoute || '/(tabs)/(home)',
+        idempotencyKey: `welcome_${userId}`,
       });
     } catch (err) {
       this.logger.warn(
@@ -919,8 +910,12 @@ export class ProgressionService {
         where: {
           userId,
           category: 'reward',
-          badgeText: 'Level Up',
-          titleFr: { contains: `Niveau ${newLevel}` },
+          OR: [
+            { badgeText: 'Level Up' },
+            { badgeText: 'Ambaratonga' },
+            { badgeText: 'Niveau' },
+          ],
+          titleFr: { contains: `${newLevel}` },
         },
       });
 
@@ -931,24 +926,39 @@ export class ProgressionService {
         return;
       }
 
-      const coinsTextMg =
-        coinsReward > 0 ? ` sady nahazo valisoa +${coinsReward} Vola` : '';
-      const coinsTextFr =
-        coinsReward > 0 ? ` et remporté un bonus de +${coinsReward} Vola` : '';
+      const coinsSuffixMg =
+        coinsReward > 0 ? ` sady nahazo +${coinsReward} Vola` : '';
+      const coinsSuffixFr =
+        coinsReward > 0 ? ` avec un bonus de +${coinsReward} Vola` : '';
+
+      const tpl = this.notificationCatalogService
+        ? await this.notificationCatalogService.resolveTemplate('LEVEL_UP', {
+            newLevel,
+            coinsReward,
+            coinsSuffixMg,
+            coinsSuffixFr,
+          })
+        : null;
+      if (this.notificationCatalogService && !tpl) return;
 
       await this.notificationsService.createNotification({
         userId,
         isBroadcast: false,
-        titleMg: `Arahabaina ! Ambaratonga ${newLevel} 🌟`,
-        titleFr: `Félicitations ! Niveau ${newLevel} atteint 🌟`,
-        messageMg: `Taratry ny fandalinana ny kolontsaina izany ! Niakatra ambaratonga faha-${newLevel} ianao${coinsTextMg}. Tohizo hatrany ny fikarohana !`,
-        messageFr: `Vos connaissances s'enrichissent ! Vous venez d'atteindre le Niveau ${newLevel}${coinsTextFr}. Continuez votre parcours !`,
-        category: 'reward',
-        badgeText: 'Level Up',
-        badgeType: 'reward',
-        iconName: 'trophy-outline',
-        iconColor: '#F59E0B',
-        targetRoute: '/(tabs)/profil',
+        titleMg: tpl?.titleMg || `Ambaratonga vaovao : faha-${newLevel}`,
+        titleFr: tpl?.titleFr || `Niveau ${newLevel} atteint`,
+        messageMg:
+          tpl?.messageMg ||
+          `Taratry ny fikirizanao izany. Niakatra ho ambaratonga faha-${newLevel} ianao${coinsSuffixMg}.`,
+        messageFr:
+          tpl?.messageFr ||
+          `Votre progression continue. Vous venez d’atteindre le niveau ${newLevel}${coinsSuffixFr}.`,
+        category: tpl?.category || 'reward',
+        badgeText: tpl?.badgeText || 'Ambaratonga',
+        badgeType: tpl?.badgeType || 'reward',
+        iconName: tpl?.iconName || 'trophy-outline',
+        iconColor: tpl?.iconColor || '#C58B38',
+        targetRoute: tpl?.targetRoute || '/(tabs)/profil',
+        idempotencyKey: `level_up_${userId}_${newLevel}`,
       });
     } catch (err) {
       this.logger.warn(
@@ -966,19 +976,32 @@ export class ProgressionService {
   ): Promise<void> {
     if (!this.notificationsService) return;
     try {
+      const tpl = this.notificationCatalogService
+        ? await this.notificationCatalogService.resolveTemplate(
+            'STREAK_MILESTONE',
+            { streakDays },
+          )
+        : null;
+      if (this.notificationCatalogService && !tpl) return;
+
       await this.notificationsService.createNotification({
         userId,
         isBroadcast: false,
-        titleMg: `Fahavitrihana : Andro faha-${streakDays} misesy ! 🔥`,
-        titleFr: `Série active : ${streakDays} jours consécutifs ! 🔥`,
-        messageMg: `Ny fikirizana no mitondra mankany amin'ny fahalalana. Efa ${streakDays} andro misesy ianao no nandalina ny kolontsaina Malagasy !`,
-        messageFr: `Remarquable assiduité ! Vous explorez le patrimoine et la sagesse malgache depuis ${streakDays} jours consécutifs sans interruption.`,
-        category: 'culture',
-        badgeText: 'Fahavitrihana',
-        badgeType: 'streak',
-        iconName: 'flame-outline',
-        iconColor: '#E05615',
-        targetRoute: '/(tabs)/profil',
+        titleMg: tpl?.titleMg || `Fahavitrihana : ${streakDays} andro misesy`,
+        titleFr:
+          tpl?.titleFr || `Série active : ${streakDays} jours consécutifs`,
+        messageMg:
+          tpl?.messageMg ||
+          `Ny fikirizana no fototry ny fahalalana. Efa ${streakDays} andro misesy ianao no nandalina ny kolontsaina malagasy.`,
+        messageFr:
+          tpl?.messageFr ||
+          `Belle constance : vous explorez le patrimoine et la langue malgaches depuis ${streakDays} jours d’affilée.`,
+        category: tpl?.category || 'culture',
+        badgeText: tpl?.badgeText || 'Fahavitrihana',
+        badgeType: tpl?.badgeType || 'streak',
+        iconName: tpl?.iconName || 'flame-outline',
+        iconColor: tpl?.iconColor || '#E05615',
+        targetRoute: tpl?.targetRoute || '/(tabs)/profil',
       });
     } catch (err) {
       this.logger.warn(

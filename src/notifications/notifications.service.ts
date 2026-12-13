@@ -59,8 +59,9 @@ function localizeNotificationBadge(rawBadge?: string | null, isMg = false) {
     lower === 'mari-boninahitra' ||
     lower === 'medaly'
   ) {
-    badgeFr = 'Badge';
-    badgeMg = 'Mari-boninahitra';
+    // Les badges ont été supprimés : libellé rétrocompatible vers Récompense
+    badgeFr = 'Récompense';
+    badgeMg = 'Valisoa';
   } else if (lower === 'hevitra' || lower === 'commentaire') {
     badgeFr = 'Commentaire';
     badgeMg = 'Hevitra';
@@ -770,11 +771,13 @@ export class NotificationsService {
       isBroadcast: created.isBroadcast,
     });
 
-    // Déclencher l'envoi de notification push en tâche asynchrone non-bloquante avec vérification des préférences
+    // Déclencher l'envoi de notification push en tâche asynchrone non-bloquante avec respect de la langue UI et des préférences
     void (async () => {
       try {
-        const pushTitle = created.titleFr || created.titleMg;
-        const pushBody = created.messageFr || created.messageMg;
+        const pushTitleFr = created.titleFr || created.titleMg;
+        const pushBodyFr = created.messageFr || created.messageMg;
+        const pushTitleMg = created.titleMg;
+        const pushBodyMg = created.messageMg;
         const pushData: Record<string, unknown> = {
           notificationId: created.id,
           category: created.category,
@@ -827,13 +830,14 @@ export class NotificationsService {
 
           const targetUser = await this.prisma.user.findUnique({
             where: { id: created.userId },
-            select: { pushToken: true },
+            select: { pushToken: true, uiLocale: true },
           });
 
           if (targetUser?.pushToken) {
+            const isMgUser = targetUser.uiLocale === 'mg';
             await this.sendExpoPush(targetUser.pushToken, {
-              title: pushTitle,
-              body: pushBody,
+              title: isMgUser ? pushTitleMg : pushTitleFr,
+              body: isMgUser ? pushBodyMg : pushBodyFr,
               data: pushData,
             });
           }
@@ -841,12 +845,20 @@ export class NotificationsService {
           // Notification de diffusion générale : utilisateurs enregistrés + invités dans Redis
           const usersWithToken = await this.prisma.user.findMany({
             where: { pushToken: { not: null } },
-            select: { pushToken: true },
+            select: { pushToken: true, uiLocale: true },
           });
 
-          const userTokens = (usersWithToken || [])
-            .map((u) => u.pushToken)
-            .filter((t): t is string => Boolean(t));
+          const mgTokens = new Set<string>();
+          const frTokens = new Set<string>();
+
+          for (const u of usersWithToken || []) {
+            if (!u.pushToken) continue;
+            if (u.uiLocale === 'mg') {
+              mgTokens.add(u.pushToken);
+            } else {
+              frTokens.add(u.pushToken);
+            }
+          }
 
           const rawGuestTokens = await this.redisService.sMembers(
             'expo_push_tokens:guests',
@@ -854,21 +866,31 @@ export class NotificationsService {
           const guestTokens = Array.isArray(rawGuestTokens)
             ? rawGuestTokens
             : [];
+          for (const gt of guestTokens) {
+            if (gt && !mgTokens.has(gt)) {
+              frTokens.add(gt);
+            }
+          }
 
-          // Fusionner et dédupliquer
-          const allTokens = Array.from(
-            new Set([...userTokens, ...guestTokens]),
-          );
-
-          if (allTokens.length > 0) {
+          const totalUnique = mgTokens.size + frTokens.size;
+          if (totalUnique > 0) {
             this.logger.log(
-              `📢 [Expo Push] Diffusion broadcast vers ${allTokens.length} appareil(s) (${userTokens.length} inscrits, ${guestTokens.length} invités)`,
+              `📢 [Expo Push] Diffusion broadcast vers ${totalUnique} appareil(s) (FR: ${frTokens.size}, MG: ${mgTokens.size})`,
             );
-            await this.sendExpoPush(allTokens, {
-              title: pushTitle,
-              body: pushBody,
-              data: pushData,
-            });
+            if (frTokens.size > 0) {
+              await this.sendExpoPush(Array.from(frTokens), {
+                title: pushTitleFr,
+                body: pushBodyFr,
+                data: pushData,
+              });
+            }
+            if (mgTokens.size > 0) {
+              await this.sendExpoPush(Array.from(mgTokens), {
+                title: pushTitleMg,
+                body: pushBodyMg,
+                data: pushData,
+              });
+            }
           }
         }
       } catch (pushErr) {

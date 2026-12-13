@@ -12,6 +12,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service.js';
 import {
   CoinsEconomyConfig,
@@ -68,6 +69,8 @@ export class UserQuizService {
     private readonly notificationsService?: NotificationsService,
     @Optional()
     private readonly cloudinaryService?: CloudinaryService,
+    @Optional()
+    private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
 
   private async getCoinsEconomyConfig(): Promise<CoinsEconomyConfig> {
@@ -1015,25 +1018,42 @@ export class UserQuizService {
       });
 
       if (coinsReward > 0 && this.notificationsService) {
-        void this.notificationsService
-          .createNotification({
-            userId: set.authorId,
-            titleMg: 'Valisoa mpamorona : Vola voaray ! 🪙',
-            titleFr: 'Récompense de créateur : Vola débloqué ! 🪙',
-            messageMg: `Nahazo +${coinsReward} Vola sy +${xpReward} XP ianao satria maro ireo mpilalao nandalina ny lalao noforoninao « ${set.title} » !`,
-            messageFr: `Félicitations ! Votre jeu personnalisé « ${set.title} » a franchi un palier de joueurs. Vous recevez +${coinsReward} Vola et +${xpReward} XP !`,
-            category: 'game',
-            badgeText: 'Royalty',
-            badgeType: 'reward',
-            iconName: 'gift-outline',
-            targetRoute: '/(screens)/ugc',
-            isBroadcast: false,
-          })
-          .catch((err) => {
-            this.logger.warn(
-              `Échec notification royalty pour ${set.authorId}: ${err.message}`,
-            );
-          });
+        const tpl = this.notificationCatalogService
+          ? await this.notificationCatalogService.resolveTemplate(
+              'USER_QUIZ_CREATOR_REWARD',
+              {
+                quizTitle: set.title,
+                coinsReward,
+                xpReward,
+              },
+            )
+          : null;
+        if (!this.notificationCatalogService || tpl) {
+          void this.notificationsService
+            .createNotification({
+              userId: set.authorId,
+              titleMg: tpl?.titleMg || 'Valisoa mpamorona lalao : Vola sy XP',
+              titleFr:
+                tpl?.titleFr || `Palier atteint sur votre jeu « ${set.title} »`,
+              messageMg:
+                tpl?.messageMg ||
+                `Nahazo +${coinsReward} Vola sy +${xpReward} XP ianao satria maro no nandalina ny lalao « ${set.title} ».`,
+              messageFr:
+                tpl?.messageFr ||
+                `Votre création « ${set.title} » continue de plaire : vous recevez +${coinsReward} Vola et +${xpReward} XP.`,
+              category: tpl?.category || 'game',
+              badgeText: tpl?.badgeText || 'Valisoa',
+              badgeType: tpl?.badgeType || 'reward',
+              iconName: tpl?.iconName || 'trophy-outline',
+              targetRoute: tpl?.targetRoute || '/(screens)/ugc',
+              isBroadcast: false,
+            })
+            .catch((err) => {
+              this.logger.warn(
+                `Échec notification royalty pour ${set.authorId}: ${err.message}`,
+              );
+            });
+        }
       }
     } catch (err: any) {
       this.logger.warn(

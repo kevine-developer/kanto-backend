@@ -654,5 +654,49 @@ describe('CivicQuizService', () => {
         ).rejects.toThrow(NotFoundException);
       });
     });
+
+    describe('Filtrage par difficulté et auto-synchronisation du corpus', () => {
+      it('accepte un filtre difficulty optionnel dans getAvailableLevels', async () => {
+        (prismaMock.civicQuizQuestion.count as jest.Mock).mockResolvedValue(20);
+
+        const res = await service.getAvailableLevels(
+          'histoire_royaumes',
+          'MEDIUM',
+        );
+
+        expect(prismaMock.civicQuizQuestion.count).toHaveBeenCalledWith({
+          where: {
+            status: 'PUBLISHED',
+            category: 'histoire_royaumes',
+            difficulty: 'MEDIUM',
+          },
+        });
+        expect(res.availableLevelCount).toBe(2);
+      });
+
+      it('ne relance pas la synchronisation si les 6 thèmes ont déjà >= 50 questions', async () => {
+        const themes = [
+          'geographie_regions',
+          'histoire_royaumes',
+          'coutumes_fady',
+          'arts_musique_saveurs',
+          'enigmes_sagesse',
+          'citoyennete_fihavanana',
+        ];
+        (prismaMock.civicQuizQuestion as any).groupBy = jest
+          .fn()
+          .mockResolvedValue(
+            themes.map((category) => ({
+              category,
+              _count: { _all: 50 },
+            })),
+          );
+
+        await service.ensureQuizCorpusSynchronized();
+
+        expect(prismaMock.civicQuizQuestion.create).not.toHaveBeenCalled();
+        expect(redisMock.delByPattern).not.toHaveBeenCalled();
+      });
+    });
   });
 });

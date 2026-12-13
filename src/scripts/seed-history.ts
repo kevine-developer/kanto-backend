@@ -108,6 +108,7 @@ async function main() {
           achievementsMg: item.achievementsMg,
           badgeColor: item.badgeColor,
           imageUrl: preservedImage,
+          orderIndex: item.orderIndex,
         },
       });
     }
