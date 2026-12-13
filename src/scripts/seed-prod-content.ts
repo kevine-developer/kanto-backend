@@ -22,6 +22,7 @@ import {
   DEFAULT_NATIONAL_EMBLEMS,
 } from '../history/constants/history-defaults.constant.js';
 import { seedLearning } from '../../prisma/seed-learning.js';
+import { syncQuizSeedCorpus } from '../civic/quiz-seed.util.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -718,106 +719,17 @@ async function seedProduction() {
   }
   allStats.push(rakiStats);
 
-  // ─── 4. Quiz vérifiés & Civiques (2 fichiers) ────────────────────────────────
+  // ─── 4. Quiz vérifiés, Géographie, Patrimoine & Civiques (8 fichiers) ────────
+  const syncedQuiz = await syncQuizSeedCorpus(prisma, {
+    seedDataDir,
+    onWarn: (msg) => console.warn(`⚠️ [Seed Prod Quiz] ${msg}`),
+    onError: (msg, err) =>
+      console.error(`⚠️ [Seed Prod Quiz] ${msg} :`, err),
+  });
   const quizStats: SeedStats = {
-    category: 'Quiz vérifiés (CivicQuizQuestion)',
-    totalInFile: 0,
-    created: 0,
-    updated: 0,
-    unchanged: 0,
-    skipped: 0,
-    errors: 0,
+    category: 'Quiz vérifiés & Patrimoine (CivicQuizQuestion)',
+    ...syncedQuiz,
   };
-
-  const QUIZ_FILES = ['quiz-verified.data.json', 'civic-quiz.data.json'];
-  const processedQuizPrompts = new Set<string>();
-
-  for (const qFile of QUIZ_FILES) {
-    const qPath = path.join(seedDataDir, qFile);
-    if (!fs.existsSync(qPath)) continue;
-
-    const rawQuiz: any[] = JSON.parse(fs.readFileSync(qPath, 'utf-8'));
-    quizStats.totalInFile += rawQuiz.length;
-
-    for (const q of rawQuiz) {
-      const promptFr = q.promptFr || q.prompt;
-      const promptMg = q.promptMg;
-      if (!promptFr && !promptMg) {
-        quizStats.skipped++;
-        continue;
-      }
-      const mainPrompt = (promptFr || promptMg)!.trim();
-      const normKey = mainPrompt.toLowerCase();
-      if (processedQuizPrompts.has(normKey)) {
-        quizStats.skipped++;
-        continue;
-      }
-      processedQuizPrompts.add(normKey);
-
-      const diff: DifficultyLevel =
-        q.difficulty === 'HARD'
-          ? DifficultyLevel.HARD
-          : q.difficulty === 'MEDIUM'
-            ? DifficultyLevel.MEDIUM
-            : DifficultyLevel.EASY;
-
-      const choices = q.optionsFr || q.choices || [];
-      const answerIndex =
-        typeof q.correctAnswerIndex === 'number' ? q.correctAnswerIndex : 0;
-
-      const quizData = {
-        category: q.category || 'culture_generale',
-        prompt: mainPrompt,
-        choices,
-        answerIndex,
-        explanation: q.explanation || '',
-        explanationMg: promptMg || null,
-        difficulty: diff,
-        tags: [q.category, q.contentSourceType].filter(Boolean),
-        imageUrl: q.imageUrl || null,
-        imageAlt: q.imageAlt || null,
-        sourceReference: q.sourceReference || null,
-        contentSourceType: q.contentSourceType || null,
-        contentSourceId: q.contentSourceId || null,
-        levelNumber: q.levelNumber || 1,
-        historicalPeriod: q.historicalPeriod || null,
-        status: 'PUBLISHED' as const,
-      };
-
-      try {
-        const existing = await prisma.civicQuizQuestion.findFirst({
-          where: {
-            OR: [
-              ...(q.id ? [{ id: q.id }] : []),
-              { prompt: { equals: mainPrompt, mode: 'insensitive' as const } },
-            ],
-          },
-        });
-
-        if (existing) {
-          await prisma.civicQuizQuestion.update({
-            where: { id: existing.id },
-            data: quizData,
-          });
-          quizStats.updated++;
-        } else {
-          await prisma.civicQuizQuestion.create({
-            data: {
-              ...(q.id ? { id: q.id } : {}),
-              ...quizData,
-            },
-          });
-          quizStats.created++;
-        }
-      } catch (err) {
-        console.error(
-          `⚠️ [Seed Prod Quiz] Erreur sur "${mainPrompt.substring(0, 30)}..." :`,
-          err,
-        );
-        quizStats.errors++;
-      }
-    }
-  }
   allStats.push(quizStats);
 
   // ─── 5. Questions Vrai ou Faux (7 fichiers : vérifiées + 6 packs thématiques) ─
@@ -1935,6 +1847,7 @@ async function seedProduction() {
           achievementsMg: item.achievementsMg,
           badgeColor: item.badgeColor,
           imageUrl: preservedImage,
+          orderIndex: item.orderIndex,
         },
       });
       historyStats.created++;

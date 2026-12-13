@@ -499,6 +499,62 @@ describe('Kanto Seed System — Tests Unitaires & Idempotence', () => {
       expect(
         fs.existsSync(path.join(realSeedDataDir, 'riddles.data.json')),
       ).toBe(true);
+
+      const patrimoinePackFiles = [
+        'madagascar-geography-nature-quizzes.json',
+        'quiz-histoire-royaumes.data.json',
+        'quiz-coutumes-fady.data.json',
+        'quiz-arts-musique-saveurs.data.json',
+        'quiz-enigmes-sagesse.data.json',
+        'quiz-citoyennete-fihavanana.data.json',
+      ];
+      for (const file of patrimoinePackFiles) {
+        const fullPath = path.join(realSeedDataDir, file);
+        expect(fs.existsSync(fullPath)).toBe(true);
+        const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf-8'));
+        const questions = Array.isArray(parsed) ? parsed : parsed.questions;
+        expect(Array.isArray(questions)).toBe(true);
+        expect(questions.length).toBeGreaterThanOrEqual(50);
+      }
+    });
+
+    it('préserve answerIndex de civic-quiz.data.json et reste idempotent via seedQuiz', async () => {
+      prismaMock.civicQuizQuestion.findFirst.mockResolvedValue(null);
+      prismaMock.civicQuizQuestion.create.mockResolvedValue({ id: 'q_1' });
+
+      const tempDir = path.resolve(__dirname, 'temp-test-quiz');
+      fs.mkdirSync(tempDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(tempDir, 'civic-quiz.data.json'),
+        JSON.stringify([
+          {
+            id: 'dv_test_1',
+            category: 'droits_devoirs_vote',
+            prompt: 'À partir de quel âge peut-on voter à Madagascar ?',
+            choices: ['16 ans', '17 ans', '18 ans', '21 ans'],
+            answerIndex: 2,
+            explanation: 'La majorité civique est fixée à 18 ans.',
+            difficulty: 'medium',
+          },
+        ]),
+      );
+
+      try {
+        const stats = await seedQuiz(prismaMock as any, tempDir);
+        expect(stats.created).toBe(1);
+        expect(stats.errors).toBe(0);
+        expect(prismaMock.civicQuizQuestion.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              id: 'dv_test_1',
+              answerIndex: 2,
+              difficulty: 'MEDIUM',
+            }),
+          }),
+        );
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     });
 
     it('doit insérer de nouvelles devinettes de manière idempotente via seedRiddles', async () => {

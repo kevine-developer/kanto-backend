@@ -50,8 +50,11 @@ export class CivicQuizController {
   }
 
   @Get('levels')
-  getAvailableLevels(@Query('category') category?: string) {
-    return this.civicQuizService.getAvailableLevels(category);
+  getAvailableLevels(
+    @Query('category') category?: string,
+    @Query('difficulty') difficulty?: string,
+  ) {
+    return this.civicQuizService.getAvailableLevels(category, difficulty);
   }
 
   @Get('random')

@@ -5,12 +5,14 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
+import { NotificationCatalogService } from '../../notifications/notification-catalog.service.js';
 import { UserQuizService } from '../../user-quiz/user-quiz.service.js';
 import { PresenceService } from '../../presence/presence.service.js';
 import {
@@ -110,6 +112,8 @@ export class MultiplayerService {
     @Inject(forwardRef(() => UserQuizService))
     private readonly userQuizService: UserQuizService,
     private readonly presenceService: PresenceService,
+    @Optional()
+    private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
 
   /**
@@ -720,19 +724,39 @@ export class MultiplayerService {
                 ? 'Marina sa Diso'
                 : 'Teny Mikorontana';
 
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'MULTIPLAYER_CHALLENGE',
+                {
+                  playerName,
+                  gameLabelFr,
+                  gameLabelMg,
+                  code,
+                },
+              )
+            : null;
+          if (this.notificationCatalogService && !tpl) return;
+
           await this.notificationsService.createNotification({
             userId: challengedOpponent.id,
             isBroadcast: false,
-            titleMg: `Fanamby vaovao : ${gameLabelMg} ! ⚔️`,
-            titleFr: `Nouveau défi : ${gameLabelFr} ! ⚔️`,
-            messageMg: `${playerName} dia manasa anao hifaninana amin'ny ${gameLabelMg} ! Vonona ve ianao handray ny fanamby ? (Kaody : ${code})`,
-            messageFr: `${playerName} vous défie sur une partie de ${gameLabelFr} ! Relevez le défi dès maintenant. (Code : ${code})`,
-            category: 'duel',
-            badgeText: 'Défi',
-            badgeType: 'duel',
-            iconName: 'game-controller-outline',
-            iconColor: '#E05615',
-            targetRoute: `/(screens)/gamesAllScreen/multiplayerGame?code=${code}`,
+            titleMg:
+              tpl?.titleMg || `Fanamby ${gameLabelMg} avy amin’i ${playerName}`,
+            titleFr: tpl?.titleFr || `Défi ${gameLabelFr} de ${playerName}`,
+            messageMg:
+              tpl?.messageMg ||
+              `Manasa anao hifaninana amin’ny ${gameLabelMg} i ${playerName}. Kaody fidirana : ${code}.`,
+            messageFr:
+              tpl?.messageFr ||
+              `${playerName} vous invite à une partie de ${gameLabelFr}. Rejoignez le salon avec le code ${code}.`,
+            category: tpl?.category || 'duel',
+            badgeText: tpl?.badgeText || 'Fanamby',
+            badgeType: tpl?.badgeType || 'duel',
+            iconName: tpl?.iconName || 'game-controller-outline',
+            iconColor: tpl?.iconColor || '#E05615',
+            targetRoute:
+              tpl?.targetRoute ||
+              `/(screens)/gamesAllScreen/multiplayerGame?code=${code}`,
           });
           this.logger.log(
             `⚔️ [Multiplayer] Notification et push envoyées à l'adversaire ${challengedOpponent.id} (${challengedOpponent.name}) pour le salon ${code}`,

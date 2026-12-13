@@ -1,6 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationsService } from './notifications.service.js';
+import { NotificationCatalogService } from './notification-catalog.service.js';
 import { ResendService } from '../integrations/resend/resend.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import type {
@@ -17,6 +18,8 @@ export class EventNotificationService {
     private readonly notificationsService: NotificationsService,
     private readonly redisService: RedisService,
     @Optional() private readonly resendService?: ResendService,
+    @Optional()
+    private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
 
   /**
@@ -79,7 +82,6 @@ export class EventNotificationService {
 
       let inAppCreated = false;
       let emailSent = false;
-      const pushSent = false;
 
       // 4. Traitement selon le type d'événement
       switch (event.type) {
@@ -92,22 +94,34 @@ export class EventNotificationService {
             ? `${event.durationDays} jours`
             : 'Permanent (à vie)';
 
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Arahabaina ! Nahazo ny sata VIP ianao 👑',
-            titleFr: 'Félicitations ! Votre statut VIP est activé 👑',
-            messageMg: `Nahazo ny tombontsoa VIP ianao (${durationLabel}). Nofoanana avokoa ny dokambarotra rehetra ao amin'ny fampiharana !`,
-            messageFr: `Vous bénéficiez désormais du statut VIP (${durationLabelFr}). Toutes les publicités sont désactivées sur votre application mobile !`,
-            category: 'system',
-            badgeText: 'VIP',
-            badgeType: 'reward',
-            iconName: 'crown',
-            iconColor: '#D97706',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'USER_VIP_GRANTED',
+                { durationMg: durationLabel, durationFr: durationLabelFr },
+              )
+            : null;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg: tpl?.titleMg || 'Voaray soa aman-tsara ny sata VIP',
+              titleFr: tpl?.titleFr || 'Votre statut VIP est activé',
+              messageMg:
+                tpl?.messageMg ||
+                `Misitraka ny tombontsoa VIP ianao (${durationLabel}) : tsy misy dokambarotra intsony ao amin’ny fampiharana.`,
+              messageFr:
+                tpl?.messageFr ||
+                `Votre accès VIP (${durationLabelFr}) est actif : l’ensemble des publicités est désormais désactivé.`,
+              category: tpl?.category || 'system',
+              badgeText: tpl?.badgeText || 'VIP',
+              badgeType: tpl?.badgeType || 'reward',
+              iconName: tpl?.iconName || 'crown',
+              iconColor: tpl?.iconColor || '#C58B38',
+              targetRoute: tpl?.targetRoute || '/(tabs)/profil',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -131,22 +145,37 @@ export class EventNotificationService {
         }
 
         case 'USER_VIP_EXTENDED': {
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Nalava ny fe-potoana VIP anao 🎉',
-            titleFr: 'Votre statut VIP a été prolongé 🎉',
-            messageMg: `Nahazo fanampiny +${event.addedDays} andro ny sata VIP anao. Misaotra anao mankafy ny kolontsaina malagasy !`,
-            messageFr: `Votre statut VIP a été prolongé de +${event.addedDays} jours supplémentaires. Continuez à explorer la culture malgache sans aucune pub !`,
-            category: 'system',
-            badgeText: 'VIP',
-            badgeType: 'reward',
-            iconName: 'sparkles',
-            iconColor: '#D97706',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'USER_VIP_EXTENDED',
+                { addedDays: event.addedDays },
+              )
+            : null;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg:
+                tpl?.titleMg || `Nalava +${event.addedDays} andro ny VIP anao`,
+              titleFr:
+                tpl?.titleFr ||
+                `Statut VIP prolongé de +${event.addedDays} jours`,
+              messageMg:
+                tpl?.messageMg ||
+                `Nahazo fanampiny +${event.addedDays} andro ny sata VIP anao. Misaotra manohana ny Kanto MG.`,
+              messageFr:
+                tpl?.messageFr ||
+                `Votre statut VIP bénéficie de +${event.addedDays} jours supplémentaires. Merci pour votre soutien.`,
+              category: tpl?.category || 'system',
+              badgeText: tpl?.badgeText || 'VIP',
+              badgeType: tpl?.badgeType || 'reward',
+              iconName: tpl?.iconName || 'crown',
+              iconColor: tpl?.iconColor || '#C58B38',
+              targetRoute: tpl?.targetRoute || '/(tabs)/profil',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -170,22 +199,38 @@ export class EventNotificationService {
         }
 
         case 'USER_VIP_EXPIRING_SOON': {
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: `Ho tapitra afaka ${event.daysRemaining} andro ny VIP anao ⏳`,
-            titleFr: `Votre statut VIP expire dans ${event.daysRemaining} jours ⏳`,
-            messageMg: `Hifarana tsy ho ela ny tombontsoa VIP anao. Hijanona ho voatahiry avokoa ny dingana sy fahalalana azonao.`,
-            messageFr: `Votre avantage VIP prendra bientôt fin. Vos progressions et favoris demeurent entièrement conservés.`,
-            category: 'system',
-            badgeText: 'VIP',
-            badgeType: 'info',
-            iconName: 'time-outline',
-            iconColor: '#F59E0B',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'USER_VIP_EXPIRING_SOON',
+                { daysRemaining: event.daysRemaining },
+              )
+            : null;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg:
+                tpl?.titleMg ||
+                `Ho tapitra afaka ${event.daysRemaining} andro ny VIP anao`,
+              titleFr:
+                tpl?.titleFr ||
+                `Votre statut VIP expire dans ${event.daysRemaining} jours`,
+              messageMg:
+                tpl?.messageMg ||
+                'Hifarana tsy ho ela ny tombontsoa VIP anao. Voatahiry avokoa ny fandrosoanao sy ireo votoaty notehirizinao.',
+              messageFr:
+                tpl?.messageFr ||
+                'Votre avantage VIP arrive bientôt à échéance. Toutes vos progressions et favoris restent conservés.',
+              category: tpl?.category || 'system',
+              badgeText: tpl?.badgeText || 'VIP',
+              badgeType: tpl?.badgeType || 'info',
+              iconName: tpl?.iconName || 'time-outline',
+              iconColor: tpl?.iconColor || '#C58B38',
+              targetRoute: tpl?.targetRoute || '/(screens)/subscription',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -209,22 +254,33 @@ export class EventNotificationService {
         }
 
         case 'USER_VIP_EXPIRED': {
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Tapitra ny fe-potoana VIP anao',
-            titleFr: 'Votre statut VIP est arrivé à expiration',
-            messageMg: `Niverina amin'ny sata tsotra (Standard) ny kaontinao. Misaotra anao tamin'ny fanohanana ny Kanto MG !`,
-            messageFr: `Votre compte est repassé au statut Standard. Vous conservez toutes vos progressions culturelles.`,
-            category: 'system',
-            badgeText: 'Standard',
-            badgeType: 'info',
-            iconName: 'information-circle-outline',
-            iconColor: '#64748B',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'USER_VIP_EXPIRED',
+              )
+            : null;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg: tpl?.titleMg || 'Tapitra ny fe-potoana VIP anao',
+              titleFr: tpl?.titleFr || 'Votre statut VIP a expiré',
+              messageMg:
+                tpl?.messageMg ||
+                'Niverina amin’ny sata Standard ny kaontinao. Voatahiry tanteraka ny fandrosoanao rehetra.',
+              messageFr:
+                tpl?.messageFr ||
+                'Votre compte est repassé au statut Standard. L’ensemble de votre progression est conservé.',
+              category: tpl?.category || 'system',
+              badgeText: tpl?.badgeText || 'Standard',
+              badgeType: tpl?.badgeType || 'info',
+              iconName: tpl?.iconName || 'information-circle-outline',
+              iconColor: tpl?.iconColor || '#64748B',
+              targetRoute: tpl?.targetRoute || '/(tabs)/profil',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -246,24 +302,37 @@ export class EventNotificationService {
         }
 
         case 'USER_VIP_REVOKED': {
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Fanitsiana ny satan’ny kaonty',
-            titleFr: 'Mise à jour du statut de votre compte',
-            messageMg:
-              `Namboarina ho amin'ny sata Standard ny kaontinao. ${event.reason || ''}`.trim(),
-            messageFr:
-              `Votre compte a été rétabli en statut Standard par l'administration. ${event.reason || ''}`.trim(),
-            category: 'system',
-            badgeText: 'Compte',
-            badgeType: 'info',
-            iconName: 'information-circle-outline',
-            iconColor: '#64748B',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          const reasonSuffix = event.reason ? ` ${event.reason}` : '';
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'USER_VIP_REVOKED',
+                { reasonSuffix },
+              )
+            : null;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg: tpl?.titleMg || 'Fanavaozana ny satan’ny kaonty',
+              titleFr: tpl?.titleFr || 'Mise à jour du statut de votre compte',
+              messageMg: (
+                tpl?.messageMg ||
+                `Naverina amin’ny sata Standard ny kaontinao.${reasonSuffix}`
+              ).trim(),
+              messageFr: (
+                tpl?.messageFr ||
+                `Votre compte a été rétabli au statut Standard par l’administration.${reasonSuffix}`
+              ).trim(),
+              category: tpl?.category || 'system',
+              badgeText: tpl?.badgeText || 'Kaonty',
+              badgeType: tpl?.badgeType || 'info',
+              iconName: tpl?.iconName || 'information-circle-outline',
+              iconColor: tpl?.iconColor || '#64748B',
+              targetRoute: tpl?.targetRoute || '/(tabs)/profil',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
           break;
         }
 
@@ -315,20 +384,29 @@ export class EventNotificationService {
           const action =
             event.type === 'SECURITY_PASSWORD_CHANGED' ? 'changed' : 'added';
 
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'SECURITY_PASSWORD_CHANGED',
+              )
+            : null;
+
           await this.notificationsService.createNotification({
             userId: user.id,
-            titleMg: 'Fiarovana : Novana ny tenimiafina',
-            titleFr: 'Sécurité : Mot de passe mis à jour',
+            titleMg: tpl?.titleMg || 'Fiarovana : novana ny tenimiafina',
+            titleFr: tpl?.titleFr || 'Sécurité : mot de passe mis à jour',
             messageMg:
-              'Voaova soa aman-tsara ny tenimiafin’ny kaontinao. Raha tsy ianao no nanao izany, ampahafantaro haingana ny tompon’andraikitra.',
+              tpl?.messageMg ||
+              'Voaova ny tenimiafin’ny kaontinao. Raha tsy ianao no nanao izany dia ovao haingana ary ampahafantaro ny ekipa.',
             messageFr:
-              'Le mot de passe associé à votre compte Kanto a été modifié. Si vous n’êtes pas à l’origine de cette action, sécurisez immédiatement votre compte.',
-            category: 'system',
-            badgeText: 'Fiarovana',
-            badgeType: 'info',
-            iconName: 'shield-checkmark',
-            iconColor: '#C0392B',
-            targetRoute: '/(tabs)/profil',
+              tpl?.messageFr ||
+              'Le mot de passe de votre compte Kanto a été modifié. Si vous n’êtes pas à l’origine de cette action, sécurisez votre compte.',
+            category: tpl?.category || 'system',
+            badgeText: tpl?.badgeText || 'Fiarovana',
+            badgeType: tpl?.badgeType || 'info',
+            iconName: tpl?.iconName || 'shield-checkmark',
+            iconColor: tpl?.iconColor || '#C0392B',
+            targetRoute:
+              tpl?.targetRoute || '/(screens)/profile/securitySettings',
             isBroadcast: false,
             idempotencyKey: `notif_${idempotencyKey}`,
           });
@@ -358,22 +436,36 @@ export class EventNotificationService {
 
         case 'CONTRIBUTION_SUBMITTED': {
           const preview = event.contributionTitle.slice(0, 45);
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Fandraisana anjara : Voaray ny tolotrao 📜',
-            titleFr: 'Contribution : Proposition bien reçue 📜',
-            messageMg: `Voaray soa aman-tsara ny fandraisana anjaranao (« ${preview}... »). Andalam-pandinihana ataon'ny ekipa izany ankehitriny.`,
-            messageFr: `Votre contribution (« ${preview}... ») a bien été enregistrée et est en attente de modération par l'équipe Kanto.`,
-            category: 'community',
-            badgeText: 'Fandraisana anjara',
-            badgeType: 'info',
-            iconName: 'document-text-outline',
-            iconColor: '#3B82F6',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'CONTRIBUTION_SUBMITTED',
+                { preview },
+              )
+            : null;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg:
+                tpl?.titleMg || 'Fandraisana anjara : voaray ny tolotrao',
+              titleFr: tpl?.titleFr || 'Contribution bien reçue',
+              messageMg:
+                tpl?.messageMg ||
+                `Voaray ny fandraisana anjaranao (« ${preview} ») ary eo am-pandinihan’ny ekipa izany.`,
+              messageFr:
+                tpl?.messageFr ||
+                `Votre proposition (« ${preview} ») a bien été enregistrée et est en cours de modération.`,
+              category: tpl?.category || 'community',
+              badgeText: tpl?.badgeText || 'Fandraisana anjara',
+              badgeType: tpl?.badgeType || 'info',
+              iconName: tpl?.iconName || 'document-text-outline',
+              iconColor: tpl?.iconColor || '#3B82F6',
+              targetRoute:
+                tpl?.targetRoute || '/(screens)/profile/myContributions',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -399,22 +491,36 @@ export class EventNotificationService {
 
         case 'CONTRIBUTION_APPROVED': {
           const preview = event.contributionTitle.slice(0, 45);
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Arahabaina ! Nankatoavina ny fandraisana anjaranao 🎉',
-            titleFr: 'Félicitations ! Votre contribution a été approuvée 🎉',
-            messageMg: `Navoaka soa aman-tsara ny fandraisana anjaranao (« ${preview}... »). Nahazo +${event.xpReward || 50} XP ianao !`,
-            messageFr: `Votre contribution (« ${preview}... ») est désormais publiée dans Kanto. Vous avez remporté +${event.xpReward || 50} XP !`,
-            category: 'community',
-            badgeText: 'Nekena',
-            badgeType: 'new',
-            iconName: 'ribbon-outline',
-            iconColor: '#10B981',
-            targetRoute: '/(tabs)/communaute',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          const xpReward = event.xpReward || 50;
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'CONTRIBUTION_APPROVED',
+                { preview, xpReward },
+              )
+            : null;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg: tpl?.titleMg || 'Nankatoavina ny fandraisana anjaranao',
+              titleFr: tpl?.titleFr || 'Contribution approuvée et publiée',
+              messageMg:
+                tpl?.messageMg ||
+                `Navoaka ao amin’ny Kanto ny fandraisana anjaranao (« ${preview} »). Nahazo +${xpReward} XP ianao.`,
+              messageFr:
+                tpl?.messageFr ||
+                `Votre contribution (« ${preview} ») est désormais publiée dans Kanto MG (+${xpReward} XP).`,
+              category: tpl?.category || 'community',
+              badgeText: tpl?.badgeText || 'Nekena',
+              badgeType: tpl?.badgeType || 'new',
+              iconName: tpl?.iconName || 'checkmark-circle-outline',
+              iconColor: tpl?.iconColor || '#4A6741',
+              targetRoute:
+                tpl?.targetRoute || '/(screens)/profile/myContributions',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -443,24 +549,37 @@ export class EventNotificationService {
           const preview = event.contributionTitle.slice(0, 45);
           const feedback =
             event.feedbackReason ||
-            'Cette proposition n a pas pu être retenue pour le moment dans le catalogue.';
+            'Cette proposition n’a pas pu être retenue pour le moment dans le catalogue.';
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'CONTRIBUTION_REJECTED',
+                { preview, feedback },
+              )
+            : null;
 
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Fandraisana anjara : Tsy voatazona',
-            titleFr: 'Contribution : Non retenue',
-            messageMg: `Tsy voatazona tamin'ity indray mitoraka ity ny fandraisana anjaranao (« ${preview}... »). ${feedback}`,
-            messageFr: `Votre contribution (« ${preview}... ») n'a pas pu être retenue pour le moment. ${feedback}`,
-            category: 'community',
-            badgeText: 'Fandraisana anjara',
-            badgeType: 'info',
-            iconName: 'document-text-outline',
-            iconColor: '#64748B',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg: tpl?.titleMg || 'Fandraisana anjara tsy voatazona',
+              titleFr: tpl?.titleFr || 'Contribution non retenue',
+              messageMg:
+                tpl?.messageMg ||
+                `Tsy voatazona tamin’ity indray mitoraka ity ny « ${preview} ». ${feedback}`,
+              messageFr:
+                tpl?.messageFr ||
+                `Votre proposition (« ${preview} ») n’a pas été retenue pour le moment. ${feedback}`,
+              category: tpl?.category || 'community',
+              badgeText: tpl?.badgeText || 'Tsy voatazona',
+              badgeType: tpl?.badgeType || 'info',
+              iconName: tpl?.iconName || 'document-text-outline',
+              iconColor: tpl?.iconColor || '#64748B',
+              targetRoute:
+                tpl?.targetRoute || '/(screens)/profile/myContributions',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -490,23 +609,37 @@ export class EventNotificationService {
           const feedback =
             event.feedbackReason ||
             'Quelques précisions ou corrections sont attendues.';
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'CONTRIBUTION_CHANGES_REQUESTED',
+                { preview, feedback },
+              )
+            : null;
 
-          await this.notificationsService.createNotification({
-            userId: user.id,
-            titleMg: 'Fanitsiana ilaina : Fandraisana anjara',
-            titleFr: 'Modifications demandées : Contribution',
-            messageMg: `Misy fanitsiana vitsivitsy ilaina amin'ny fandraisana anjaranao (« ${preview}... ») : ${feedback}`,
-            messageFr: `Des ajustements sont demandés sur votre proposition (« ${preview}... ») : ${feedback}`,
-            category: 'community',
-            badgeText: 'Fanitsiana',
-            badgeType: 'info',
-            iconName: 'create-outline',
-            iconColor: '#F59E0B',
-            targetRoute: '/(tabs)/profil',
-            isBroadcast: false,
-            idempotencyKey: `notif_${idempotencyKey}`,
-          });
-          inAppCreated = true;
+          if (!this.notificationCatalogService || tpl) {
+            await this.notificationsService.createNotification({
+              userId: user.id,
+              titleMg: tpl?.titleMg || 'Fanitsiana ilaina amin’ny tolotrao',
+              titleFr:
+                tpl?.titleFr || 'Ajustements souhaités sur votre contribution',
+              messageMg:
+                tpl?.messageMg ||
+                `Misy fanitsiana vitsivitsy angatahina momba ny « ${preview} » : ${feedback}`,
+              messageFr:
+                tpl?.messageFr ||
+                `Des précisions sont attendues pour « ${preview} » : ${feedback}`,
+              category: tpl?.category || 'community',
+              badgeText: tpl?.badgeText || 'Fanitsiana',
+              badgeType: tpl?.badgeType || 'info',
+              iconName: tpl?.iconName || 'create-outline',
+              iconColor: tpl?.iconColor || '#C58B38',
+              targetRoute:
+                tpl?.targetRoute || '/(screens)/profile/myContributions',
+              isBroadcast: false,
+              idempotencyKey: `notif_${idempotencyKey}`,
+            });
+            inAppCreated = true;
+          }
 
           if (this.resendService && user.email) {
             void this.resendService
@@ -534,44 +667,68 @@ export class EventNotificationService {
         // ─── ACTIVITÉS SOCIALES ──────────────────────────────────────────────
         case 'FRIEND_REQUEST_RECEIVED': {
           if (prefs.socialActivity !== false) {
-            await this.notificationsService.createNotification({
-              userId: user.id,
-              titleMg: 'Fangatahana ho namana vaovao 🤝',
-              titleFr: 'Nouvelle demande d’ami 🤝',
-              messageMg: `Maniry ny ho naman'ny fandalinana kolontsaina miaraka aminao i ${event.senderName}.`,
-              messageFr: `${event.senderName} souhaite devenir votre ami sur Kanto et partager cette aventure culturelle.`,
-              category: 'community',
-              badgeText: 'Fangatahana',
-              badgeType: 'info',
-              iconName: 'person-add',
-              iconColor: '#4A6741',
-              targetRoute: '/(tabs)/communaute',
-              isBroadcast: false,
-              idempotencyKey: `notif_${idempotencyKey}`,
-            });
-            inAppCreated = true;
+            const tpl = this.notificationCatalogService
+              ? await this.notificationCatalogService.resolveTemplate(
+                  'FRIEND_REQUEST_RECEIVED',
+                  { senderName: event.senderName },
+                )
+              : null;
+            if (!this.notificationCatalogService || tpl) {
+              await this.notificationsService.createNotification({
+                userId: user.id,
+                titleMg: tpl?.titleMg || 'Fangatahana ho namana vaovao',
+                titleFr: tpl?.titleFr || 'Nouvelle demande d’ami',
+                messageMg:
+                  tpl?.messageMg ||
+                  `Maniry ny ho namanao ao amin’ny Kanto i ${event.senderName}.`,
+                messageFr:
+                  tpl?.messageFr ||
+                  `${event.senderName} souhaite vous rejoindre en tant qu’ami sur Kanto MG.`,
+                category: tpl?.category || 'community',
+                badgeText: tpl?.badgeText || 'Fangatahana',
+                badgeType: tpl?.badgeType || 'info',
+                iconName: tpl?.iconName || 'person-add',
+                iconColor: tpl?.iconColor || '#4A6741',
+                targetRoute: tpl?.targetRoute || '/(tabs)/communaute',
+                isBroadcast: false,
+                idempotencyKey: `notif_${idempotencyKey}`,
+              });
+              inAppCreated = true;
+            }
           }
           break;
         }
 
         case 'FRIEND_REQUEST_ACCEPTED': {
           if (prefs.socialActivity !== false) {
-            await this.notificationsService.createNotification({
-              userId: user.id,
-              titleMg: 'Namana vaovao nankatoavina ! 🤝',
-              titleFr: 'Demande d’ami acceptée ! 🤝',
-              messageMg: `Tafara-dia amin'ny fandalinana kolontsaina ao amin'ny Kanto ianao sy i ${event.friendName}. Faly miara-dalana !`,
-              messageFr: `Vous êtes désormais connectés avec ${event.friendName} sur Kanto. Partagez votre passion pour la culture malgache !`,
-              category: 'community',
-              badgeText: 'Namana',
-              badgeType: 'info',
-              iconName: 'people',
-              iconColor: '#4A6741',
-              targetRoute: '/(tabs)/communaute',
-              isBroadcast: false,
-              idempotencyKey: `notif_${idempotencyKey}`,
-            });
-            inAppCreated = true;
+            const tpl = this.notificationCatalogService
+              ? await this.notificationCatalogService.resolveTemplate(
+                  'FRIEND_REQUEST_ACCEPTED',
+                  { friendName: event.friendName },
+                )
+              : null;
+            if (!this.notificationCatalogService || tpl) {
+              await this.notificationsService.createNotification({
+                userId: user.id,
+                titleMg: tpl?.titleMg || 'Namana vaovao nankatoavina',
+                titleFr: tpl?.titleFr || 'Demande d’ami acceptée',
+                messageMg:
+                  tpl?.messageMg ||
+                  `Tafara-dia ao amin’ny Kanto ianao sy i ${event.friendName}. Faly miara-mandalina ny kolontsaina.`,
+                messageFr:
+                  tpl?.messageFr ||
+                  `Vous et ${event.friendName} êtes désormais amis sur Kanto MG.`,
+                category: tpl?.category || 'community',
+                badgeText: tpl?.badgeText || 'Namana',
+                badgeType: tpl?.badgeType || 'info',
+                iconName: tpl?.iconName || 'people',
+                iconColor: tpl?.iconColor || '#4A6741',
+                targetRoute: tpl?.targetRoute || '/(tabs)/communaute',
+                isBroadcast: false,
+                idempotencyKey: `notif_${idempotencyKey}`,
+              });
+              inAppCreated = true;
+            }
           }
           break;
         }

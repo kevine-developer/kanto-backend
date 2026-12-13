@@ -4,10 +4,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
 import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { FriendshipStatus } from '../../generated/prisma/client.js';
 
@@ -33,6 +35,8 @@ export class FriendsService {
     private readonly progressionService: ProgressionService,
     private readonly notificationsService: NotificationsService,
     private readonly eventNotificationService: EventNotificationService,
+    @Optional()
+    private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
 
   /**
@@ -654,20 +658,36 @@ export class FriendsService {
     );
 
     // Notification in-app pour l'encouragé
-    void this.notificationsService.createNotification({
-      titleMg: 'Fankaherezana mafana voaray ! 💖',
-      titleFr: 'Encouragement reçu ! 💖',
-      messageMg: `Nandefa fankaherezana ho anao i ${sender?.name || 'Namana'} ! Nahazo +1 XP avy ianareo roa tonta ho mariky ny fihavanana.`,
-      messageFr: `${sender?.name || 'Un ami'} vous encourage dans votre parcours ! Vous gagnez chacun +1 XP sous le signe du fihavanana.`,
-      category: 'community',
-      badgeText: '+1 XP',
-      badgeType: 'reward',
-      iconName: 'heart',
-      iconColor: '#E05615',
-      targetRoute: `kantomg://profile/friendProfile?userId=${senderId}&name=${encodeURIComponent(sender?.name || '')}&action=encourage_back`,
-      isBroadcast: false,
-      userId: targetUserId,
-    });
+    const senderDisplayName = sender?.name || 'Un ami';
+    const senderDisplayNameMg = sender?.name || 'Namana';
+    const tpl = this.notificationCatalogService
+      ? await this.notificationCatalogService.resolveTemplate(
+          'FRIEND_ENCOURAGEMENT',
+          { senderName: senderDisplayName },
+        )
+      : null;
+
+    if (!this.notificationCatalogService || tpl) {
+      void this.notificationsService.createNotification({
+        titleMg:
+          tpl?.titleMg || `Fankaherezana avy amin’i ${senderDisplayNameMg}`,
+        titleFr: tpl?.titleFr || `Encouragement de ${senderDisplayName}`,
+        messageMg:
+          tpl?.messageMg ||
+          `Nandefa fankaherezana ho anao i ${senderDisplayNameMg}. Nahazo +1 XP avy ianareo ho mariky ny fihavanana.`,
+        messageFr:
+          tpl?.messageFr ||
+          `${senderDisplayName} vous encourage aujourd’hui. Vous gagnez chacun +1 XP sous le signe du fihavanana.`,
+        category: tpl?.category || 'community',
+        badgeText: tpl?.badgeText || '+1 XP',
+        badgeType: tpl?.badgeType || 'reward',
+        iconName: tpl?.iconName || 'heart',
+        iconColor: tpl?.iconColor || '#E05615',
+        targetRoute: `kantomg://profile/friendProfile?userId=${senderId}&name=${encodeURIComponent(sender?.name || '')}&action=encourage_back`,
+        isBroadcast: false,
+        userId: targetUserId,
+      });
+    }
 
     this.logger.log(
       `💖 Encouragement: ${senderId} -> ${targetUserId} (+1 XP chacun). Sender XP: ${senderProg.totalXp}, Target XP: ${targetProg.totalXp}`,

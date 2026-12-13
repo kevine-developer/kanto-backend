@@ -38,7 +38,25 @@ import {
   CreateNationalEmblemDto,
   UpdateNationalEmblemDto,
   ReportHistoryDto,
+  HistoryChronologyQueryDto,
+  UpdateHistoryTimelineConfigDto,
 } from './dto/history.dto.js';
+import {
+  applyTimelinePagination,
+  buildBanknoteChronology,
+  buildHistoryDateChronology,
+  buildNationalEmblemChronology,
+  buildPresidentChronology,
+  DEFAULT_HISTORY_TIMELINE_CONFIG,
+  doesIntervalOverlapPeriod,
+  generateDynamicPeriodsFromItems,
+  type HistoryTimelineConfig,
+  parsePeriodId,
+  UNKNOWN_PERIOD_ID,
+} from './utils/chronology.util.js';
+
+const CACHE_KEY_TIMELINE_CONFIG = 'kanto:history:timeline-config';
+const CACHE_TTL_TIMELINE_CONFIG = 300;
 
 @Injectable()
 export class HistoryService implements OnModuleInit {
@@ -52,7 +70,137 @@ export class HistoryService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
+    await this.ensureTimelineConfigTable();
     await this.seedDefaultsIfEmpty();
+  }
+
+  private async ensureTimelineConfigTable() {
+    if (typeof this.prisma.$executeRawUnsafe !== 'function') return;
+    try {
+      await this.prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "history_timeline_configs" (
+          "id" TEXT NOT NULL DEFAULT 'default',
+          "presidentsStepYears" INTEGER NOT NULL DEFAULT 10,
+          "banknotesStepYears" INTEGER NOT NULL DEFAULT 20,
+          "datesStepYears" INTEGER NOT NULL DEFAULT 20,
+          "emblemsStepYears" INTEGER NOT NULL DEFAULT 20,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "history_timeline_configs_pkey" PRIMARY KEY ("id")
+        );
+      `);
+    } catch (err: unknown) {
+      this.logger.debug(
+        `[History] Vérification table history_timeline_configs différée : ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
+  async getTimelineConfig(): Promise<HistoryTimelineConfig> {
+    try {
+      const cached = await this.redis.get<
+        Partial<HistoryTimelineConfig> | string
+      >(CACHE_KEY_TIMELINE_CONFIG);
+      if (cached) {
+        const parsed = (
+          typeof cached === 'string' ? JSON.parse(cached) : cached
+        ) as Partial<HistoryTimelineConfig>;
+        return {
+          presidentsStepYears:
+            parsed.presidentsStepYears ?? DEFAULT_HISTORY_TIMELINE_CONFIG.presidentsStepYears,
+          banknotesStepYears:
+            parsed.banknotesStepYears ?? DEFAULT_HISTORY_TIMELINE_CONFIG.banknotesStepYears,
+          datesStepYears:
+            parsed.datesStepYears ?? DEFAULT_HISTORY_TIMELINE_CONFIG.datesStepYears,
+          emblemsStepYears:
+            parsed.emblemsStepYears ?? DEFAULT_HISTORY_TIMELINE_CONFIG.emblemsStepYears,
+        };
+      }
+    } catch {
+      // Cache indisponible : lecture DB ou défaut
+    }
+
+    if (typeof this.prisma.$queryRawUnsafe === 'function') {
+      try {
+        const rows = await this.prisma.$queryRawUnsafe<HistoryTimelineConfig[]>(
+          `SELECT "presidentsStepYears", "banknotesStepYears", "datesStepYears", "emblemsStepYears"
+           FROM "history_timeline_configs" WHERE "id" = 'default' LIMIT 1`,
+        );
+        if (Array.isArray(rows) && rows.length > 0) {
+          const row = rows[0];
+          const normalized: HistoryTimelineConfig = {
+            presidentsStepYears:
+              Number(row.presidentsStepYears) ||
+              DEFAULT_HISTORY_TIMELINE_CONFIG.presidentsStepYears,
+            banknotesStepYears:
+              Number(row.banknotesStepYears) ||
+              DEFAULT_HISTORY_TIMELINE_CONFIG.banknotesStepYears,
+            datesStepYears:
+              Number(row.datesStepYears) ||
+              DEFAULT_HISTORY_TIMELINE_CONFIG.datesStepYears,
+            emblemsStepYears:
+              Number(row.emblemsStepYears) ||
+              DEFAULT_HISTORY_TIMELINE_CONFIG.emblemsStepYears,
+          };
+          await this.redis
+            .set(
+              CACHE_KEY_TIMELINE_CONFIG,
+              normalized,
+              CACHE_TTL_TIMELINE_CONFIG,
+            )
+            .catch(() => {});
+          return normalized;
+        }
+      } catch {
+        // Fallback défauts si table absente
+      }
+    }
+
+    return { ...DEFAULT_HISTORY_TIMELINE_CONFIG };
+  }
+
+  async updateTimelineConfig(
+    dto: UpdateHistoryTimelineConfigDto,
+  ): Promise<HistoryTimelineConfig> {
+    const current = await this.getTimelineConfig();
+    const next: HistoryTimelineConfig = {
+      presidentsStepYears: dto.presidentsStepYears ?? current.presidentsStepYears,
+      banknotesStepYears: dto.banknotesStepYears ?? current.banknotesStepYears,
+      datesStepYears: dto.datesStepYears ?? current.datesStepYears,
+      emblemsStepYears: dto.emblemsStepYears ?? current.emblemsStepYears,
+    };
+
+    await this.ensureTimelineConfigTable();
+    if (typeof this.prisma.$executeRawUnsafe === 'function') {
+      await this.prisma.$executeRawUnsafe(
+        `INSERT INTO "history_timeline_configs" ("id", "presidentsStepYears", "banknotesStepYears", "datesStepYears", "emblemsStepYears", "updatedAt")
+         VALUES ('default', $1, $2, $3, $4, CURRENT_TIMESTAMP)
+         ON CONFLICT ("id") DO UPDATE SET
+           "presidentsStepYears" = EXCLUDED."presidentsStepYears",
+           "banknotesStepYears" = EXCLUDED."banknotesStepYears",
+           "datesStepYears" = EXCLUDED."datesStepYears",
+           "emblemsStepYears" = EXCLUDED."emblemsStepYears",
+           "updatedAt" = CURRENT_TIMESTAMP`,
+        next.presidentsStepYears,
+        next.banknotesStepYears,
+        next.datesStepYears,
+        next.emblemsStepYears,
+      );
+    }
+
+    await this.redis
+      .set(
+        CACHE_KEY_TIMELINE_CONFIG,
+        next,
+        CACHE_TTL_TIMELINE_CONFIG,
+      )
+      .catch(() => {});
+    await this.invalidateCache();
+    this.logger.log(
+      `[History] Configuration des frises mise à jour : Présidents=${next.presidentsStepYears} ans, Billets=${next.banknotesStepYears} ans, Dates=${next.datesStepYears} ans, Emblèmes=${next.emblemsStepYears} ans.`,
+    );
+    return next;
   }
 
   /**
@@ -99,13 +247,58 @@ export class HistoryService implements OnModuleInit {
         }
       }
 
-      // 2. Présidents de la République
-      const countPresidents = await this.prisma.president.count();
-      if (countPresidents === 0 || force) {
+      // 2. Présidents de la République (synchronisation idempotente et migration prod sans perte d'images)
+      const existingPresidents = await this.prisma.president.findMany({
+        select: {
+          id: true,
+          imageUrl: true,
+          period: true,
+          republic: true,
+          orderIndex: true,
+        },
+      });
+      const existingPresidentsMap = new Map(
+        existingPresidents.map((p) => [p.id, p]),
+      );
+      const legacyRajoelina = existingPresidentsMap.get('rajoelina');
+      const legacyRatsiraka = existingPresidentsMap.get('ratsiraka');
+      const hasMissingReferencePresident = DEFAULT_PRESIDENTS.some(
+        (item) => !existingPresidentsMap.has(item.id),
+      );
+      const hasLegacyCombinedRajoelina = Boolean(
+        legacyRajoelina &&
+        (legacyRajoelina.period.includes('2009') ||
+          legacyRajoelina.republic.includes('&') ||
+          legacyRajoelina.period.includes('Présent')),
+      );
+      const hasLegacyCombinedRatsiraka = Boolean(
+        legacyRatsiraka &&
+        (legacyRatsiraka.period.includes('&') ||
+          legacyRatsiraka.period.includes('2002') ||
+          legacyRatsiraka.republic.includes('&')),
+      );
+
+      if (
+        existingPresidents.length === 0 ||
+        force ||
+        hasMissingReferencePresident ||
+        hasLegacyCombinedRajoelina ||
+        hasLegacyCombinedRatsiraka
+      ) {
         this.logger.log(
           `[History] Synchronisation de ${DEFAULT_PRESIDENTS.length} chefs d'Etat...`,
         );
         for (const item of DEFAULT_PRESIDENTS) {
+          const existing = existingPresidentsMap.get(item.id);
+          const inheritedSplitImage =
+            item.id === 'rajoelina-transition'
+              ? legacyRajoelina?.imageUrl
+              : item.id === 'ratsiraka-3eme-rep'
+                ? legacyRatsiraka?.imageUrl
+                : null;
+          const preservedImageUrl =
+            existing?.imageUrl || inheritedSplitImage || item.imageUrl || null;
+
           await this.prisma.president.upsert({
             where: { id: item.id },
             create: {
@@ -123,28 +316,27 @@ export class HistoryService implements OnModuleInit {
               achievementsFr: item.achievementsFr,
               achievementsMg: item.achievementsMg,
               badgeColor: item.badgeColor,
-              imageUrl: item.imageUrl,
+              imageUrl: preservedImageUrl,
               orderIndex: item.orderIndex,
               status: item.status,
             },
-            update: force
-              ? {
-                  name: item.name,
-                  titleFr: item.titleFr,
-                  titleMg: item.titleMg,
-                  republic: item.republic,
-                  republicMg: item.republicMg,
-                  period: item.period,
-                  quoteFr: item.quoteFr,
-                  quoteMg: item.quoteMg,
-                  bioFr: item.bioFr,
-                  bioMg: item.bioMg,
-                  achievementsFr: item.achievementsFr,
-                  achievementsMg: item.achievementsMg,
-                  badgeColor: item.badgeColor,
-                  imageUrl: item.imageUrl,
-                }
-              : {},
+            update: {
+              name: item.name,
+              titleFr: item.titleFr,
+              titleMg: item.titleMg,
+              republic: item.republic,
+              republicMg: item.republicMg,
+              period: item.period,
+              quoteFr: item.quoteFr,
+              quoteMg: item.quoteMg,
+              bioFr: item.bioFr,
+              bioMg: item.bioMg,
+              achievementsFr: item.achievementsFr,
+              achievementsMg: item.achievementsMg,
+              badgeColor: item.badgeColor,
+              imageUrl: preservedImageUrl,
+              orderIndex: item.orderIndex,
+            },
           });
         }
       }
@@ -307,13 +499,22 @@ export class HistoryService implements OnModuleInit {
         }
       }
 
-      // 6. Grandes dates historiques
-      const countDates = await this.prisma.historyDate.count();
-      if (countDates === 0 || force) {
+      // 6. Grandes dates historiques (synchronisation idempotente des nouveaux jalons sans écraser les modifications)
+      const existingDates = await this.prisma.historyDate.findMany({
+        select: { id: true, imageUrl: true, orderIndex: true },
+      });
+      const existingDatesMap = new Map(existingDates.map((d) => [d.id, d]));
+      const hasMissingDefaultDate = DEFAULT_HISTORY_DATES.some(
+        (item) => !existingDatesMap.has(item.id),
+      );
+      if (existingDates.length === 0 || force || hasMissingDefaultDate) {
         this.logger.log(
           `[History] Synchronisation de ${DEFAULT_HISTORY_DATES.length} dates historiques...`,
         );
         for (const item of DEFAULT_HISTORY_DATES) {
+          const existing = existingDatesMap.get(item.id);
+          const preservedImageUrl =
+            existing?.imageUrl || item.imageUrl || null;
           await this.prisma.historyDate.upsert({
             where: { id: item.id },
             create: {
@@ -328,7 +529,7 @@ export class HistoryService implements OnModuleInit {
               impactFr: item.impactFr,
               impactMg: item.impactMg,
               accentColor: item.accentColor,
-              imageUrl: item.imageUrl,
+              imageUrl: preservedImageUrl,
               orderIndex: item.orderIndex,
               status: item.status,
             },
@@ -344,9 +545,12 @@ export class HistoryService implements OnModuleInit {
                   impactFr: item.impactFr,
                   impactMg: item.impactMg,
                   accentColor: item.accentColor,
-                  imageUrl: item.imageUrl,
+                  imageUrl: preservedImageUrl,
+                  orderIndex: item.orderIndex,
                 }
-              : {},
+              : {
+                  orderIndex: item.orderIndex,
+                },
           });
         }
       }
@@ -534,11 +738,103 @@ export class HistoryService implements OnModuleInit {
   // ==========================================
   // 2. PRÉSIDENTS (President)
   // ==========================================
-  async getPresidents(all = false) {
-    return this.prisma.president.findMany({
-      where: all ? undefined : { status: 'PUBLISHED' },
-      orderBy: { orderIndex: 'asc' },
+  private resolveQueryPeriodBounds(query?: HistoryChronologyQueryDto): {
+    startYear: number;
+    endYear: number;
+  } | null {
+    if (!query) return null;
+    if (query.periodStart && query.periodEnd) {
+      const startYear = Number(query.periodStart);
+      const endYear = Number(query.periodEnd);
+      if (
+        Number.isFinite(startYear) &&
+        Number.isFinite(endYear) &&
+        endYear > startYear
+      ) {
+        return { startYear, endYear };
+      }
+    }
+    if (query.periodId) {
+      return parsePeriodId(query.periodId);
+    }
+    return null;
+  }
+
+  async getPresidents(all = false, query?: HistoryChronologyQueryDto) {
+    const [rows, timelineConfig] = await Promise.all([
+      this.prisma.president.findMany({
+        where: all ? undefined : { status: 'PUBLISHED' },
+        orderBy: { orderIndex: 'asc' },
+      }),
+      this.getTimelineConfig(),
+    ]);
+
+    const enriched = rows.map((row) => ({
+      ...row,
+      chronology: buildPresidentChronology(
+        row,
+        timelineConfig.presidentsStepYears,
+      ),
+    }));
+
+    const { periods, unknownCount } = generateDynamicPeriodsFromItems(enriched);
+    const hasFilterQuery = Boolean(
+      query &&
+        (query.periodId ||
+          query.periodStart ||
+          query.unknownDate ||
+          query.regimeType ||
+          query.search ||
+          query.paginated === 'true'),
+    );
+
+    if (!hasFilterQuery) {
+      return enriched;
+    }
+
+    const bounds = this.resolveQueryPeriodBounds(query);
+    const search = query?.search?.trim().toLowerCase() || '';
+    const onlyUnknown =
+      query?.unknownDate === 'true' || query?.periodId === UNKNOWN_PERIOD_ID;
+
+    const filtered = enriched.filter((item) => {
+      if (onlyUnknown && !item.chronology.isDateUnknown) return false;
+      if (bounds) {
+        const matchesBounds = item.chronology.spans.some((span) => {
+          const endY =
+            span.isOngoing && span.endYear === null
+              ? new Date().getUTCFullYear()
+              : span.endYear;
+          return doesIntervalOverlapPeriod(
+            span.startYear,
+            endY,
+            bounds.startYear,
+            bounds.endYear,
+          );
+        });
+        if (!matchesBounds) return false;
+      }
+      if (query?.regimeType && query.regimeType !== 'ALL') {
+        if (item.chronology.regimeType !== query.regimeType) return false;
+      }
+      if (search) {
+        const hay = `${item.name} ${item.republic} ${item.titleFr} ${item.period}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
     });
+
+    if (query?.paginated === 'true') {
+      const pageNum = query.page ? Number(query.page) : 1;
+      const limitNum = query.limit ? Number(query.limit) : 20;
+      return {
+        ...applyTimelinePagination(filtered, pageNum, limitNum),
+        periods,
+        unknownCount,
+      };
+    }
+
+    return filtered;
   }
 
   async getPresidentById(id: string) {
@@ -587,16 +883,98 @@ export class HistoryService implements OnModuleInit {
   // ==========================================
   // 3. BILLETS (Banknote)
   // ==========================================
-  async getBanknotes(all = false) {
-    return this.prisma.banknote.findMany({
-      where: all ? undefined : { status: 'PUBLISHED' },
-      orderBy: [
-        { series: 'asc' },
-        { valueAriary: 'desc' },
-        { valueFmg: 'desc' },
-        { orderIndex: 'asc' },
-      ],
+  async getBanknotes(all = false, query?: HistoryChronologyQueryDto) {
+    const [rows, timelineConfig] = await Promise.all([
+      this.prisma.banknote.findMany({
+        where: all ? undefined : { status: 'PUBLISHED' },
+        orderBy: [
+          { series: 'asc' },
+          { valueAriary: 'desc' },
+          { valueFmg: 'desc' },
+          { orderIndex: 'asc' },
+        ],
+      }),
+      this.getTimelineConfig(),
+    ]);
+
+    const enriched = rows.map((row) => ({
+      ...row,
+      chronology: buildBanknoteChronology(
+        row,
+        timelineConfig.banknotesStepYears,
+      ),
+    }));
+
+    const { periods, unknownCount } = generateDynamicPeriodsFromItems(enriched);
+    const hasFilterQuery = Boolean(
+      query &&
+        (query.periodId ||
+          query.periodStart ||
+          query.unknownDate ||
+          query.issuerKey ||
+          query.denominationCurrency ||
+          query.denominationValue ||
+          query.circulationStatus ||
+          query.search ||
+          query.paginated === 'true'),
+    );
+
+    if (!hasFilterQuery) {
+      return enriched;
+    }
+
+    const bounds = this.resolveQueryPeriodBounds(query);
+    const search = query?.search?.trim().toLowerCase() || '';
+    const onlyUnknown =
+      query?.unknownDate === 'true' || query?.periodId === UNKNOWN_PERIOD_ID;
+
+    const filtered = enriched.filter((item) => {
+      if (onlyUnknown && !item.chronology.isDateUnknown) return false;
+      if (bounds) {
+        if (item.chronology.emissionYear === null) return false;
+        const matchesBounds = doesIntervalOverlapPeriod(
+          item.chronology.emissionYear,
+          item.chronology.emissionYear,
+          bounds.startYear,
+          bounds.endYear,
+        );
+        if (!matchesBounds) return false;
+      }
+      if (query?.issuerKey && query.issuerKey !== 'ALL') {
+        if (item.chronology.issuerKey !== query.issuerKey) return false;
+      }
+      if (query?.denominationCurrency && query.denominationCurrency !== 'ALL') {
+        if (item.chronology.denominationCurrency !== query.denominationCurrency) {
+          return false;
+        }
+      }
+      if (query?.denominationValue && query.denominationValue !== 'ALL') {
+        if (String(item.chronology.denominationValue) !== query.denominationValue) {
+          return false;
+        }
+      }
+      if (query?.circulationStatus && query.circulationStatus !== 'ALL') {
+        const wantActive = query.circulationStatus === 'ACTIVE';
+        if (item.chronology.isCirculationOngoing !== wantActive) return false;
+      }
+      if (search) {
+        const hay = `${item.titleFr} ${item.titleMg} ${item.seriesLabelFr} ${item.chronology.issuerFr} ${item.period}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
     });
+
+    if (query?.paginated === 'true') {
+      const pageNum = query.page ? Number(query.page) : 1;
+      const limitNum = query.limit ? Number(query.limit) : 24;
+      return {
+        ...applyTimelinePagination(filtered, pageNum, limitNum),
+        periods,
+        unknownCount,
+      };
+    }
+
+    return filtered;
   }
 
   getBanknoteSeries() {
@@ -843,11 +1221,73 @@ export class HistoryService implements OnModuleInit {
   // ==========================================
   // 6. GRANDES DATES (HistoryDate)
   // ==========================================
-  async getHistoryDates(all = false) {
-    return this.prisma.historyDate.findMany({
-      where: all ? undefined : { status: 'PUBLISHED' },
-      orderBy: { orderIndex: 'asc' },
+  async getHistoryDates(all = false, query?: HistoryChronologyQueryDto) {
+    const [rows, timelineConfig] = await Promise.all([
+      this.prisma.historyDate.findMany({
+        where: all ? undefined : { status: 'PUBLISHED' },
+        orderBy: { orderIndex: 'asc' },
+      }),
+      this.getTimelineConfig(),
+    ]);
+
+    const enriched = rows.map((row) => ({
+      ...row,
+      chronology: buildHistoryDateChronology(row, timelineConfig.datesStepYears),
+    }));
+
+    const { periods, unknownCount } = generateDynamicPeriodsFromItems(enriched);
+    const hasFilterQuery = Boolean(
+      query &&
+        (query.periodId ||
+          query.periodStart ||
+          query.unknownDate ||
+          query.categoryKey ||
+          query.search ||
+          query.paginated === 'true'),
+    );
+
+    if (!hasFilterQuery) {
+      return enriched;
+    }
+
+    const bounds = this.resolveQueryPeriodBounds(query);
+    const search = query?.search?.trim().toLowerCase() || '';
+    const onlyUnknown =
+      query?.unknownDate === 'true' || query?.periodId === UNKNOWN_PERIOD_ID;
+
+    const filtered = enriched.filter((item) => {
+      if (onlyUnknown && !item.chronology.isDateUnknown) return false;
+      if (bounds) {
+        if (item.chronology.startYear === null) return false;
+        const matchesBounds = doesIntervalOverlapPeriod(
+          item.chronology.startYear,
+          item.chronology.endYear,
+          bounds.startYear,
+          bounds.endYear,
+        );
+        if (!matchesBounds) return false;
+      }
+      if (query?.categoryKey && query.categoryKey !== 'ALL') {
+        if (item.chronology.categoryKey !== query.categoryKey) return false;
+      }
+      if (search) {
+        const hay = `${item.year} ${item.exactDate} ${item.titleFr} ${item.era} ${item.chronology.category}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
     });
+
+    if (query?.paginated === 'true') {
+      const pageNum = query.page ? Number(query.page) : 1;
+      const limitNum = query.limit ? Number(query.limit) : 20;
+      return {
+        ...applyTimelinePagination(filtered, pageNum, limitNum),
+        periods,
+        unknownCount,
+      };
+    }
+
+    return filtered;
   }
 
   async getHistoryDateById(id: string) {
@@ -896,11 +1336,80 @@ export class HistoryService implements OnModuleInit {
   // ==========================================
   // 7. EMBLÈMES & SCEAUX D'ÉTAT (NationalEmblem)
   // ==========================================
-  async getNationalEmblems(all = false) {
-    return this.prisma.nationalEmblem.findMany({
-      where: all ? undefined : { status: 'PUBLISHED' },
-      orderBy: { orderIndex: 'asc' },
+  async getNationalEmblems(all = false, query?: HistoryChronologyQueryDto) {
+    const [rows, timelineConfig] = await Promise.all([
+      this.prisma.nationalEmblem.findMany({
+        where: all ? undefined : { status: 'PUBLISHED' },
+        orderBy: { orderIndex: 'asc' },
+      }),
+      this.getTimelineConfig(),
+    ]);
+
+    const enriched = rows.map((row) => ({
+      ...row,
+      chronology: buildNationalEmblemChronology(
+        row,
+        timelineConfig.emblemsStepYears,
+      ),
+    }));
+
+    const { periods, unknownCount } = generateDynamicPeriodsFromItems(enriched);
+    const hasFilterQuery = Boolean(
+      query &&
+        (query.periodId ||
+          query.periodStart ||
+          query.unknownDate ||
+          query.regimeType ||
+          query.search ||
+          query.paginated === 'true'),
+    );
+
+    if (!hasFilterQuery) {
+      return enriched;
+    }
+
+    const bounds = this.resolveQueryPeriodBounds(query);
+    const search = query?.search?.trim().toLowerCase() || '';
+    const onlyUnknown =
+      query?.unknownDate === 'true' || query?.periodId === UNKNOWN_PERIOD_ID;
+
+    const filtered = enriched.filter((item) => {
+      if (onlyUnknown && !item.chronology.isDateUnknown) return false;
+      if (bounds) {
+        if (item.chronology.startYear === null) return false;
+        const endY =
+          item.chronology.isOngoing && item.chronology.endYear === null
+            ? new Date().getUTCFullYear()
+            : item.chronology.endYear;
+        const matchesBounds = doesIntervalOverlapPeriod(
+          item.chronology.startYear,
+          endY,
+          bounds.startYear,
+          bounds.endYear,
+        );
+        if (!matchesBounds) return false;
+      }
+      if (query?.regimeType && query.regimeType !== 'ALL') {
+        if (item.chronology.regimeType !== query.regimeType) return false;
+      }
+      if (search) {
+        const hay = `${item.period} ${item.government} ${item.descriptionFr}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
     });
+
+    if (query?.paginated === 'true') {
+      const pageNum = query.page ? Number(query.page) : 1;
+      const limitNum = query.limit ? Number(query.limit) : 20;
+      return {
+        ...applyTimelinePagination(filtered, pageNum, limitNum),
+        periods,
+        unknownCount,
+      };
+    }
+
+    return filtered;
   }
 
   async getNationalEmblemById(id: string) {

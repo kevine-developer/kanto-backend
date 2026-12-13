@@ -198,29 +198,7 @@ export class BadgesService {
             badge.unlockedAt = created.unlockedAt.toISOString();
             newlyUnlocked.push(badge);
           });
-
-          // 3. Notification utilisateur
-          try {
-            await this.notificationsService.createNotification({
-              userId,
-              isBroadcast: false,
-              titleMg: `Nahazo mari-boninahitra : ${badge.titleMg} ! 🎖️`,
-              titleFr: `Nouveau badge débloqué : ${badge.titleFr} ! 🎖️`,
-              messageMg: `Arahabaina fatratra ! Voaray soa aman-tsara ny mari-boninahitra « ${badge.titleMg} » (+${badge.xpReward} XP). Efa vonona ao amin'ny fitoeram-boninahitrao izany.`,
-              messageFr: `Félicitations ! Vous avez débloqué le badge « ${badge.titleFr} » (+${badge.xpReward} XP). Retrouvez-le sur votre profil !`,
-              category: 'reward',
-              badgeText: 'Badge',
-              badgeType: 'reward',
-              iconName: 'trophy-outline',
-              iconColor: badge.color,
-              targetRoute: '/(tabs)/profil?tab=badges',
-            });
-          } catch (notifErr) {
-            this.logger.warn(
-              `Impossible d'envoyer la notification de badge pour ${userId}:`,
-              notifErr,
-            );
-          }
+          // Les notifications de badges sont désactivées suite au retrait de la section Badges.
         } catch (err: any) {
           // Si déjà débloqué en concurrence, ignorer
           if (err?.code !== 'P2002') {
@@ -290,24 +268,7 @@ export class BadgesService {
       }
     });
 
-    try {
-      await this.notificationsService.createNotification({
-        userId,
-        isBroadcast: false,
-        titleMg: `Nahazo mari-boninahitra : ${badgeDef.titleMg} ! 🎖️`,
-        titleFr: `Nouveau badge débloqué : ${badgeDef.titleFr} ! 🎖️`,
-        messageMg: `Arahabaina fatratra ! Voaray soa aman-tsara ny mari-boninahitra « ${badgeDef.titleMg} » (+${badgeDef.xpReward} XP). Efa vonona ao amin'ny fitoeram-boninahitrao izany.`,
-        messageFr: `Félicitations ! Vous avez débloqué le badge « ${badgeDef.titleFr} » (+${badgeDef.xpReward} XP). Retrouvez-le sur votre profil !`,
-        category: 'reward',
-        badgeText: 'Badge',
-        badgeType: 'reward',
-        iconName: 'trophy-outline',
-        iconColor: badgeDef.color,
-        targetRoute: '/(tabs)/profil?tab=badges',
-      });
-    } catch {
-      // Ignorer l'échec de notification pour ne pas bloquer l'attribution du badge
-    }
+    // Les notifications de badges sont désactivées suite au retrait de la section Badges.
 
     return true;
   }

@@ -2,11 +2,13 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
 } from 'class-validator';
+import { ALLOWED_TIMELINE_STEPS } from '../utils/chronology.util.js';
 import { ContentStatus } from '../../../generated/prisma/client.js';
 
 // ==========================================
@@ -931,4 +933,90 @@ export class ReportHistoryDto {
   @IsString()
   @IsOptional()
   description?: string;
+}
+
+// ==========================================
+// REQUÊTE DE FILTRAGE CHRONOLOGIQUE & PAGINATION
+// ==========================================
+export class HistoryChronologyQueryDto {
+  @IsString()
+  @IsOptional()
+  periodId?: string;
+
+  @IsString()
+  @IsOptional()
+  periodStart?: string;
+
+  @IsString()
+  @IsOptional()
+  periodEnd?: string;
+
+  @IsString()
+  @IsOptional()
+  unknownDate?: string;
+
+  @IsString()
+  @IsOptional()
+  regimeType?: string;
+
+  @IsString()
+  @IsOptional()
+  issuerKey?: string;
+
+  @IsString()
+  @IsOptional()
+  denominationCurrency?: string;
+
+  @IsString()
+  @IsOptional()
+  denominationValue?: string;
+
+  @IsString()
+  @IsOptional()
+  circulationStatus?: string;
+
+  @IsString()
+  @IsOptional()
+  categoryKey?: string;
+
+  @IsString()
+  @IsOptional()
+  search?: string;
+
+  @IsString()
+  @IsOptional()
+  paginated?: string;
+
+  @IsString()
+  @IsOptional()
+  page?: string;
+
+  @IsString()
+  @IsOptional()
+  limit?: string;
+}
+
+// ==========================================
+// CONFIGURATION DES PAS CHRONOLOGIQUES (ADMIN)
+// ==========================================
+export class UpdateHistoryTimelineConfigDto {
+  @IsInt()
+  @IsIn([...ALLOWED_TIMELINE_STEPS])
+  @IsOptional()
+  presidentsStepYears?: number;
+
+  @IsInt()
+  @IsIn([...ALLOWED_TIMELINE_STEPS])
+  @IsOptional()
+  banknotesStepYears?: number;
+
+  @IsInt()
+  @IsIn([...ALLOWED_TIMELINE_STEPS])
+  @IsOptional()
+  datesStepYears?: number;
+
+  @IsInt()
+  @IsIn([...ALLOWED_TIMELINE_STEPS])
+  @IsOptional()
+  emblemsStepYears?: number;
 }

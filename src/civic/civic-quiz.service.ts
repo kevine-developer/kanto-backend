@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
@@ -21,6 +26,10 @@ import {
   shuffleArrayWithRng,
   type MixDifficulty,
 } from '../games/common/mix-kanto-selector.util.js';
+import {
+  QUIZ_CORE_MOBILE_THEMES,
+  syncQuizSeedCorpus,
+} from './quiz-seed.util.js';
 
 /**
  * Mélange aléatoire uniforme (Fisher-Yates) d'un tableau
@@ -51,13 +60,68 @@ export function shuffleChoicesAndRecalculateIndex<
 }
 
 @Injectable()
-export class CivicQuizService {
+export class CivicQuizService implements OnModuleInit {
   private readonly logger = new Logger(CivicQuizService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
   ) {}
+
+  async onModuleInit() {
+    await this.ensureQuizCorpusSynchronized();
+  }
+
+  /**
+   * Garde-fou idempotent au démarrage : si l'un des thèmes principaux du Quiz
+   * comporte des questions manquantes en production (< 50 publiées),
+   * synchronise automatiquement le corpus vérifié sans toucher aux données existantes.
+   */
+  async ensureQuizCorpusSynchronized(): Promise<void> {
+    if (typeof this.prisma.civicQuizQuestion?.groupBy !== 'function') {
+      return;
+    }
+    try {
+      const grouped = await this.prisma.civicQuizQuestion.groupBy({
+        by: ['category'],
+        where: {
+          status: 'PUBLISHED',
+          category: { in: [...QUIZ_CORE_MOBILE_THEMES] },
+        },
+        _count: { _all: true },
+      });
+
+      const countsByTheme = new Map(
+        grouped.map((g) => [g.category, g._count._all]),
+      );
+      const hasMissingThemeCoverage = QUIZ_CORE_MOBILE_THEMES.some(
+        (theme) => (countsByTheme.get(theme) ?? 0) < 50,
+      );
+
+      if (!hasMissingThemeCoverage) {
+        return;
+      }
+
+      const stats = await syncQuizSeedCorpus(this.prisma as any, {
+        onWarn: (msg) => this.logger.warn(`[CivicQuiz Bootstrap] ${msg}`),
+        onError: (msg, err) =>
+          this.logger.error(`[CivicQuiz Bootstrap] ${msg}`, err as any),
+      });
+
+      if (stats.created > 0 || stats.updated > 0) {
+        await this.invalidateCache();
+      }
+      this.logger.log(
+        `[CivicQuiz Bootstrap] Corpus synchronisé (${stats.created} créées, ${stats.updated} mises à jour, ${stats.unchanged} inchangées).`,
+      );
+    } catch (err: unknown) {
+      this.logger.warn(
+        `[CivicQuiz Bootstrap] Synchronisation différée : ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
 
   private async invalidateCache(id?: string) {
     await this.redis.delByPattern(CACHE_KEYS.CIVIC_QUIZ_LIST_PATTERN);
@@ -273,11 +337,15 @@ export class CivicQuizService {
    * En mode Mix Kanto (tous les thèmes), calcule les paliers complets en respectant la séparation
    * par niveau/difficulté sans jamais mélanger ni exposer un niveau incomplet.
    */
-  async getAvailableLevels(category?: string) {
+  async getAvailableLevels(category?: string, difficulty?: string) {
     const isMixKanto = !category || category === 'all';
+    const hasExplicitDifficulty = Boolean(difficulty && difficulty !== 'ALL');
     const where: Prisma.CivicQuizQuestionWhereInput = { status: 'PUBLISHED' };
     if (!isMixKanto) {
       where.category = category;
+    }
+    if (hasExplicitDifficulty) {
+      where.difficulty = difficulty as any;
     }
 
     const questionsPerLevel = 10;
@@ -552,6 +620,7 @@ export class CivicQuizService {
       const levelWhere: Prisma.CivicQuizQuestionWhereInput = {
         status: 'PUBLISHED',
         category,
+        ...(hasExplicitDifficulty ? { difficulty: difficulty as any } : {}),
       };
 
       const totalAvailableInTheme = await this.prisma.civicQuizQuestion.count({

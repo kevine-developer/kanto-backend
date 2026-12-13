@@ -5,12 +5,14 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service.js';
 import { CloudinarySyncService } from '../integrations/cloudinary/cloudinary-sync.service.js';
@@ -47,6 +49,8 @@ export class EventsService {
     private readonly cloudinaryService: CloudinaryService,
     private readonly cloudinarySyncService: CloudinarySyncService,
     private readonly ticketsService: TicketsService,
+    @Optional()
+    private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
 
   /**
@@ -1058,20 +1062,41 @@ export class EventsService {
       }
 
       try {
-        await this.notificationsService.createNotification({
-          userId: result.promotedUser.userId,
-          titleMg: 'Toerana afaka ! Voamarina ny fisoratanao',
-          titleFr: 'Une place s’est libérée ! Inscription confirmée',
-          messageMg: `Nisy toerana nanjary afaka ho an'ny hetsika "${participation.event.titleMg}". Voamarina ho mpandray anjara ianao izao !`,
-          messageFr: `Une place s'est libérée pour l'événement "${participation.event.titleFr}". Votre participation est désormais officiellement confirmée !`,
-          category: 'community',
-          badgeText: 'Voamarina',
-          badgeType: 'new',
-          iconName: 'checkmark-circle-outline',
-          iconColor: '#4A6741',
-          targetRoute: `/(screens)/events/${participation.event.id}`,
-          isBroadcast: false,
-        });
+        const promotedTpl = this.notificationCatalogService
+          ? await this.notificationCatalogService.resolveTemplate(
+              'EVENT_WAITLIST_PROMOTED',
+              {
+                eventId: participation.event.id,
+                eventTitleFr: participation.event.titleFr,
+                eventTitleMg: participation.event.titleMg,
+              },
+            )
+          : null;
+        if (!this.notificationCatalogService || promotedTpl) {
+          await this.notificationsService.createNotification({
+            userId: result.promotedUser.userId,
+            titleMg:
+              promotedTpl?.titleMg ||
+              'Voamarina ny fisoratanao amin’ny hetsika',
+            titleFr:
+              promotedTpl?.titleFr || 'Place libérée : inscription confirmée',
+            messageMg:
+              promotedTpl?.messageMg ||
+              `Nisy toerana afaka tamin’ny hetsika « ${participation.event.titleMg} ». Voaray ho mpandray anjara ianao izao.`,
+            messageFr:
+              promotedTpl?.messageFr ||
+              `Une place s’est libérée pour « ${participation.event.titleFr} ». Votre participation est désormais confirmée.`,
+            category: promotedTpl?.category || 'community',
+            badgeText: promotedTpl?.badgeText || 'Voamarina',
+            badgeType: promotedTpl?.badgeType || 'new',
+            iconName: promotedTpl?.iconName || 'checkmark-circle-outline',
+            iconColor: promotedTpl?.iconColor || '#4A6741',
+            targetRoute:
+              promotedTpl?.targetRoute ||
+              `/(screens)/events/${participation.event.id}`,
+            isBroadcast: false,
+          });
+        }
       } catch (promotedNotifErr) {
         this.logger.warn(
           `Erreur notification promotion liste d'attente : ${promotedNotifErr}`,
@@ -1299,23 +1324,52 @@ export class EventsService {
         });
       }
 
-      // Notification de gain
-      try {
-        await this.notificationsService.createNotification({
-          userId,
-          titleMg: 'Nahazo loka ianao !',
-          titleFr: 'Récompense débloquée !',
-          messageMg: `Nahazo ny loka "${reward.titleMg}" ianao tamin'ny hetsika "${event.titleMg}".`,
-          messageFr: `Vous avez remporté la récompense "${reward.titleFr}" lors de l'événement "${event.titleFr}".`,
-          category: 'reward',
-          badgeText: reward.amount ? `+${reward.amount}` : 'Loka',
-          badgeType: 'reward',
-          iconName: 'gift-outline',
-          iconColor: '#C58B38',
-          targetRoute: `/(screens)/events/${event.id}`,
-          isBroadcast: false,
-        });
-      } catch {}
+      // Notification de gain (hors récompense badge obsolète)
+      if (reward.rewardType !== EventRewardType.BADGE) {
+        try {
+          const rewardTpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'EVENT_REWARD_EARNED',
+                {
+                  eventId: event.id,
+                  eventTitleFr: event.titleFr,
+                  eventTitleMg: event.titleMg,
+                  rewardTitleFr: reward.titleFr,
+                  rewardTitleMg: reward.titleMg,
+                },
+              )
+            : null;
+          if (!this.notificationCatalogService || rewardTpl) {
+            await this.notificationsService.createNotification({
+              userId,
+              titleMg:
+                rewardTpl?.titleMg || 'Valisoa avy amin’ny hetsika voaray',
+              titleFr:
+                rewardTpl?.titleFr || 'Récompense d’événement attribuée',
+              messageMg:
+                rewardTpl?.messageMg ||
+                `Nahazo ny loka « ${reward.titleMg} » ianao tamin’ny hetsika « ${event.titleMg} ».`,
+              messageFr:
+                rewardTpl?.messageFr ||
+                `Vous avez reçu la récompense « ${reward.titleFr} » suite à l’événement « ${event.titleFr} ».`,
+              category: rewardTpl?.category || 'reward',
+              badgeText: reward.amount
+                ? `+${reward.amount}`
+                : rewardTpl?.badgeText || 'Valisoa',
+              badgeType: rewardTpl?.badgeType || 'reward',
+              iconName: rewardTpl?.iconName || 'gift-outline',
+              iconColor: rewardTpl?.iconColor || '#C58B38',
+              targetRoute:
+                rewardTpl?.targetRoute || `/(screens)/events/${event.id}`,
+              isBroadcast: false,
+            });
+          }
+        } catch (notifErr) {
+          this.logger.warn(
+            `Erreur notification récompense événement : ${notifErr}`,
+          );
+        }
+      }
 
       return claim;
     });
@@ -1817,7 +1871,11 @@ export class EventsService {
             badgeType: 'info',
             isBroadcast: false,
           });
-        } catch {}
+        } catch (notifErr) {
+          this.logger.warn(
+            `Erreur notification récompense événement : ${notifErr}`,
+          );
+        }
       }
     }
 
@@ -2494,20 +2552,40 @@ export class EventsService {
       }
 
       try {
-        await this.notificationsService.createNotification({
-          userId: result.promotedUser.userId,
-          titleMg: 'Toerana afaka ! Voamarina ny fisoratanao',
-          titleFr: 'Une place s’est libérée ! Inscription confirmée',
-          messageMg: `Nisy toerana nanjary afaka ho an'ny hetsika "${event.titleMg}". Voamarina ho mpandray anjara ianao izao !`,
-          messageFr: `Une place s'est libérée pour l'événement "${event.titleFr}". Votre inscription est désormais officiellement confirmée !`,
-          category: 'community',
-          badgeText: 'Voamarina',
-          badgeType: 'new',
-          iconName: 'checkmark-circle-outline',
-          iconColor: '#4A6741',
-          targetRoute: `/(screens)/events/${event.id}`,
-          isBroadcast: false,
-        });
+        const promotedTpl = this.notificationCatalogService
+          ? await this.notificationCatalogService.resolveTemplate(
+              'EVENT_WAITLIST_PROMOTED',
+              {
+                eventId: event.id,
+                eventTitleFr: event.titleFr,
+                eventTitleMg: event.titleMg,
+              },
+            )
+          : null;
+        if (!this.notificationCatalogService || promotedTpl) {
+          await this.notificationsService.createNotification({
+            userId: result.promotedUser.userId,
+            titleMg:
+              promotedTpl?.titleMg ||
+              'Voamarina ny fisoratanao amin’ny hetsika',
+            titleFr:
+              promotedTpl?.titleFr || 'Place libérée : inscription confirmée',
+            messageMg:
+              promotedTpl?.messageMg ||
+              `Nisy toerana afaka tamin’ny hetsika « ${event.titleMg} ». Voaray ho mpandray anjara ianao izao.`,
+            messageFr:
+              promotedTpl?.messageFr ||
+              `Une place s’est libérée pour « ${event.titleFr} ». Votre participation est désormais confirmée.`,
+            category: promotedTpl?.category || 'community',
+            badgeText: promotedTpl?.badgeText || 'Voamarina',
+            badgeType: promotedTpl?.badgeType || 'new',
+            iconName: promotedTpl?.iconName || 'checkmark-circle-outline',
+            iconColor: promotedTpl?.iconColor || '#4A6741',
+            targetRoute:
+              promotedTpl?.targetRoute || `/(screens)/events/${event.id}`,
+            isBroadcast: false,
+          });
+        }
       } catch (promotedNotifErr) {
         this.logger.warn(
           `Erreur notification promotion liste d'attente : ${promotedNotifErr}`,
