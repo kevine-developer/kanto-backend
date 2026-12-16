@@ -118,15 +118,6 @@ export const INFO_BANNER_PLACEMENTS: readonly InfoBannerPlacementDefinition[] =
       defaultEnabled: true,
     },
     {
-      key: 'slam',
-      group: 'heritage',
-      variant: 'heritage',
-      labelFr: 'Slam Poésie',
-      labelMg: 'Slam Malagasy',
-      screenFr: 'Liste des slams',
-      defaultEnabled: true,
-    },
-    {
       key: 'courses:catalog',
       group: 'courses',
       variant: 'courses',

@@ -46,6 +46,8 @@
     "fix:media": "tsx src/scripts/fix-broken-media-urls.ts",
     "seed:raki-teny": "tsx src/scripts/seed-raki-teny.ts",
     "clean:events": "tsx src/scripts/clean-fake-events-data.ts",
+    "clean:slam": "tsx src/scripts/clean-unauthentic-slam.ts",
+    "clean:slam:prod": "node dist/src/scripts/clean-unauthentic-slam.js",
     "seed:dev:ticket-event": "tsx src/scripts/seed-dev-ticket-event.ts",
     "test:email": "tsx src/scripts/test-email.ts",
     "seed:learning": "tsx prisma/seed-learning.ts",

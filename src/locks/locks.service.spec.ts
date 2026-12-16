@@ -24,6 +24,9 @@ describe('LocksService — Gestion des langues d’application', () => {
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockResolvedValue({}),
       },
+      poesie: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
     };
 
     redisMock = {
@@ -216,7 +219,7 @@ describe('LocksService — Gestion des langues d’application', () => {
       const res = await service.getInfoBannerConfig();
 
       expect(res.globalEnabled).toBe(true);
-      expect(res.totalCount).toBeGreaterThanOrEqual(13);
+      expect(res.totalCount).toBeGreaterThanOrEqual(12);
       expect(res.activeCount).toBe(res.totalCount);
       expect(res.placements['conte']).toBe(true);
       expect(res.placements['courses:catalog']).toBe(true);
@@ -295,6 +298,43 @@ describe('LocksService — Gestion des langues d’application', () => {
           placements: { unknown_screen: false },
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('cleanupUnauthenticSlam', () => {
+    beforeEach(() => {
+      prismaMock.infoBannerConfig = {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'default',
+          globalEnabled: true,
+          placements: { proverbe: true, slam: true },
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      };
+      prismaMock.poesie.deleteMany.mockResolvedValue({ count: 2 });
+    });
+
+    it('masque category:slam, supprime les poésies slam et purge la clé banner slam', async () => {
+      const res = await service.cleanupUnauthenticSlam();
+
+      expect(res.moduleHidden).toBe(true);
+      expect(res.deletedPoesies).toBe(2);
+      expect(res.bannerCleaned).toBe(true);
+      expect(prismaMock.moduleLock.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { key: 'category:slam' },
+          update: expect.objectContaining({
+            isLocked: true,
+            isVisible: false,
+          }),
+        }),
+      );
+      expect(prismaMock.infoBannerConfig.update).toHaveBeenCalledWith({
+        where: { id: 'default' },
+        data: { placements: { proverbe: true } },
+      });
+      expect(redisMock.del).toHaveBeenCalledWith('module_locks:public');
+      expect(redisMock.del).toHaveBeenCalledWith('info_banners:config');
     });
   });
 });
