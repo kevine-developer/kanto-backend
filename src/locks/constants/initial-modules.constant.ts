@@ -166,6 +166,15 @@ export const INITIAL_MODULES: DefaultModuleConfig[] = [
     lockReason: null,
     isVisible: true,
   },
+  {
+    key: 'category:slam',
+    type: 'CATEGORY',
+    nameFr: 'Slam Poésie',
+    nameMg: 'Slam Malagasy',
+    isLocked: true,
+    lockReason: "Contenus en attente d'authentification.",
+    isVisible: false,
+  },
 
   // FONCTIONNALITÉS
   {

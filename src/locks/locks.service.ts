@@ -44,6 +44,7 @@ export class LocksService implements OnModuleInit {
   async onModuleInit() {
     await this.ensureSchemaUpToDate();
     await this.seedInitialModulesIfEmpty();
+    await this.cleanupUnauthenticSlam();
   }
 
   /**
@@ -1073,5 +1074,102 @@ export class LocksService implements OnModuleInit {
     );
 
     return next;
+  }
+
+  /**
+   * Masque la catégorie Slam non authentifiée (y compris pour les builds mobiles déjà publiés)
+   * et purge de façon idempotente toute éventuelle entrée Slam fictive en base.
+   */
+  async cleanupUnauthenticSlam(): Promise<{
+    deletedPoesies: number;
+    moduleHidden: boolean;
+    bannerCleaned: boolean;
+  }> {
+    let deletedPoesies = 0;
+    let moduleHidden = false;
+    let bannerCleaned = false;
+
+    try {
+      const slamConfig = INITIAL_MODULES.find((m) => m.key === 'category:slam');
+      if (this.prisma.moduleLock?.upsert) {
+        await this.prisma.moduleLock.upsert({
+          where: { key: 'category:slam' },
+          create: {
+            key: 'category:slam',
+            type: 'CATEGORY',
+            nameFr: slamConfig?.nameFr || 'Slam Poésie',
+            nameMg: slamConfig?.nameMg || 'Slam Malagasy',
+            imageUrl: null,
+            bgImageUrl: null,
+            isLocked: true,
+            lockReason:
+              slamConfig?.lockReason ||
+              "Contenus en attente d'authentification.",
+            isVisible: false,
+            minTier: 'FREE',
+          },
+          update: {
+            isLocked: true,
+            isVisible: false,
+            lockReason:
+              slamConfig?.lockReason ||
+              "Contenus en attente d'authentification.",
+          },
+        });
+        moduleHidden = true;
+      }
+
+      if (this.prisma.poesie?.deleteMany) {
+        const deleted = await this.prisma.poesie.deleteMany({
+          where: {
+            OR: [
+              { category: { equals: 'slam', mode: 'insensitive' } },
+              { slug: { in: ['slam-1', 'slam-2', 'slam-3'] } },
+            ],
+          },
+        });
+        deletedPoesies = deleted.count;
+      }
+
+      if (this.prisma.infoBannerConfig?.findUnique) {
+        const bannerCfg = await this.prisma.infoBannerConfig.findUnique({
+          where: { id: 'default' },
+        });
+        if (
+          bannerCfg &&
+          bannerCfg.placements &&
+          typeof bannerCfg.placements === 'object' &&
+          !Array.isArray(bannerCfg.placements) &&
+          Object.prototype.hasOwnProperty.call(bannerCfg.placements, 'slam')
+        ) {
+          const placements = {
+            ...(bannerCfg.placements as Record<string, unknown>),
+          };
+          delete placements.slam;
+          await this.prisma.infoBannerConfig.update({
+            where: { id: 'default' },
+            data: { placements: placements as any },
+          });
+          bannerCleaned = true;
+        }
+      }
+
+      await Promise.allSettled([
+        this.redisService.del(CACHE_KEY_PUBLIC_LOCKS),
+        this.redisService.del(CACHE_KEY_INFO_BANNERS),
+      ]);
+
+      if (deletedPoesies > 0 || bannerCleaned) {
+        this.logger.log(
+          `🧹 [SlamCleanup] category:slam masqué, poesies supprimées=${deletedPoesies}, bannerCleaned=${bannerCleaned}`,
+        );
+      }
+    } catch (err) {
+      this.logger.warn(
+        `[SlamCleanup] Nettoyage non bloquant ignoré : ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    return { deletedPoesies, moduleHidden, bannerCleaned };
   }
 }
