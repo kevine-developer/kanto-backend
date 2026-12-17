@@ -72,6 +72,18 @@ describe('BetaTestersController', () => {
       expect(res.send).toHaveBeenCalledWith(
         expect.stringContaining("platforms: ['IOS']"),
       );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('header-tester-count'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('testeurs pionniers'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('krv-barometer'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('reviews-avg-rating'),
+      );
     });
   });
 
@@ -134,7 +146,19 @@ describe('BetaTestersController', () => {
 
       await controller.getBetaLandingPage(undefined, undefined, undefined, res);
 
-      expect(service.getPublicTesterCount).toHaveBeenCalled();
+      expect(service.getPublicTesterCount).not.toHaveBeenCalled();
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('header-tester-count'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('testeurs pionniers'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('krv-barometer'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('reviews-avg-rating'),
+      );
       expect(res.setHeader).toHaveBeenCalledWith(
         'Content-Type',
         'text/html; charset=utf-8',

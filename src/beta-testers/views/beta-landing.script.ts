@@ -290,12 +290,6 @@ export function renderBetaWaitlistScript(): string {
           activePlatform = 'IOS';
           updatePlatformButtons();
 
-          var countBadge = document.getElementById('header-tester-count');
-          if (countBadge) {
-            var m = countBadge.innerText.match(/[0-9]+/);
-            if (m) countBadge.innerText = (parseInt(m[0], 10) + 1) + ' testeurs pionniers';
-          }
-
           openModal(modalConfirmed, btnSubmitReg);
         } else {
           var humanMsg = (data && typeof data.message === 'string' && !/^HTTP\\s/i.test(data.message))

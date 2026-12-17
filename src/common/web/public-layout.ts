@@ -772,75 +772,6 @@ export const PUBLIC_SHELL_CSS = `
     flex-shrink: 0;
   }
 
-  /* Panneau de synthèse éditorial (note réelle + histogramme conditionnel) */
-  .krv-barometer {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 20px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-top: 2px solid var(--color-accent);
-    border-radius: var(--radius-xs);
-    padding: 20px 18px;
-  }
-
-  @media (min-width: 820px) {
-    .krv-barometer {
-      grid-template-columns: 0.9fr 1.5fr;
-      gap: 32px;
-      padding: 24px 28px;
-      align-items: center;
-    }
-  }
-
-  .krv-score-panel {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 14px 20px;
-  }
-
-  @media (min-width: 820px) {
-    .krv-score-panel.has-dist {
-      padding-right: 28px;
-      border-right: 1px solid var(--color-border-subtle);
-    }
-  }
-
-  .krv-score-number-wrap {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-  }
-
-  .krv-score-value {
-    font-family: var(--font-serif);
-    font-size: clamp(2.25rem, 6vw, 3rem);
-    font-weight: 600;
-    line-height: 0.95;
-    color: var(--color-heading);
-    letter-spacing: -0.03em;
-  }
-
-  .krv-score-scale {
-    font-family: var(--font-serif);
-    font-size: 1.1rem;
-    color: var(--color-ink-subtle);
-  }
-
-  .krv-score-details {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .krv-stars-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    color: var(--color-accent);
-  }
-
   .star-icon-filled {
     fill: var(--color-accent);
     color: var(--color-accent);
@@ -849,138 +780,6 @@ export const PUBLIC_SHELL_CSS = `
   .star-icon-empty {
     fill: transparent;
     color: var(--color-border-strong);
-  }
-
-  .krv-total-count {
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--color-ink);
-  }
-
-  .krv-trust-note {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.78rem;
-    color: var(--color-sage);
-    font-weight: 500;
-  }
-
-  .krv-dist-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .krv-dist-bars {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .krv-dist-row {
-    display: grid;
-    grid-template-columns: 42px 1fr 40px;
-    align-items: center;
-    gap: 10px;
-    min-height: 36px;
-    background: transparent;
-    border: 1px solid transparent;
-    padding: 4px 8px;
-    border-radius: var(--radius-xs);
-    cursor: pointer;
-    text-align: left;
-    font-family: inherit;
-    transition: background-color var(--transition-fast), border-color var(--transition-fast);
-  }
-
-  @media (min-width: 768px) {
-    .krv-dist-row {
-      min-height: 28px;
-      padding: 2px 8px;
-    }
-  }
-
-  .krv-dist-row:hover {
-    background: var(--color-surface-hover);
-  }
-
-  .krv-dist-row.is-active {
-    background: var(--color-accent-soft);
-    border-color: var(--color-accent-border);
-  }
-
-  .krv-dist-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-ink-muted);
-  }
-
-  .krv-dist-track {
-    height: 6px;
-    background: var(--color-bg-alt);
-    border: 1px solid var(--color-border-subtle);
-    overflow: hidden;
-  }
-
-  .krv-dist-fill {
-    height: 100%;
-    width: 0%;
-    background: var(--color-accent);
-    transition: width 0.45s var(--ease-editorial);
-  }
-
-  .krv-dist-pct {
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: var(--color-ink-subtle);
-    text-align: right;
-  }
-
-  .krv-filter-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .krv-filter-pills {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .krv-filter-btn {
-    min-height: 40px;
-    padding: 6px 14px;
-    border-radius: var(--radius-xs);
-    border: 1px solid var(--color-border);
-    background: var(--color-bg);
-    color: var(--color-ink-muted);
-    font-family: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
-  }
-
-  @media (min-width: 768px) {
-    .krv-filter-btn {
-      min-height: 36px;
-    }
-  }
-
-  .krv-filter-btn:hover {
-    border-color: var(--color-accent);
-    color: var(--color-accent);
-  }
-
-  .krv-filter-btn.active {
-    background: var(--color-btn-primary);
-    border-color: var(--color-accent);
-    color: #FAF9F6;
   }
 
   /* Citation vedette éditoriale */
@@ -1563,17 +1362,6 @@ export function renderPublicReviewsSection(
     options?.contextLabel || 'Bêta & Application Kanto MG',
   );
 
-  const distRows = [5, 4, 3, 2, 1]
-    .map(
-      (star) => `
-          <button type="button" class="krv-dist-row" data-rating="${star}" aria-label="Filtrer les avis ${star} étoiles">
-            <span class="krv-dist-label">${star} ★</span>
-            <span class="krv-dist-track"><span class="krv-dist-fill" id="krv-bar-${star}"></span></span>
-            <span class="krv-dist-pct" id="krv-pct-${star}"></span>
-          </button>`,
-    )
-    .join('');
-
   return `
   <section class="kanto-reviews-section${isCompact ? ' is-compact' : ''}" id="avis" aria-labelledby="krv-section-title" data-reviews-limit="${limit}">
     <div class="krv-container">
@@ -1586,37 +1374,6 @@ export function renderPublicReviewsSection(
           </p>
         </div>
         <span class="krv-context-tag">${contextLabel}</span>
-      </div>
-
-      <!-- Baromètre de confiance (masque l'histogramme s'il n'y a aucun avis publié) -->
-      <div class="krv-barometer">
-        <div class="krv-score-panel" id="krv-score-panel">
-          <div class="krv-score-number-wrap">
-            <span class="krv-score-value" id="reviews-avg-rating">—</span>
-            <span class="krv-score-scale">/ 5</span>
-          </div>
-          <div class="krv-score-details">
-            <div class="krv-stars-row" id="reviews-avg-stars" aria-label="Note moyenne"></div>
-            <span class="krv-total-count" id="reviews-total-count">Évaluations de la communauté</span>
-            <span class="krv-trust-note">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>
-              <span>Avis modérés et consentis</span>
-            </span>
-          </div>
-        </div>
-
-        <div class="krv-dist-panel" id="krv-dist-panel" style="display: none;">
-          <div class="krv-dist-bars" id="krv-distribution-bars">
-            ${distRows}
-          </div>
-          <div class="krv-filter-bar">
-            <div class="krv-filter-pills" role="group" aria-label="Filtrer les avis par note">
-              <button type="button" class="krv-filter-btn active" data-filter-rating="all" aria-pressed="true">Tous (4★+)</button>
-              <button type="button" class="krv-filter-btn" data-filter-rating="5" aria-pressed="false">5 étoiles</button>
-              <button type="button" class="krv-filter-btn" data-filter-rating="4" aria-pressed="false">4 étoiles</button>
-            </div>
-          </div>
-        </div>
       </div>
 
       <!-- Grille / Carrousel tactile des avis -->
@@ -1697,8 +1454,7 @@ export const PUBLIC_MODAL_A11Y_SCRIPT = `
 
 /**
  * Script autonome du module Voix de la Communauté.
- * Corrige l'affichage en absence d'avis (masque les barres à 0%) et
- * reste 100% compatible avec les environnements DOM minimaux de test.
+ * Reste 100% compatible avec les environnements DOM minimaux de test.
  */
 export const PUBLIC_REVIEWS_SCRIPT = `
 (function initCommunityReviews() {
@@ -1706,11 +1462,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
   if (typeof window !== 'undefined') window.__kantoReviewsInitialized = true;
 
   var sectionEl = document.getElementById('avis');
-  var scorePanelEl = document.getElementById('krv-score-panel');
-  var distPanelEl = document.getElementById('krv-dist-panel');
-  var avgScoreEl = document.getElementById('reviews-avg-rating');
-  var avgStarsEl = document.getElementById('reviews-avg-stars');
-  var totalCountEl = document.getElementById('reviews-total-count');
   var cardsListEl = document.getElementById('reviews-cards-list');
   var paginationBox = document.getElementById('reviews-pagination-box');
   var btnLoadMore = document.getElementById('btn-load-more-reviews');
@@ -1725,7 +1476,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
 
   var currentPage = 1;
   var totalPages = 1;
-  var activeRatingFilter = 'all';
   var isLoadingReviews = false;
 
   function escHtml(str) {
@@ -1777,62 +1527,11 @@ export const PUBLIC_REVIEWS_SCRIPT = `
     return tones[code % tones.length];
   }
 
-  function loadStats() {
-    fetch('/api/reviews/public/stats')
-      .then(function(res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function(stats) {
-        if (!stats || typeof stats.totalReviews !== 'number') return;
-        var total = stats.totalReviews;
-
-        if (total <= 0) {
-          if (avgScoreEl) avgScoreEl.textContent = '—';
-          if (avgStarsEl) avgStarsEl.innerHTML = '';
-          if (totalCountEl) totalCountEl.textContent = 'En attente des premiers avis publiés';
-          if (distPanelEl) distPanelEl.style.display = 'none';
-          if (scorePanelEl && scorePanelEl.classList) scorePanelEl.classList.remove('has-dist');
-          return;
-        }
-
-        if (avgScoreEl) {
-          avgScoreEl.textContent = stats.averageRating.toFixed(1).replace('.', ',');
-        }
-        if (avgStarsEl) {
-          avgStarsEl.innerHTML = renderStarsRow(stats.averageRating, 15);
-        }
-        if (totalCountEl) {
-          totalCountEl.textContent = total + ' avis certifié' + (total > 1 ? 's' : '');
-        }
-        if (distPanelEl) distPanelEl.style.display = 'flex';
-        if (scorePanelEl && scorePanelEl.classList) scorePanelEl.classList.add('has-dist');
-
-        if (stats.distribution) {
-          for (var s = 1; s <= 5; s++) {
-            var entry = stats.distribution[s] || { percentage: 0 };
-            var pct = typeof entry.percentage === 'number' ? entry.percentage : 0;
-            var barEl = document.getElementById('krv-bar-' + s);
-            var pctEl = document.getElementById('krv-pct-' + s);
-            if (barEl && barEl.style) barEl.style.width = pct + '%';
-            if (pctEl) pctEl.textContent = pct + '%';
-          }
-        }
-      })
-      .catch(function(err) {
-        if (distPanelEl) distPanelEl.style.display = 'none';
-        console.warn('[Reviews] Erreur chargement stats:', err);
-      });
-  }
-
   function loadReviews(page, append) {
     if (isLoadingReviews) return;
     isLoadingReviews = true;
 
-    var filterQuery = (activeRatingFilter === '5' || activeRatingFilter === '4')
-      ? '&rating=' + activeRatingFilter
-      : '&minRating=4';
-    var url = '/api/reviews/public?page=' + page + '&limit=' + pageLimit + filterQuery;
+    var url = '/api/reviews/public?page=' + page + '&limit=' + pageLimit + '&minRating=4';
 
     fetch(url)
       .then(function(res) {
@@ -1852,9 +1551,7 @@ export const PUBLIC_REVIEWS_SCRIPT = `
         if (items.length === 0 && !append) {
           cardsListEl.innerHTML =
             '<div class="reviews-empty-state">' +
-              (activeRatingFilter === 'all'
-                ? 'Aucun avis publié pour le moment. '
-                : 'Aucun avis disponible pour cette sélection pour le moment. ') +
+              'Aucun avis publié pour le moment. ' +
               'Les retours approuvés des testeurs apparaîtront ici.' +
             '</div>';
           if (paginationBox) paginationBox.style.display = 'none';
@@ -1906,23 +1603,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
       });
   }
 
-  function applyFilter(ratingVal) {
-    activeRatingFilter = ratingVal;
-    var filterBtns = document.querySelectorAll ? document.querySelectorAll('.krv-filter-btn') : [];
-    for (var i = 0; i < filterBtns.length; i++) {
-      var btn = filterBtns[i];
-      var isMatch = btn.getAttribute('data-filter-rating') === ratingVal;
-      if (btn.classList) btn.classList.toggle('active', isMatch);
-      if (btn.setAttribute) btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
-    }
-    var distRows = document.querySelectorAll ? document.querySelectorAll('.krv-dist-row') : [];
-    for (var j = 0; j < distRows.length; j++) {
-      var row = distRows[j];
-      if (row.classList) row.classList.toggle('is-active', row.getAttribute('data-rating') === ratingVal);
-    }
-    loadReviews(1, false);
-  }
-
   if (btnLoadMore && typeof btnLoadMore.addEventListener === 'function') {
     btnLoadMore.addEventListener('click', function() {
       if (currentPage < totalPages) {
@@ -1931,34 +1611,6 @@ export const PUBLIC_REVIEWS_SCRIPT = `
     });
   }
 
-  var filterNodeList = document.querySelectorAll ? document.querySelectorAll('.krv-filter-btn') : [];
-  for (var f = 0; f < filterNodeList.length; f++) {
-    (function(btn) {
-      if (typeof btn.addEventListener === 'function') {
-        btn.addEventListener('click', function() {
-          applyFilter(btn.getAttribute('data-filter-rating') || 'all');
-        });
-      }
-    })(filterNodeList[f]);
-  }
-
-  var distNodeList = document.querySelectorAll ? document.querySelectorAll('.krv-dist-row') : [];
-  for (var d = 0; d < distNodeList.length; d++) {
-    (function(row) {
-      if (typeof row.addEventListener === 'function') {
-        row.addEventListener('click', function() {
-          var r = row.getAttribute('data-rating') || 'all';
-          if (r === '4' || r === '5') {
-            applyFilter(activeRatingFilter === r ? 'all' : r);
-          } else {
-            applyFilter('all');
-          }
-        });
-      }
-    })(distNodeList[d]);
-  }
-
-  loadStats();
   loadReviews(1, false);
 })();
 `;
