@@ -13,7 +13,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   renderDeeplinkGatewayPage,
   DeeplinkContentDetails,
+  DeeplinkGatewayOptions,
 } from './views/deeplink-gateway.view.js';
+import { getPublicPortalBaseUrl } from '../common/web/seo-meta.util.js';
 
 /**
  * DeeplinkController — Passerelle universelle de consultation et de deep linking Kanto MG
@@ -39,6 +41,22 @@ export class DeeplinkController {
   private readonly logger = new Logger(DeeplinkController.name);
 
   constructor(@Optional() private readonly prisma?: PrismaService) {}
+
+  private sendGatewayPage(
+    res: Response,
+    options: DeeplinkGatewayOptions,
+  ): void {
+    const isNotFound = options.content?.isNotFound === true;
+    const isNoindex = isNotFound || options.noindex === true;
+    if (isNotFound && typeof res.status === 'function') {
+      res.status(404);
+    }
+    if (isNoindex) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderDeeplinkGatewayPage(options));
+  }
 
   // ─── 1. Configuration Système & App Links / Universal Links ────────────────
 
@@ -133,11 +151,13 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Proverbe Malgache',
       badge: 'Ohabolana Malagasy',
     };
     let resolvedPath = `proverbe/${id}`;
+    let canonicalUrl = `${baseUrl}/ohabolana/${encodeURIComponent(id)}`;
 
     if (this.prisma && id) {
       try {
@@ -149,6 +169,7 @@ export class DeeplinkController {
         });
 
         if (item) {
+          canonicalUrl = `${baseUrl}/ohabolana/${encodeURIComponent(item.slug || item.id)}`;
           content = {
             categoryLabel: item.category || 'Proverbe',
             badge: 'Ohabolana Malagasy',
@@ -168,6 +189,7 @@ export class DeeplinkController {
 
           if (contrib) {
             resolvedPath = `c/${id}`;
+            canonicalUrl = `${baseUrl}/c/${encodeURIComponent(id)}`;
             content = {
               categoryLabel: contrib.category || 'Contribution',
               badge: 'Fandraisana anjara • Kanto',
@@ -191,20 +213,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: resolvedPath,
-        fullQueryString: qs,
-        title: content.textMg
-          ? `« ${content.textMg} » — Ohabolana Kanto MG`
-          : 'Ohabolana Malagasy — Kanto MG',
-        description:
-          content.textFr ||
-          'Découvrez ce trésor de la sagesse et de la culture malgache sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: resolvedPath,
+      fullQueryString: qs,
+      canonicalUrl,
+      title: content.textMg
+        ? `« ${content.textMg} » — Ohabolana Kanto MG`
+        : 'Ohabolana Malagasy — Kanto MG',
+      description:
+        content.textFr ||
+        'Découvrez ce trésor de la sagesse et de la culture malgache sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 2b. Expressions Imagées & Oha-pitenenana ───────────────────────────────
@@ -216,6 +236,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalExpressionUrl = `${baseUrl}/oha-pitenenana/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Expression Imagée',
       badge: 'Oha-pitenenana Malagasy',
@@ -231,6 +253,7 @@ export class DeeplinkController {
         });
 
         if (item) {
+          canonicalExpressionUrl = `${baseUrl}/oha-pitenenana/${encodeURIComponent(item.slug || item.id)}`;
           content = {
             categoryLabel: 'Expression Imagée',
             badge: 'Oha-pitenenana Malagasy',
@@ -249,20 +272,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `expression/${id}`,
-        fullQueryString: qs,
-        title: content.textMg
-          ? `« ${content.textMg} » — Oha-pitenenana Kanto MG`
-          : 'Oha-pitenenana Malagasy — Kanto MG',
-        description:
-          content.textFr ||
-          'Découvrez cette expression imagée traditionnelle malgache sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `expression/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalExpressionUrl,
+      title: content.textMg
+        ? `« ${content.textMg} » — Oha-pitenenana Kanto MG`
+        : 'Oha-pitenenana Malagasy — Kanto MG',
+      description:
+        content.textFr ||
+        'Découvrez cette expression imagée traditionnelle malgache sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 2c. Dictons Populaires & Fomba fiteny ──────────────────────────────────
@@ -274,6 +295,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalDictonUrl = `${baseUrl}/fomba-fiteny/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Dicton Populaire',
       badge: 'Fomba Fiteny Malagasy',
@@ -289,6 +312,7 @@ export class DeeplinkController {
         });
 
         if (item) {
+          canonicalDictonUrl = `${baseUrl}/fomba-fiteny/${encodeURIComponent(item.slug || item.id)}`;
           content = {
             categoryLabel: 'Dicton Populaire',
             badge: 'Fomba Fiteny Malagasy',
@@ -307,20 +331,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `dicton/${id}`,
-        fullQueryString: qs,
-        title: content.textMg
-          ? `« ${content.textMg} » — Fomba Fiteny Kanto MG`
-          : 'Fomba Fiteny Malagasy — Kanto MG',
-        description:
-          content.textFr ||
-          'Découvrez ce dicton populaire traditionnel sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `dicton/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalDictonUrl,
+      title: content.textMg
+        ? `« ${content.textMg} » — Fomba Fiteny Kanto MG`
+        : 'Fomba Fiteny Malagasy — Kanto MG',
+      description:
+        content.textFr ||
+        'Découvrez ce dicton populaire traditionnel sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 2d. Mots Rares & Raki-teny Miafina ─────────────────────────────────────
@@ -338,6 +360,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalRakiUrl = `${baseUrl}/raki-teny/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Mot Rare Malgache',
       badge: 'Raki-teny Miafina',
@@ -353,6 +377,7 @@ export class DeeplinkController {
         });
 
         if (word) {
+          canonicalRakiUrl = `${baseUrl}/raki-teny/${encodeURIComponent(word.slug || word.id)}`;
           content = {
             categoryLabel: 'Raki-teny Miafina',
             badge: word.rarityLabelMg || 'Mot Rare',
@@ -371,20 +396,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `raki-teny/${id}`,
-        fullQueryString: qs,
-        title: content.title
-          ? `« ${content.title} » — Raki-teny Miafina Kanto MG`
-          : 'Raki-teny Miafina — Kanto MG',
-        description:
-          content.textFr ||
-          'Découvrez ce mot rare et insolite de la langue malgache sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `raki-teny/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalRakiUrl,
+      title: content.title
+        ? `« ${content.title} » — Raki-teny Miafina Kanto MG`
+        : 'Raki-teny Miafina — Kanto MG',
+      description:
+        content.textFr ||
+        'Découvrez ce mot rare et insolite de la langue malgache sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 3. Contes & Angano ────────────────────────────────────────────────────
@@ -396,6 +419,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalConteUrl = `${baseUrl}/angano/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Conte Traditionnel',
       badge: 'Angano Malagasy',
@@ -417,6 +442,7 @@ export class DeeplinkController {
         });
 
         if (conte) {
+          canonicalConteUrl = `${baseUrl}/angano/${encodeURIComponent(conte.slug || conte.id || id)}`;
           const firstParagraphMg = conte.paragraphs?.[0]?.textMg || '';
           const firstParagraphFr = conte.paragraphs?.[0]?.textFr || '';
           content = {
@@ -437,20 +463,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `conte/${id}`,
-        fullQueryString: qs,
-        title: content.title
-          ? `${content.title} — Angano Kanto MG`
-          : 'Angano sy Tantara Malagasy — Kanto MG',
-        description:
-          content.textFr ||
-          'Découvrez ce conte et récit traditionnel du patrimoine malgache sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `conte/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalConteUrl,
+      title: content.title
+        ? `${content.title} — Angano Kanto MG`
+        : 'Angano sy Tantara Malagasy — Kanto MG',
+      description:
+        content.textFr ||
+        'Découvrez ce conte et récit traditionnel du patrimoine malgache sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 4. Discours & Kabary ──────────────────────────────────────────────────
@@ -462,6 +486,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalKabaryUrl = `${baseUrl}/kabary/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Art Oratoire',
       badge: 'Kabary Malagasy',
@@ -483,6 +509,7 @@ export class DeeplinkController {
         });
 
         if (kabary) {
+          canonicalKabaryUrl = `${baseUrl}/kabary/${encodeURIComponent(kabary.slug || kabary.id || id)}`;
           const firstStep = kabary.steps?.[0];
           content = {
             categoryLabel: 'Discours & Kabary',
@@ -505,20 +532,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `kabary/${id}`,
-        fullQueryString: qs,
-        title: content.title
-          ? `${content.title} — Kabary Kanto MG`
-          : 'Kabary Malagasy — Kanto MG',
-        description:
-          content.textFr ||
-          'Explorez cet extrait du discours traditionnel et les secrets du kabary malgache.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `kabary/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalKabaryUrl,
+      title: content.title
+        ? `${content.title} — Kabary Kanto MG`
+        : 'Kabary Malagasy — Kanto MG',
+      description:
+        content.textFr ||
+        'Explorez cet extrait du discours traditionnel et les secrets du kabary malgache.',
+      content,
+    });
   }
 
   // ─── 5. Poésies & Tononkalo ────────────────────────────────────────────────
@@ -530,6 +555,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalPoesieUrl = `${baseUrl}/tononkalo/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Poésie Malgache',
       badge: 'Tononkalo',
@@ -551,6 +578,7 @@ export class DeeplinkController {
         });
 
         if (poesie) {
+          canonicalPoesieUrl = `${baseUrl}/tononkalo/${encodeURIComponent(poesie.slug || poesie.id || id)}`;
           const firstStanza = poesie.stanzas?.[0];
           content = {
             categoryLabel: 'Poésie & Hainteny',
@@ -570,20 +598,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `poesie/${id}`,
-        fullQueryString: qs,
-        title: content.title
-          ? `${content.title} — Tononkalo Kanto MG`
-          : 'Tononkalo Malagasy — Kanto MG',
-        description:
-          content.textFr ||
-          'Laissez-vous émouvoir par les vers et la poésie de la littérature malgache.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `poesie/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalPoesieUrl,
+      title: content.title
+        ? `${content.title} — Tononkalo Kanto MG`
+        : 'Tononkalo Malagasy — Kanto MG',
+      description:
+        content.textFr ||
+        'Laissez-vous émouvoir par les vers et la poésie de la littérature malgache.',
+      content,
+    });
   }
 
   // ─── 6. Récitations & Tsianjery ────────────────────────────────────────────
@@ -595,6 +621,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalRecitationUrl = `${baseUrl}/tsianjery/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Récitation',
       badge: 'Tsianjery',
@@ -610,6 +638,7 @@ export class DeeplinkController {
         });
 
         if (recitation) {
+          canonicalRecitationUrl = `${baseUrl}/tsianjery/${encodeURIComponent(recitation.slug || recitation.id || id)}`;
           content = {
             categoryLabel: 'Récitation & Mémoire',
             badge: 'Tsianjery Malagasy',
@@ -628,20 +657,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `recitation/${id}`,
-        fullQueryString: qs,
-        title: content.title
-          ? `${content.title} — Tsianjery Kanto MG`
-          : 'Tsianjery Malagasy — Kanto MG',
-        description:
-          recitationDescription(content) ||
-          'Apprenez et déclamez ce texte du patrimoine éducatif malgache sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `recitation/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalRecitationUrl,
+      title: content.title
+        ? `${content.title} — Tsianjery Kanto MG`
+        : 'Tsianjery Malagasy — Kanto MG',
+      description:
+        recitationDescription(content) ||
+        'Apprenez et déclamez ce texte du patrimoine éducatif malgache sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 7. Citations & Tenin'olon-kendry ───────────────────────────────────────
@@ -689,20 +716,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `citation/${id}`,
-        fullQueryString: qs,
-        title: content.textMg
-          ? `« ${content.textMg} » — Kanto MG`
-          : "Tenin'olon-kendry — Kanto MG",
-        description:
-          content.textFr ||
-          'Découvrez cette pensée inspirante du patrimoine malgache sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `citation/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: `${getPublicPortalBaseUrl()}/citation/${encodeURIComponent(id)}`,
+      title: content.textMg
+        ? `« ${content.textMg} » — Kanto MG`
+        : "Tenin'olon-kendry — Kanto MG",
+      description:
+        content.textFr ||
+        'Découvrez cette pensée inspirante du patrimoine malgache sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 8. Contributions Communautaires ───────────────────────────────────────
@@ -752,20 +777,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `contribution/${id}`,
-        fullQueryString: qs,
-        title: content.textMg
-          ? `« ${content.textMg} » — Contribution Kanto MG`
-          : 'Fandraisana anjara — Kanto MG',
-        description:
-          content.textFr ||
-          'Découvrez cette contribution partagée au sein de la communauté Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `contribution/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: `${getPublicPortalBaseUrl()}/c/${encodeURIComponent(id)}`,
+      title: content.textMg
+        ? `« ${content.textMg} » — Contribution Kanto MG`
+        : 'Fandraisana anjara — Kanto MG',
+      description:
+        content.textFr ||
+        'Découvrez cette contribution partagée au sein de la communauté Kanto MG.',
+      content,
+    });
   }
 
   // ─── 9. Profils Publics d'Utilisateurs ───────────────────────────────────────
@@ -827,18 +850,16 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `user/${id}`,
-        fullQueryString: qs,
-        title: content.title
-          ? `Profil de ${content.title} — Kanto MG`
-          : 'Profil Membre — Kanto MG',
-        description: `Découvrez la progression culturelle et les contributions de ${content.title || 'ce membre'} sur Kanto MG.`,
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `user/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: `${getPublicPortalBaseUrl()}/u/${encodeURIComponent(id)}`,
+      title: content.title
+        ? `Profil de ${content.title} — Kanto MG`
+        : 'Profil Membre — Kanto MG',
+      description: `Découvrez la progression culturelle et les contributions de ${content.title || 'ce membre'} sur Kanto MG.`,
+      content,
+    });
   }
 
   // ─── 10. Decks UGC Communautaires ──────────────────────────────────────────
@@ -892,20 +913,20 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: deckId ? `ugc/${deckId}` : 'ugc',
-        fullQueryString: qs,
-        title: content.title
-          ? `Quiz « ${content.title} » — Kanto MG`
-          : 'Paquet de Quiz Culturel — Kanto MG',
-        description:
-          content.notes ||
-          'Relevez le défi de ce quiz créé par la communauté Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: deckId ? `ugc/${deckId}` : 'ugc',
+      fullQueryString: qs,
+      canonicalUrl: deckId
+        ? `${getPublicPortalBaseUrl()}/ugc/${encodeURIComponent(deckId)}`
+        : `${getPublicPortalBaseUrl()}/deck`,
+      title: content.title
+        ? `Quiz « ${content.title} » — Kanto MG`
+        : 'Paquet de Quiz Culturel — Kanto MG',
+      description:
+        content.notes ||
+        'Relevez le défi de ce quiz créé par la communauté Kanto MG.',
+      content,
+    });
   }
 
   // ─── 11. Multijoueur, Duels & Salons ───────────────────────────────────────
@@ -931,19 +952,18 @@ export class DeeplinkController {
       metaInfo: 'Salon Multijoueur',
     };
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: 'multiplayer',
-        fullQueryString: qs,
-        title: code
-          ? `Rejoindre la partie ${code} — Kanto MG`
-          : 'Quiz Multijoueur en Direct — Kanto MG',
-        description:
-          'Entrez dans le salon de jeu multijoueur Kanto MG et défiez vos amis.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: 'multiplayer',
+      fullQueryString: qs,
+      canonicalUrl: `${getPublicPortalBaseUrl()}/multiplayer`,
+      noindex: true,
+      title: code
+        ? `Rejoindre la partie ${code} — Kanto MG`
+        : 'Quiz Multijoueur en Direct — Kanto MG',
+      description:
+        'Entrez dans le salon de jeu multijoueur Kanto MG et défiez vos amis.',
+      content,
+    });
   }
 
   // ─── 12. Classement & Rangs ────────────────────────────────────────────────
@@ -973,19 +993,20 @@ export class DeeplinkController {
       metaInfo: scope === 'level' ? 'Par niveau' : 'Général',
     };
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: targetUser ? `u/${targetUser}` : 'classement',
-        fullQueryString: qs,
-        title: targetUser
-          ? `Profil de ${targetUser} — Kanto MG`
-          : "Classement d'Honneur — Kanto MG",
-        description:
-          'Découvrez les membres les plus actifs et le tableau des scores sur Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: targetUser ? `u/${targetUser}` : 'classement',
+      fullQueryString: qs,
+      canonicalUrl: targetUser
+        ? `${getPublicPortalBaseUrl()}/u/${encodeURIComponent(targetUser)}`
+        : `${getPublicPortalBaseUrl()}/classement`,
+      noindex: Boolean(targetUser),
+      title: targetUser
+        ? `Profil de ${targetUser} — Kanto MG`
+        : "Classement d'Honneur — Kanto MG",
+      description:
+        'Découvrez les membres les plus actifs et le tableau des scores sur Kanto MG.',
+      content,
+    });
   }
 
   // ─── 12b. Hubs & Catégories Culturelles Directes ─────────────────────────────
@@ -1085,16 +1106,14 @@ export class DeeplinkController {
       metaInfo: 'Patrimoine & Culture',
     };
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: rawPath,
-        fullQueryString: qs,
-        title: `${info.title} — Kanto MG`,
-        description: info.desc,
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: rawPath,
+      fullQueryString: qs,
+      canonicalUrl: `${getPublicPortalBaseUrl()}/${rawPath}`,
+      title: `${info.title} — Kanto MG`,
+      description: info.desc,
+      content,
+    });
   }
 
   // ─── 12b. Événements Culturels & Fanamby (/event/:id, /events/:id) ──────────
@@ -1106,6 +1125,8 @@ export class DeeplinkController {
     @Res() res: Response,
   ): Promise<void> {
     const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    let canonicalEventUrl = `${baseUrl}/event/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Événement & Fanamby',
       badge: 'Hetsika Kanto',
@@ -1130,6 +1151,7 @@ export class DeeplinkController {
         });
 
         if (event) {
+          canonicalEventUrl = `${baseUrl}/event/${encodeURIComponent(event.slug || event.id || id)}`;
           const eventTitle = event.titleFr || event.titleMg;
           const dateLabel = event.startDate
             ? new Date(event.startDate).toLocaleDateString('fr-FR', {
@@ -1160,20 +1182,18 @@ export class DeeplinkController {
       }
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `event/${id}`,
-        fullQueryString: qs,
-        title: content.title
-          ? `${content.title} — Kanto MG`
-          : 'Événement Culturel — Kanto MG',
-        description:
-          content.textFr ||
-          'Découvrez cet événement culturel sur l’application Kanto MG.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `event/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: canonicalEventUrl,
+      title: content.title
+        ? `${content.title} — Kanto MG`
+        : 'Événement Culturel — Kanto MG',
+      description:
+        content.textFr ||
+        'Découvrez cet événement culturel sur l’application Kanto MG.',
+      content,
+    });
   }
 
   // ─── 13. Page de Téléchargement Officielle (/download) ─────────────────────
@@ -1193,17 +1213,15 @@ export class DeeplinkController {
       metaInfo: 'Disponible sur Android & iOS',
     };
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: 'download',
-        fullQueryString: qs,
-        title: "Télécharger l'application Kanto MG",
-        description:
-          'Installez Kanto MG sur votre smartphone pour explorer la culture et la sagesse malgaches.',
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: 'download',
+      fullQueryString: qs,
+      canonicalUrl: `${getPublicPortalBaseUrl()}/download`,
+      title: "Télécharger l'application Kanto MG",
+      description:
+        'Installez Kanto MG sur votre smartphone pour explorer la culture et la sagesse malgaches.',
+      content,
+    });
   }
 
   // ─── 14. Parrainage & Invitations Personnelles (/invite/:code, /parrainage/:code) ────
@@ -1278,16 +1296,15 @@ export class DeeplinkController {
         : undefined,
     };
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(
-      renderDeeplinkGatewayPage({
-        path: `referral?code=${encodeURIComponent(code)}`,
-        fullQueryString: qs,
-        title: `Rejoignez ${referrerName} sur Kanto MG (Code : ${code})`,
-        description: `${referrerName} vous parraine sur Kanto MG. Découvrez proverbes, contes, sagesses et gagnez vos récompenses de bienvenue.`,
-        content,
-      }),
-    );
+    this.sendGatewayPage(res, {
+      path: `referral?code=${encodeURIComponent(code)}`,
+      fullQueryString: qs,
+      canonicalUrl: `${getPublicPortalBaseUrl()}/invite/${encodeURIComponent(code)}`,
+      noindex: true,
+      title: `Rejoignez ${referrerName} sur Kanto MG (Code : ${code})`,
+      description: `${referrerName} vous parraine sur Kanto MG. Découvrez proverbes, contes, sagesses et gagnez vos récompenses de bienvenue.`,
+      content,
+    });
   }
 }
 

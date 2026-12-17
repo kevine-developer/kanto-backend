@@ -10,6 +10,14 @@
  * 5. Respect strict de la charte visuelle Terre & Encre de Kanto MG.
  */
 
+import {
+  getPublicPortalBaseUrl,
+  KANTO_SOCIAL_IMAGE_HEIGHT,
+  KANTO_SOCIAL_IMAGE_PATH,
+  KANTO_SOCIAL_IMAGE_WIDTH,
+  renderSeoHeadTags,
+} from '../../common/web/seo-meta.util.js';
+
 export interface DeeplinkContentDetails {
   categoryLabel?: string;
   badge?: string;
@@ -36,11 +44,13 @@ export interface DeeplinkGatewayOptions {
   description?: string;
   content?: DeeplinkContentDetails;
   canonicalUrl?: string;
+  noindex?: boolean;
 }
 
 export function renderDeeplinkGatewayPage(
   options: DeeplinkGatewayOptions,
 ): string {
+  const baseUrl = getPublicPortalBaseUrl();
   const cleanPath = options.path.replace(/^\/+/, '');
   const qs = options.fullQueryString
     ? options.fullQueryString.startsWith('?')
@@ -49,14 +59,13 @@ export function renderDeeplinkGatewayPage(
     : '';
 
   const nativeSchemeUrl = `kantomg://${cleanPath}${qs}`;
-  const canonicalUrl =
-    options.canonicalUrl || `https://app-kanto.gastsar.fr/${cleanPath}${qs}`;
+  const canonicalUrl = options.canonicalUrl || `${baseUrl}/${cleanPath}`;
   const isDownloadGateway =
     cleanPath.toLowerCase() === 'download' || cleanPath.toLowerCase() === 'app';
   const targetWithQuery = `${cleanPath}${qs}`;
   const downloadUrl = isDownloadGateway
-    ? 'https://app-kanto.gastsar.fr/beta#telechargement'
-    : `https://app-kanto.gastsar.fr/download?from=deeplink&target=${encodeURIComponent(targetWithQuery)}`;
+    ? `${baseUrl}/beta#telechargement`
+    : `${baseUrl}/download?from=deeplink&target=${encodeURIComponent(targetWithQuery)}`;
 
   const pageTitle =
     options.title || 'Kanto MG • Haisoratra sy Fahendrena Malagasy';
@@ -66,6 +75,74 @@ export function renderDeeplinkGatewayPage(
 
   const content = options.content || {};
   const isNotFound = content.isNotFound === true;
+  const shouldNoindex = isNotFound || Boolean(options.noindex);
+  const socialImageUrl = `${baseUrl}${KANTO_SOCIAL_IMAGE_PATH}`;
+
+  const seoHeadTags = renderSeoHeadTags({
+    title: pageTitle,
+    description: pageDescription,
+    canonicalUrl,
+    baseUrl,
+    ogType: isDownloadGateway ? 'website' : 'article',
+    twitterCard: 'summary_large_image',
+    imageUrl: socialImageUrl,
+    imageAlt: `${pageTitle} — Kanto MG`,
+    noindex: shouldNoindex,
+    nativeAppUrl: nativeSchemeUrl,
+  });
+
+  const creativeWork: Record<string, unknown> = {
+    '@type': isDownloadGateway ? 'WebPage' : 'CreativeWork',
+    name: pageTitle,
+    headline: pageTitle,
+    description: pageDescription,
+    inLanguage: ['mg', 'fr'],
+    publisher: {
+      '@type': 'Organization',
+      name: 'Kanto MG',
+      url: `${baseUrl}/`,
+      logo: {
+        '@type': 'ImageObject',
+        url: socialImageUrl,
+        width: KANTO_SOCIAL_IMAGE_WIDTH,
+        height: KANTO_SOCIAL_IMAGE_HEIGHT,
+      },
+    },
+    mainEntityOfPage: canonicalUrl,
+  };
+  if (content.author) {
+    creativeWork.author = { '@type': 'Person', name: content.author };
+  }
+
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Kanto MG',
+            item: `${baseUrl}/`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: content.categoryLabel || 'Patrimoine',
+            item: `${baseUrl}/`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: pageTitle,
+            item: canonicalUrl,
+          },
+        ],
+      },
+      creativeWork,
+    ],
+  };
 
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -73,86 +150,16 @@ export function renderDeeplinkGatewayPage(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(pageTitle)}</title>
-  <meta name="description" content="${escapeHtml(pageDescription)}">
   <meta name="theme-color" content="#0D0D0B">
 
-  <!-- Canonical & hreflang SEO -->
-  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
-  <link rel="alternate" hreflang="fr" href="${escapeHtml(canonicalUrl)}">
-  <link rel="alternate" hreflang="mg" href="${escapeHtml(canonicalUrl)}">
-  <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonicalUrl)}">
-
-  <!-- Open Graph / Réseaux sociaux & Messageries -->
-  <meta property="og:site_name" content="Kanto MG">
-  <meta property="og:type" content="article">
-  <meta property="og:title" content="${escapeHtml(pageTitle)}">
-  <meta property="og:description" content="${escapeHtml(pageDescription)}">
-  <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
-  <meta property="og:locale" content="fr_FR">
-  <meta property="og:locale:alternate" content="mg_MG">
-  <meta property="og:image" content="https://app-kanto.gastsar.fr/assets/images/icon.png">
-  <meta property="og:image:width" content="512">
-  <meta property="og:image:height" content="512">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:site" content="@KantoMG">
-  <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
-  <meta name="twitter:description" content="${escapeHtml(pageDescription)}">
-  <meta name="twitter:image" content="https://app-kanto.gastsar.fr/assets/images/icon.png">
+  ${seoHeadTags}
 
   <!-- Données structurées Schema.org JSON-LD -->
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-          {
-            "@type": "ListItem",
-            "position": 1,
-            "name": "Kanto MG",
-            "item": "https://app-kanto.gastsar.fr/"
-          },
-          {
-            "@type": "ListItem",
-            "position": 2,
-            "name": ${JSON.stringify(content.categoryLabel || 'Patrimoine')},
-            "item": "https://app-kanto.gastsar.fr/"
-          },
-          {
-            "@type": "ListItem",
-            "position": 3,
-            "name": ${JSON.stringify(pageTitle)},
-            "item": ${JSON.stringify(canonicalUrl)}
-          }
-        ]
-      },
-      {
-        "@type": "CreativeWork",
-        "name": ${JSON.stringify(pageTitle)},
-        "headline": ${JSON.stringify(pageTitle)},
-        "description": ${JSON.stringify(pageDescription)},
-        "inLanguage": ["mg", "fr"],
-        "publisher": {
-          "@type": "Organization",
-          "name": "Kanto MG",
-          "url": "https://app-kanto.gastsar.fr/",
-          "logo": {
-            "@type": "ImageObject",
-            "url": "https://app-kanto.gastsar.fr/logo.png"
-          }
-        },
-        ${content.author ? `"author": { "@type": "Person", "name": ${JSON.stringify(content.author)} },` : ''}
-        "mainEntityOfPage": ${JSON.stringify(canonicalUrl)}
-      }
-    ]
-  }
+  ${JSON.stringify(structuredData).replace(/</g, '\\u003c')}
   </script>
 
-  <!-- Favicon & Typographie -->
-  <link rel="icon" href="/favicon.ico">
+  <!-- Typographie -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -735,9 +742,10 @@ export function renderDeeplinkGatewayPage(
       var downloadUrl = ${JSON.stringify(downloadUrl).replace(/</g, '\\u003c')};
       var shouldAutoRedirect = ${isDownloadGateway ? 'false' : 'true'};
       var ua = navigator.userAgent || '';
+      var isCrawlerBot = /bot|googlebot|adsbot|bingbot|crawler|spider|robot|crawling|duckduckbot|slurp|baiduspider|yandex|facebookexternalhit|whatsapp|twitterbot|linkedinbot|telegrambot|discordbot|applebot|pinterest|lighthouse|pagespeed|chrome-lighthouse|headlesschrome/i.test(ua) || Boolean(navigator.webdriver);
       var isIos = /iPhone|iPad|iPod/i.test(ua);
       var isAndroid = /Android/i.test(ua);
-      var isMobile = isAndroid || isIos;
+      var isMobile = (isAndroid || isIos) && !isCrawlerBot;
       var isInAppOrThirdPartyIos = /CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|WhatsApp/i.test(ua);
 
       if (isMobile && nativeUrl) {

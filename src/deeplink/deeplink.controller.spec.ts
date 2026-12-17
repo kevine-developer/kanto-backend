@@ -133,9 +133,14 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
         'https://app-kanto.gastsar.fr/download?from=deeplink&amp;target=proverbe%2Fprov_123',
       );
       expect(sentHtml).toContain('var shouldAutoRedirect = true;');
+      expect(sentHtml).toContain('isCrawlerBot');
+      expect(sentHtml).toContain(
+        '<link rel="canonical" href="https://app-kanto.gastsar.fr/ohabolana/ny-fihavanana-tahaka-ny-ketsa">',
+      );
+      expect(sentHtml).toContain('max-image-preview:large');
     });
 
-    it('doit afficher une page propre si le proverbe est introuvable', async () => {
+    it('doit afficher une page propre 404 noindex si le proverbe est introuvable', async () => {
       prismaMock.malagasyItem.findFirst.mockImplementation(() =>
         Promise.resolve(null),
       );
@@ -143,8 +148,16 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
       mockReq.url = '/p/non_existant';
       await controller.handleProverb('non_existant', mockReq, mockRes);
 
+      expect(mockRes.status).toHaveBeenCalledWith(404);
+      expect(mockRes.setHeader).toHaveBeenCalledWith(
+        'X-Robots-Tag',
+        'noindex, nofollow',
+      );
       const sentHtml = mockRes.send.mock.calls[0][0];
       expect(sentHtml).toContain('Votoaty tsy hita na voafafa');
+      expect(sentHtml).toContain(
+        '<meta name="robots" content="noindex, nofollow">',
+      );
     });
   });
 
@@ -212,6 +225,10 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
       const sentHtml = mockRes.send.mock.calls[0][0];
       expect(sentHtml).toContain('Salon #SALON7');
       expect(sentHtml).toContain('kantomg://multiplayer?code=SALON7');
+      expect(mockRes.setHeader).toHaveBeenCalledWith(
+        'X-Robots-Tag',
+        'noindex, nofollow',
+      );
     });
 
     it('doit servir la page /download avec les informations de téléchargement', () => {

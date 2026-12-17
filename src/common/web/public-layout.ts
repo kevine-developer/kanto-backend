@@ -1283,7 +1283,7 @@ export function renderPublicFooter(options?: PublicFooterOptions): string {
   const isLanding = Boolean(options?.isLanding);
 
   const inscriptionHref = isLanding ? '#inscription' : '/#inscription';
-  const downloadHref = isLanding ? '#telechargement' : '/#telechargement';
+  const downloadHref = isLanding ? '#telechargement' : '/download';
   const cguHref = legalBaseUrl ? `${legalBaseUrl}/pages/terms` : '/pages/terms';
   const privacyHref = legalBaseUrl
     ? `${legalBaseUrl}/pages/privacy`

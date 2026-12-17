@@ -13,6 +13,13 @@
 import { BETA_LANDING_CSS } from './beta-landing.styles.js';
 import { renderBetaLandingBody } from './beta-landing.content.js';
 import { PUBLIC_THEME_INIT_SCRIPT } from '../../common/web/public-layout.js';
+import {
+  getPublicPortalBaseUrl,
+  KANTO_SOCIAL_IMAGE_HEIGHT,
+  KANTO_SOCIAL_IMAGE_PATH,
+  KANTO_SOCIAL_IMAGE_WIDTH,
+  renderSeoHeadTags,
+} from '../../common/web/seo-meta.util.js';
 
 export interface BetaLandingPageOptions {
   initialRegistered?: boolean;
@@ -24,6 +31,8 @@ export interface BetaLandingPageOptions {
   initialEmail?: string;
   unsubscribeToken?: string;
   supportEmail?: string;
+  canonicalPath?: '/' | '/download';
+  noindex?: boolean;
 }
 
 export function renderBetaLandingPage(
@@ -46,11 +55,26 @@ export function renderBetaLandingPage(
   const fromDeeplink = Boolean(options?.fromDeeplink);
   const safeTargetPath = sanitizeDeepLinkTargetPath(options?.targetPath);
 
-  const legalBaseUrl =
-    process.env.NATIVE_APP_URL ||
-    process.env.PUBLIC_WEB_URL ||
-    process.env.APP_URL ||
-    'https://app-kanto.gastsar.fr';
+  const legalBaseUrl = getPublicPortalBaseUrl();
+  const isDownloadMode =
+    initialTab === 'download' || options?.canonicalPath === '/download';
+  const canonicalUrl = isDownloadMode
+    ? `${legalBaseUrl}/download`
+    : `${legalBaseUrl}/`;
+  const shouldNoindex = Boolean(
+    options?.noindex ||
+    fromDeeplink ||
+    initialTab === 'unsubscribe' ||
+    initialTab === 'already_registered',
+  );
+
+  const seoTitle = isDownloadMode
+    ? 'Télécharger Kanto MG — Application Android & iOS'
+    : 'Kanto MG — Apprendre le malgache, contes et proverbes';
+  const seoDescription = isDownloadMode
+    ? 'Installez Kanto MG sur Google Play (Android) et TestFlight (iOS) : explorez proverbes Ohabolana, contes Angano, Kabary et quiz sur Madagascar, sans publicité.'
+    : 'Explorez la langue et la culture malgaches sur Kanto MG : proverbes (Ohabolana), contes (Angano), Kabary, poésies et quiz gratuits sur Android et iOS.';
+  const socialImageUrl = `${legalBaseUrl}${KANTO_SOCIAL_IMAGE_PATH}`;
 
   const bodyHtml = renderBetaLandingBody({
     legalBaseUrl,
@@ -65,97 +89,138 @@ export function renderBetaLandingPage(
     currentYear,
   });
 
+  const seoHeadTags = renderSeoHeadTags({
+    title: seoTitle,
+    description: seoDescription,
+    canonicalUrl,
+    baseUrl: legalBaseUrl,
+    ogType: 'website',
+    twitterCard: 'summary_large_image',
+    imageUrl: socialImageUrl,
+    imageAlt:
+      'Kanto MG — Langue, contes, proverbes et patrimoine de Madagascar',
+    noindex: shouldNoindex,
+  });
+
+  const structuredDataGraph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${legalBaseUrl}/#website`,
+        url: `${legalBaseUrl}/`,
+        name: 'Kanto MG',
+        alternateName: 'Kanto — Patrimoine et langue malgaches',
+        description:
+          'Portail officiel Kanto MG : valorisation de la langue, de la littérature orale, des contes et de la culture malgaches.',
+        inLanguage: ['fr-FR', 'mg-MG'],
+      },
+      {
+        '@type': 'Organization',
+        '@id': `${legalBaseUrl}/#organization`,
+        name: 'Kanto MG',
+        url: `${legalBaseUrl}/`,
+        logo: {
+          '@type': 'ImageObject',
+          url: socialImageUrl,
+          width: KANTO_SOCIAL_IMAGE_WIDTH,
+          height: KANTO_SOCIAL_IMAGE_HEIGHT,
+        },
+        contactPoint: {
+          '@type': 'ContactPoint',
+          email: supportEmail,
+          contactType: 'customer support',
+          availableLanguage: ['French', 'Malagasy'],
+        },
+      },
+      {
+        '@type': 'SoftwareApplication',
+        '@id': `${legalBaseUrl}/#app`,
+        name: 'Kanto MG',
+        operatingSystem: 'Android 9+, iOS 15+',
+        applicationCategory: 'EducationalApplication',
+        applicationSubCategory: 'Culture, Langues & Patrimoine',
+        inLanguage: ['fr', 'mg'],
+        isAccessibleForFree: true,
+        image: socialImageUrl,
+        url: `${legalBaseUrl}/download`,
+        downloadUrl: `${legalBaseUrl}/download`,
+        installUrl: `${legalBaseUrl}/download`,
+        description: seoDescription,
+        featureList:
+          'Proverbes malgaches (Ohabolana), Contes (Angano), Art oratoire (Kabary), Poésies (Tononkalo), Vocabulaire (Raki-teny), Histoire et quiz civiques de Madagascar.',
+        publisher: { '@id': `${legalBaseUrl}/#organization` },
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'EUR',
+        },
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${legalBaseUrl}/#faq`,
+        mainEntity: [
+          {
+            '@type': 'Question',
+            name: "L'accès iOS TestFlight est-il immédiat après l'inscription ?",
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: "Non : l'envoi du formulaire enregistre votre candidature iOS. Vous recevrez ensuite l'invitation officielle Apple TestFlight par e-mail dès que votre identifiant Apple aura été ajouté à la liste des testeurs.",
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'Comment rejoindre la bêta sur Android sans formulaire ?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: "Pour Android, l'accès passe directement par le Google Group officiel Kanto puis par la validation sur Google Play, en utilisant la même adresse Google sur les deux étapes.",
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'Le programme de test est-il gratuit et utilisable hors-ligne ?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: "Oui, Kanto MG est 100 % gratuit pendant le programme bêta et fonctionne sans publicité. Le mode hors connexion est actuellement disponible de manière partielle sur certains contenus déjà chargés et continue d'être stabilisé ; une connexion Internet reste nécessaire pour le reste de l'application.",
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'Comment mes données personnelles sont-elles protégées ?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: "Votre adresse e-mail est chiffrée au repos (AES-256-GCM) et utilisée uniquement pour gérer votre accès TestFlight. Aucune donnée n'est vendue ou transmise à des régies publicitaires, et vous pouvez vous désinscrire à tout moment.",
+            },
+          },
+          {
+            '@type': 'Question',
+            name: "Que trouve-t-on dans l'application Kanto MG ?",
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: "Kanto MG rassemble des proverbes malgaches (Ohabolana), des contes (Angano), l'art oratoire (Kabary), la poésie (Tononkalo), des citations, du vocabulaire (Raki-teny), l'histoire de Madagascar et des quiz culturels bilingues (malgache et français).",
+            },
+          },
+        ],
+      },
+    ],
+  };
+
   return `<!DOCTYPE html>
 <html lang="fr" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kanto MG • La culture malgache, autrement | Patrimoine, Langue &amp; Contes</title>
-  <meta name="description" content="Portail officiel Kanto MG : sanctuaire contemporain de la culture malgache. Explorez les contes (Angano), proverbes ancestraux (Ohabolana), l'art oratoire (Kabary), la poésie et la langue malgache. Téléchargez sur Android et iOS.">
-  <meta name="keywords" content="kanto mg, culture malgache, langue malgache, angano, ohabolana, kabary, tononkalo, madagascar, proverbes malgaches, contes malgaches, dictionnaire malgache, fihavanana">
+  <title>${escapeHtml(seoTitle)}</title>
   <meta name="theme-color" content="#0D0D0B">
 
-  <!-- Canonical & hreflang SEO -->
-  <link rel="canonical" href="${legalBaseUrl}/">
-  <link rel="alternate" hreflang="fr" href="${legalBaseUrl}/">
-  <link rel="alternate" hreflang="mg" href="${legalBaseUrl}/">
-  <link rel="alternate" hreflang="x-default" href="${legalBaseUrl}/">
-
-  <!-- Open Graph / Réseaux sociaux -->
-  <meta property="og:site_name" content="Kanto MG">
-  <meta property="og:url" content="${legalBaseUrl}/">
-  <meta property="og:title" content="Kanto MG • La culture malgache, autrement">
-  <meta property="og:description" content="Portail officiel Kanto MG : sanctuaire contemporain dédié au patrimoine, aux contes (Angano), proverbes ancestraux (Ohabolana) et à la langue de Madagascar.">
-  <meta property="og:type" content="website">
-  <meta property="og:locale" content="fr_FR">
-  <meta property="og:locale:alternate" content="mg_MG">
-  <meta property="og:image" content="${legalBaseUrl}/assets/images/icon.png">
-  <meta property="og:image:width" content="512">
-  <meta property="og:image:height" content="512">
-  <meta property="og:image:alt" content="Kanto MG — Patrimoine et culture malgaches">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:site" content="@KantoMG">
-  <meta name="twitter:title" content="Kanto MG • La culture malgache, autrement">
-  <meta name="twitter:description" content="Explorez les trésors de Madagascar sur Kanto MG : contes, proverbes, kabary et langue vivante. Téléchargez sur Android et iOS.">
-  <meta name="twitter:image" content="${legalBaseUrl}/assets/images/icon.png">
+  ${seoHeadTags}
 
   <!-- Données structurées Schema.org JSON-LD -->
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "WebSite",
-        "@id": "${legalBaseUrl}/#website",
-        "url": "${legalBaseUrl}/",
-        "name": "Kanto MG",
-        "description": "Portail officiel Kanto MG : valorisation du patrimoine, de la littérature et de la langue malgache.",
-        "inLanguage": ["fr-FR", "mg-MG"]
-      },
-      {
-        "@type": "Organization",
-        "@id": "${legalBaseUrl}/#organization",
-        "name": "Kanto MG",
-        "url": "${legalBaseUrl}/",
-        "logo": {
-          "@type": "ImageObject",
-          "url": "${legalBaseUrl}/logo.png",
-          "width": 180,
-          "height": 180
-        },
-        "contactPoint": {
-          "@type": "ContactPoint",
-          "email": "${supportEmail}",
-          "contactType": "customer support"
-        }
-      },
-      {
-        "@type": "MobileApplication",
-        "@id": "${legalBaseUrl}/#app",
-        "name": "Kanto MG",
-        "operatingSystem": "Android, iOS",
-        "applicationCategory": "EducationalApplication",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "EUR"
-        },
-        "aggregateRating": {
-          "@type": "AggregateRating",
-          "ratingValue": "5.0",
-          "ratingCount": "128",
-          "bestRating": "5",
-          "worstRating": "1"
-        }
-      }
-    ]
-  }
+  ${JSON.stringify(structuredDataGraph).replace(/</g, '\\u003c')}
   </script>
 
-  <!-- Favicon & Typographies éditoriales d'exception -->
-  <link rel="icon" href="/favicon.ico">
+  <!-- Typographies éditoriales -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500;1,6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">

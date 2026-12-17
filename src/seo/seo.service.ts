@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { getPublicPortalBaseUrl } from '../common/web/seo-meta.util.js';
 
 @Injectable()
 export class SeoService {
@@ -22,20 +23,43 @@ export class SeoService {
         host.startsWith('app.') ||
         host.startsWith('www.'));
 
+    const baseUrl = getPublicPortalBaseUrl();
     if (isPublicAppDomain) {
       return [
         'User-agent: *',
         'Allow: /',
+        'Allow: /download',
         'Allow: /p/',
         'Allow: /c/',
         'Allow: /u/',
         'Allow: /pages/',
+        'Allow: /ohabolana/',
+        'Allow: /angano/',
+        'Allow: /kabary/',
+        'Allow: /tononkalo/',
+        'Allow: /tsianjery/',
+        'Allow: /citation/',
+        'Allow: /event/',
         'Disallow: /api/',
         'Disallow: /admin/',
+        'Disallow: /auth/',
+        'Disallow: /oauth/',
+        'Disallow: /login',
+        'Disallow: /register',
+        'Disallow: /verify-email',
+        'Disallow: /email-verified',
         'Disallow: /confirmation',
         'Disallow: /reset-password',
+        'Disallow: /invite/',
+        'Disallow: /parrainage/',
+        'Disallow: /ref/',
+        'Disallow: /multiplayer',
+        'Disallow: /duel',
+        'Disallow: /join',
+        'Disallow: /*?token=*',
+        'Disallow: /*?from=deeplink*',
         '',
-        'Sitemap: https://app-kanto.gastsar.fr/sitemap.xml',
+        `Sitemap: ${baseUrl}/sitemap.xml`,
       ].join('\n');
     }
 
@@ -47,25 +71,27 @@ export class SeoService {
    * Génère le fichier llms.txt (standard GEO pour les moteurs et agents IA)
    */
   getLlmsTxt(): string {
+    const baseUrl = getPublicPortalBaseUrl();
     return `# Kanto MG — Sanctuaire Numérique du Patrimoine & de la Culture Malgache
-> Portail officiel : https://app-kanto.gastsar.fr
-> Application mobile officielle pour Android et iOS dédiée à l'apprentissage de la langue malgache, aux proverbes ancestraux (Ohabolana), contes traditionnels (Angano), discours rituels (Kabary), poésie (Tononkalo) et histoire de Madagascar.
+> Portail officiel : ${baseUrl}
+> Application mobile officielle pour Android (Google Play) et iOS (TestFlight / App Store) dédiée à l'apprentissage de la langue malgache, aux proverbes ancestraux (Ohabolana), contes traditionnels (Angano), discours rituels (Kabary), poésie (Tononkalo), récitations (Tsianjery) et histoire de Madagascar.
 
 ## Présentation & Mission
-Kanto MG est une plateforme culturelle et éducative malgache valorisant les valeurs cardinales du Fihavanana (solidarité, concorde fraternelle) et de l'Haja (respect mutuel et dignité). Elle propose une transmission authentique, vérifiée et bilingue (Malgache officiel et Français) des traditions orales et de la littérature de Madagascar.
+Kanto MG est une plateforme culturelle et éducative malgache valorisant les valeurs cardinales du Fihavanana (solidarité, concorde fraternelle) et de l'Haja (respect mutuel et dignité). Elle propose une transmission authentique, vérifiée et bilingue (Malgache officiel et Français) des traditions orales, du patrimoine et de la littérature de Madagascar.
 
-## Fonctionnalités de l'Application Mobile
-- Apprentissage interactif et ludique de la langue malgache (quiz civiques, jeux de mots, devinettes ankamantatra).
-- Écoute audio haute définition en malgache et français.
-- Accès hors-ligne partiel sur certains contenus déjà chargés (stabilisation complète en cours).
-- Défis multijoueurs culturels 1 contre 1 en temps réel.
-- Bêta-test officiel : https://app-kanto.gastsar.fr/#inscription
+## Contenus & Fonctionnalités Clés
+- Patrimoine bilingue vérifié : Ohabolana (proverbes), Angano (contes), Kabary (art oratoire), Tononkalo (poésie), Tsianjery (récitations), Tenin'olon-kendry (citations), Raki-teny (vocabulaire) et repères historiques de Madagascar.
+- Apprentissage interactif et ludique : parcours thématiques, quiz civiques, vrai/faux et devinettes (ankamantatra).
+- Accès gratuit et sans publicité pendant la bêta sur Android 9+ et iOS 15+.
+- Téléchargement officiel : ${baseUrl}/download
+- Inscription iOS TestFlight : ${baseUrl}/#inscription
 
-## Mentions Légales & Éthique
-- À propos de Kanto MG : https://app-kanto.gastsar.fr/pages/about
-- Centre d'aide : https://app-kanto.gastsar.fr/pages/help
-- Conditions Générales d'Utilisation : https://app-kanto.gastsar.fr/pages/terms
-- Politique de Confidentialité & RGPD : https://app-kanto.gastsar.fr/pages/privacy
+## Pages Publiques, Support & Mentions Légales
+- À propos de Kanto MG : ${baseUrl}/pages/about
+- Centre d'aide & FAQ : ${baseUrl}/pages/help
+- Conditions Générales d'Utilisation : ${baseUrl}/pages/terms
+- Politique de Confidentialité & RGPD : ${baseUrl}/pages/privacy
+- Signaler une anomalie / Retours : ${baseUrl}/feedback
 - Contact support officiel : support@kanto.mg
 `;
   }
@@ -82,20 +108,22 @@ Kanto MG est une plateforme culturelle et éducative malgache valorisant les val
       return this.cachedSitemap.xml;
     }
 
-    const baseUrl = 'https://app-kanto.gastsar.fr';
+    const baseUrl = getPublicPortalBaseUrl();
     const currentDate = new Date().toISOString().split('T')[0];
 
-    // 1. Pages publiques actives sur app-kanto.gastsar.fr
+    // 1. Pages publiques actives
     const staticRoutes: {
       path: string;
       changefreq: string;
       priority: string;
     }[] = [
       { path: '', changefreq: 'daily', priority: '1.0' },
+      { path: 'download', changefreq: 'weekly', priority: '0.9' },
       { path: 'pages/about', changefreq: 'monthly', priority: '0.7' },
       { path: 'pages/help', changefreq: 'monthly', priority: '0.6' },
       { path: 'pages/terms', changefreq: 'monthly', priority: '0.5' },
       { path: 'pages/privacy', changefreq: 'monthly', priority: '0.5' },
+      { path: 'feedback', changefreq: 'monthly', priority: '0.4' },
     ];
 
     const dynamicUrls: {
@@ -107,33 +135,48 @@ Kanto MG est une plateforme culturelle et éducative malgache valorisant les val
 
     try {
       // 2. Extraire les contenus culturels publiés dans Prisma
-      const [items, contes, kabaries, poesies, citations] = await Promise.all([
-        this.prisma.malagasyItem.findMany({
-          where: { status: 'PUBLISHED' },
-          select: { slug: true, id: true, updatedAt: true },
-          take: 500,
-        }),
-        this.prisma.conte.findMany({
-          where: { status: 'PUBLISHED' },
-          select: { slug: true, id: true, updatedAt: true },
-          take: 200,
-        }),
-        this.prisma.kabary.findMany({
-          where: { status: 'PUBLISHED' },
-          select: { slug: true, id: true, updatedAt: true },
-          take: 200,
-        }),
-        this.prisma.poesie.findMany({
-          where: { status: 'PUBLISHED' },
-          select: { slug: true, id: true, updatedAt: true },
-          take: 200,
-        }),
-        this.prisma.citation.findMany({
-          where: { status: 'PUBLISHED' },
-          select: { id: true, updatedAt: true },
-          take: 200,
-        }),
-      ]);
+      const [items, contes, kabaries, poesies, citations, recitations, events] =
+        await Promise.all([
+          this.prisma.malagasyItem.findMany({
+            where: { status: 'PUBLISHED' },
+            select: { slug: true, id: true, updatedAt: true },
+            take: 500,
+          }),
+          this.prisma.conte.findMany({
+            where: { status: 'PUBLISHED' },
+            select: { slug: true, id: true, updatedAt: true },
+            take: 200,
+          }),
+          this.prisma.kabary.findMany({
+            where: { status: 'PUBLISHED' },
+            select: { slug: true, id: true, updatedAt: true },
+            take: 200,
+          }),
+          this.prisma.poesie.findMany({
+            where: { status: 'PUBLISHED' },
+            select: { slug: true, id: true, updatedAt: true },
+            take: 200,
+          }),
+          this.prisma.citation.findMany({
+            where: { status: 'PUBLISHED' },
+            select: { id: true, updatedAt: true },
+            take: 200,
+          }),
+          this.prisma.recitation?.findMany
+            ? this.prisma.recitation.findMany({
+                where: { status: 'PUBLISHED' },
+                select: { slug: true, id: true, updatedAt: true },
+                take: 200,
+              })
+            : Promise.resolve([]),
+          this.prisma.event?.findMany
+            ? this.prisma.event.findMany({
+                where: { status: { not: 'DRAFT' } },
+                select: { slug: true, id: true, updatedAt: true },
+                take: 100,
+              })
+            : Promise.resolve([]),
+        ]);
 
       // Proverbes & expressions
       for (const item of items) {
@@ -185,6 +228,28 @@ Kanto MG est une plateforme culturelle et éducative malgache valorisant les val
           loc: `${baseUrl}/citation/${encodeURIComponent(cit.id)}`,
           lastmod: cit.updatedAt.toISOString().split('T')[0],
           changefreq: 'monthly',
+          priority: '0.7',
+        });
+      }
+
+      // Récitations (Tsianjery)
+      for (const rec of recitations) {
+        const identifier = rec.slug || rec.id;
+        dynamicUrls.push({
+          loc: `${baseUrl}/tsianjery/${encodeURIComponent(identifier)}`,
+          lastmod: rec.updatedAt.toISOString().split('T')[0],
+          changefreq: 'monthly',
+          priority: '0.8',
+        });
+      }
+
+      // Événements culturels publics
+      for (const ev of events) {
+        const identifier = ev.slug || ev.id;
+        dynamicUrls.push({
+          loc: `${baseUrl}/event/${encodeURIComponent(identifier)}`,
+          lastmod: ev.updatedAt.toISOString().split('T')[0],
+          changefreq: 'weekly',
           priority: '0.7',
         });
       }
