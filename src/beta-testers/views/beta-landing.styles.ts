@@ -134,14 +134,6 @@ export const BETA_LANDING_CSS = `
     background: var(--color-accent);
   }
 
-  .editorial-counter {
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: var(--color-ink-subtle);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
   .editorial-title {
     font-family: var(--font-serif);
     font-size: clamp(2.1rem, 5.2vw, 3.35rem);

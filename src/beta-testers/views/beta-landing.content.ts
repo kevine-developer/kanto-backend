@@ -13,7 +13,6 @@ import {
 export interface BetaLandingContentOptions {
   legalBaseUrl: string;
   supportEmail: string;
-  countBadgeText: string;
   initialTab: string;
   isRegistered: boolean;
   emailVal: string;
@@ -28,7 +27,6 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
   const {
     legalBaseUrl,
     supportEmail,
-    countBadgeText,
     initialTab,
     emailVal,
     errorVal,
@@ -49,7 +47,6 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
         <div class="editorial-manifesto">
           <div class="editorial-kicker-row">
             <span class="editorial-kicker">Programme d’accès anticipé &bull; Bêta</span>
-            <span class="editorial-counter" id="header-tester-count">${countBadgeText}</span>
           </div>
 
           <h1 id="hero-title" class="editorial-title">

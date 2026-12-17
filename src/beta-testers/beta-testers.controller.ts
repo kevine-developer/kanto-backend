@@ -133,19 +133,16 @@ export class BetaTestersController {
       from === 'deeplink' ||
       Boolean(target);
 
-    const [testerCount, config] = await Promise.all([
-      this.betaTestersService.getPublicTesterCount(),
+    const config =
       typeof this.betaTestersService.getAutomationConfig === 'function'
-        ? this.betaTestersService.getAutomationConfig().catch(() => null)
-        : Promise.resolve(null),
-    ]);
+        ? await this.betaTestersService.getAutomationConfig().catch(() => null)
+        : null;
     const supportEmail =
       config?.supportEmail || process.env.SUPPORT_EMAIL || 'support@kanto.mg';
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(
       renderBetaLandingPage({
-        testerCount,
         supportEmail,
         fromDeeplink: from === 'deeplink' || Boolean(target),
         targetPath: target,
@@ -210,19 +207,18 @@ export class BetaTestersController {
       req.headers['content-type']?.includes('application/json');
 
     if (acceptsHtml && !isJson) {
-      const [testerCount, config] = await Promise.all([
-        this.betaTestersService.getPublicTesterCount(),
+      const config =
         typeof this.betaTestersService.getAutomationConfig === 'function'
-          ? this.betaTestersService.getAutomationConfig().catch(() => null)
-          : Promise.resolve(null),
-      ]);
+          ? await this.betaTestersService
+              .getAutomationConfig()
+              .catch(() => null)
+          : null;
       const supportEmail =
         config?.supportEmail || process.env.SUPPORT_EMAIL || 'support@kanto.mg';
 
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(
         renderBetaLandingPage({
-          testerCount,
           supportEmail,
           initialRegistered: result.success && !result.alreadyRegistered,
           registeredEmail: dto.email,

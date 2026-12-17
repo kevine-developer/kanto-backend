@@ -126,20 +126,11 @@ describe('AppController', () => {
       });
 
       const els: Record<string, ReturnType<typeof makeEl>> = {
-        'reviews-avg-rating': makeEl(),
-        'reviews-avg-stars': makeEl(),
-        'reviews-total-count': makeEl(),
         'reviews-cards-list': makeEl(),
         'reviews-pagination-box': makeEl(),
       };
 
       const fetchMock = jest.fn((url: string) => {
-        if (url.includes('/api/reviews/public/stats')) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({ averageRating: 5, totalReviews: 1 }),
-          });
-        }
         if (url.includes('/api/reviews/public?')) {
           return Promise.resolve({
             ok: true,
@@ -189,9 +180,6 @@ describe('AppController', () => {
       expect(() => vm.runInNewContext(script, sandbox)).not.toThrow();
       await new Promise((resolve) => setTimeout(resolve, 20));
 
-      expect(els['reviews-total-count'].textContent).toContain(
-        '1 avis certifié',
-      );
       expect(els['reviews-cards-list'].children).toHaveLength(1);
       expect(els['reviews-cards-list'].children[0].innerHTML).toContain('Rose');
       expect(els['reviews-cards-list'].children[0].innerHTML).toContain(

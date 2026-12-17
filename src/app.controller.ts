@@ -106,19 +106,6 @@ export class AppController {
         host.includes('beta-kanto') ||
         host.startsWith('app.'))
     ) {
-      let testerCount = 0;
-      try {
-        if (this.betaTestersService) {
-          testerCount = await this.betaTestersService.getPublicTesterCount();
-        } else if (this.prisma) {
-          testerCount = await this.prisma.betaTester.count({
-            where: { status: { not: 'REJECTED' } },
-          });
-        }
-      } catch {
-        testerCount = 0;
-      }
-
       // Interception sécurisée si des query params sont arrivés par GET
       const queryEmail = (req?.query?.email as string)?.trim()?.toLowerCase();
       const queryFullName = (req?.query?.fullName as string)?.trim();
@@ -160,7 +147,6 @@ export class AppController {
       res!.setHeader('Content-Type', 'text/html; charset=utf-8');
       res!.send(
         renderBetaLandingPage({
-          testerCount,
           initialRegistered,
           registeredEmail,
         }),

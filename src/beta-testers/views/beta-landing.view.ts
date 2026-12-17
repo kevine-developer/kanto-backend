@@ -15,7 +15,6 @@ import { renderBetaLandingBody } from './beta-landing.content.js';
 import { PUBLIC_THEME_INIT_SCRIPT } from '../../common/web/public-layout.js';
 
 export interface BetaLandingPageOptions {
-  testerCount?: number;
   initialRegistered?: boolean;
   registeredEmail?: string;
   errorMessage?: string;
@@ -33,8 +32,6 @@ export function renderBetaLandingPage(
   const currentYear = new Date().getFullYear();
   const supportEmail =
     options?.supportEmail || process.env.SUPPORT_EMAIL || 'contact@kanto.mg';
-  const count =
-    typeof options?.testerCount === 'number' ? options.testerCount : 0;
   const isRegistered = Boolean(options?.initialRegistered);
 
   const initialTab =
@@ -49,11 +46,6 @@ export function renderBetaLandingPage(
   const fromDeeplink = Boolean(options?.fromDeeplink);
   const safeTargetPath = sanitizeDeepLinkTargetPath(options?.targetPath);
 
-  const countBadgeText =
-    count > 0
-      ? `${count} testeur${count > 1 ? 's' : ''} pionnier${count > 1 ? 's' : ''}`
-      : 'Inscriptions ouvertes';
-
   const legalBaseUrl =
     process.env.NATIVE_APP_URL ||
     process.env.PUBLIC_WEB_URL ||
@@ -63,7 +55,6 @@ export function renderBetaLandingPage(
   const bodyHtml = renderBetaLandingBody({
     legalBaseUrl,
     supportEmail,
-    countBadgeText,
     initialTab,
     isRegistered,
     emailVal,
