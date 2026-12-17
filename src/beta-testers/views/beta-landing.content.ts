@@ -59,8 +59,8 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
 
           <ul class="editorial-highlights" aria-label="Repères du programme">
             <li>Gratuit &amp; sans publicité</li>
-            <li>Hors-ligne partiel</li>
-            <li>Données chiffrées (AES-256)</li>
+            <li>Bilingue Malgache &amp; Français</li>
+            <li>Android &amp; iOS &bull; Accès bêta ouvert</li>
           </ul>
         </div>
 
@@ -414,6 +414,15 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
             </summary>
             <div class="faq-body">
               <p>Votre adresse e-mail est chiffrée au repos (AES-256-GCM) et utilisée uniquement pour gérer votre accès TestFlight. Aucune donnée n'est vendue ou transmise à des régies publicitaires, et vous pouvez vous désinscrire à tout moment.</p>
+            </div>
+          </details>
+          <details class="faq-card">
+            <summary class="faq-summary">
+              <span>Que trouve-t-on dans l'application Kanto MG ?</span>
+              <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="faq-body">
+              <p>Kanto MG rassemble des proverbes malgaches (Ohabolana), des contes (Angano), l'art oratoire (Kabary), la poésie (Tononkalo), des citations, du vocabulaire (Raki-teny), l'histoire de Madagascar et des quiz culturels bilingues (malgache et français).</p>
             </div>
           </details>
         </div>

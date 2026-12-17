@@ -134,6 +134,14 @@ describe('BetaTestersController', () => {
       expect(res.send).toHaveBeenCalledWith(
         expect.stringContaining('support@kanto.mg'),
       );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '<link rel="canonical" href="https://app-kanto.gastsar.fr/feedback">',
+        ),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('"@type":"ContactPage"'),
+      );
     });
   });
 
@@ -196,6 +204,52 @@ describe('BetaTestersController', () => {
       expect(res.send).toHaveBeenCalledWith(
         expect.stringContaining('iOS TestFlight uniquement'),
       );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('"@type":"SoftwareApplication"'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('"@type":"FAQPage"'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.not.stringContaining('AggregateRating'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('max-image-preview:large'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('og:image:width" content="1024"'),
+      );
+    });
+
+    it('doit utiliser la canonique /download sur la page /download directe sans noindex', async () => {
+      const res = {
+        setHeader: jest.fn(),
+        send: jest.fn(),
+      } as unknown as Response;
+      const req = { path: '/download' } as unknown as Request;
+
+      await controller.getBetaLandingPage(
+        undefined,
+        undefined,
+        undefined,
+        res,
+        undefined,
+        undefined,
+        req,
+      );
+
+      expect(res.setHeader).not.toHaveBeenCalledWith(
+        'X-Robots-Tag',
+        'noindex, nofollow',
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '<link rel="canonical" href="https://app-kanto.gastsar.fr/download">',
+        ),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining('Télécharger Kanto MG'),
+      );
     });
 
     it('doit rediriger vers /feedback si le paramètre tab=feedback est passé', async () => {
@@ -236,8 +290,17 @@ describe('BetaTestersController', () => {
         req,
       );
 
+      expect(res.setHeader).toHaveBeenCalledWith(
+        'X-Robots-Tag',
+        'noindex, nofollow',
+      );
       expect(res.send).toHaveBeenCalledWith(
         expect.stringContaining('data-initial-tab="download"'),
+      );
+      expect(res.send).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '<meta name="robots" content="noindex, nofollow">',
+        ),
       );
       expect(res.send).toHaveBeenCalledWith(
         expect.stringContaining('deeplink-download-notice'),

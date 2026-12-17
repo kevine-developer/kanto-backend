@@ -12,6 +12,10 @@ import {
   renderPublicHeader,
   renderPublicReviewsSection,
 } from '../common/web/public-layout.js';
+import {
+  getPublicPortalBaseUrl,
+  renderSeoHeadTags,
+} from '../common/web/seo-meta.util.js';
 
 export const PAGE_FONT = `
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -790,11 +794,56 @@ export function pageShell(options: {
   const supportEmail =
     options.supportEmail || process.env.SUPPORT_EMAIL || 'support@kanto.mg';
   const bodyClass = hideHeader ? ' class="hide-header"' : '';
+  const baseUrl = getPublicPortalBaseUrl();
   const canonicalUrl =
     options.canonicalUrl ||
-    (options.slug
-      ? `https://app-kanto.gastsar.fr/pages/${options.slug}`
-      : 'https://app-kanto.gastsar.fr/');
+    (options.slug ? `${baseUrl}/pages/${options.slug}` : `${baseUrl}/`);
+  const pageDesc = description || `Kanto MG — ${pageTitle}`;
+  const seoHeadTags = renderSeoHeadTags({
+    title,
+    description: pageDesc,
+    canonicalUrl,
+    baseUrl,
+    ogType: 'website',
+    twitterCard: 'summary_large_image',
+    noindex: Boolean(hideHeader),
+  });
+
+  const webPageJsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Kanto MG',
+            item: `${baseUrl}/`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: pageTitle,
+            item: canonicalUrl,
+          },
+        ],
+      },
+      {
+        '@type': 'WebPage',
+        name: pageTitle,
+        headline: pageTitle,
+        description: pageDesc,
+        url: canonicalUrl,
+        inLanguage: 'fr-FR',
+        publisher: {
+          '@type': 'Organization',
+          name: 'Kanto MG',
+          url: `${baseUrl}/`,
+        },
+      },
+    ],
+  };
 
   return `<!DOCTYPE html>
 <html lang="fr" data-theme="dark">
@@ -802,67 +851,13 @@ export function pageShell(options: {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title}</title>
-  <meta name="description" content="${description || `Kanto — ${pageTitle}`}">
   <meta name="theme-color" content="#0D0D0B">
-  <link rel="icon" href="/favicon.ico">
 
-  <!-- Canonical & hreflang SEO -->
-  <link rel="canonical" href="${canonicalUrl}">
-  <link rel="alternate" hreflang="fr" href="${canonicalUrl}">
-  <link rel="alternate" hreflang="mg" href="${canonicalUrl}">
-  <link rel="alternate" hreflang="x-default" href="${canonicalUrl}">
-
-  <!-- Open Graph -->
-  <meta property="og:site_name" content="Kanto MG">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="${title}">
-  <meta property="og:description" content="${description || `Kanto — ${pageTitle}`}">
-  <meta property="og:url" content="${canonicalUrl}">
-  <meta property="og:locale" content="fr_FR">
-  <meta property="og:image" content="https://app-kanto.gastsar.fr/assets/images/icon.png">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="${title}">
-  <meta name="twitter:description" content="${description || `Kanto — ${pageTitle}`}">
-  <meta name="twitter:image" content="https://app-kanto.gastsar.fr/assets/images/icon.png">
+  ${seoHeadTags}
 
   <!-- Schema.org JSON-LD -->
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-          {
-            "@type": "ListItem",
-            "position": 1,
-            "name": "Kanto MG",
-            "item": "https://app-kanto.gastsar.fr/"
-          },
-          {
-            "@type": "ListItem",
-            "position": 2,
-            "name": ${JSON.stringify(pageTitle)},
-            "item": ${JSON.stringify(canonicalUrl)}
-          }
-        ]
-      },
-      {
-        "@type": "WebPage",
-        "name": ${JSON.stringify(pageTitle)},
-        "headline": ${JSON.stringify(pageTitle)},
-        "description": ${JSON.stringify(description || pageTitle)},
-        "url": ${JSON.stringify(canonicalUrl)},
-        "publisher": {
-          "@type": "Organization",
-          "name": "Kanto MG",
-          "url": "https://app-kanto.gastsar.fr/"
-        }
-      }
-    ]
-  }
+  ${JSON.stringify(webPageJsonLd).replace(/</g, '\\u003c')}
   </script>
 
   ${PAGE_FONT}

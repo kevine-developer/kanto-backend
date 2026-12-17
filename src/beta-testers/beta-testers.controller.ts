@@ -140,12 +140,26 @@ export class BetaTestersController {
     const supportEmail =
       config?.supportEmail || process.env.SUPPORT_EMAIL || 'support@kanto.mg';
 
+    const shouldNoindex = Boolean(
+      from === 'deeplink' ||
+        target ||
+        tab === 'unsubscribe' ||
+        tab === 'already_registered' ||
+        email ||
+        token,
+    );
+    if (shouldNoindex) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
+
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(
       renderBetaLandingPage({
         supportEmail,
         fromDeeplink: from === 'deeplink' || Boolean(target),
         targetPath: target,
+        canonicalPath: requestPath.endsWith('/download') ? '/download' : '/',
+        noindex: shouldNoindex,
         initialTab:
           tab === 'already_registered' ||
           tab === 'download' ||

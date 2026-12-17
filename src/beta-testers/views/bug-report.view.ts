@@ -20,6 +20,10 @@ import {
   renderPublicHeader,
   renderPublicReviewsSection,
 } from '../../common/web/public-layout.js';
+import {
+  getPublicPortalBaseUrl,
+  renderSeoHeadTags,
+} from '../../common/web/seo-meta.util.js';
 
 export interface BugReportPageOptions {
   initialType?: string;
@@ -51,28 +55,55 @@ export function renderBugReportPage(options?: BugReportPageOptions): string {
 
   const initialEmail = escapeHtml(options?.initialEmail || '');
 
-  const legalBaseUrl =
-    process.env.NATIVE_APP_URL ||
-    process.env.PUBLIC_WEB_URL ||
-    process.env.APP_URL ||
-    'https://app-kanto.gastsar.fr';
+  const legalBaseUrl = getPublicPortalBaseUrl();
+  const feedbackTitle = 'Signaler une anomalie & Retours — Kanto MG';
+  const feedbackDesc =
+    "Espace officiel de signalement technique et de retours pour l'application mobile Kanto MG sur Android et iOS.";
+  const canonicalFeedbackUrl = `${legalBaseUrl}/feedback`;
+  const hasPrefillQuery = Boolean(
+    options?.initialEmail || options?.initialType || options?.initialPlatform,
+  );
+
+  const seoHeadTags = renderSeoHeadTags({
+    title: feedbackTitle,
+    description: feedbackDesc,
+    canonicalUrl: canonicalFeedbackUrl,
+    baseUrl: legalBaseUrl,
+    ogType: 'website',
+    twitterCard: 'summary_large_image',
+    imageAlt: 'Kanto MG — Assistance et retours bêta-testeurs',
+    noindex: hasPrefillQuery,
+  });
+
+  const feedbackJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ContactPage',
+    name: feedbackTitle,
+    description: feedbackDesc,
+    url: canonicalFeedbackUrl,
+    publisher: {
+      '@type': 'Organization',
+      name: 'Kanto MG',
+      url: `${legalBaseUrl}/`,
+    },
+  };
 
   return `<!DOCTYPE html>
 <html lang="fr" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Signaler une anomalie • Kanto MG</title>
-  <meta name="description" content="Espace officiel de signalement technique et de retours pour l'application Kanto MG. Partagez vos observations pour perfectionner le sanctuaire culturel malgache.">
+  <title>${feedbackTitle}</title>
   <meta name="theme-color" content="#0D0D0B">
 
-  <!-- Open Graph -->
-  <meta property="og:title" content="Signaler une anomalie • Kanto MG">
-  <meta property="og:description" content="Transmettez vos observations techniques et suggestions pour l'application Kanto MG.">
-  <meta property="og:type" content="website">
+  ${seoHeadTags}
 
-  <!-- Favicon & Typographie -->
-  <link rel="icon" href="/favicon.ico">
+  <!-- Données structurées Schema.org JSON-LD -->
+  <script type="application/ld+json">
+  ${JSON.stringify(feedbackJsonLd).replace(/</g, '\\u003c')}
+  </script>
+
+  <!-- Typographie -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">

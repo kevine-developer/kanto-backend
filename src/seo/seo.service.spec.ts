@@ -68,8 +68,11 @@ describe('SeoService', () => {
       const robots = service.getRobotsTxt('app-kanto.gastsar.fr');
       expect(robots).toContain('User-agent: *');
       expect(robots).toContain('Allow: /');
+      expect(robots).toContain('Allow: /download');
       expect(robots).toContain('Disallow: /api/');
       expect(robots).toContain('Disallow: /admin/');
+      expect(robots).toContain('Disallow: /auth/');
+      expect(robots).toContain('Disallow: /invite/');
       expect(robots).toContain(
         'Sitemap: https://app-kanto.gastsar.fr/sitemap.xml',
       );
@@ -91,6 +94,8 @@ describe('SeoService', () => {
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
       );
       expect(xml).toContain('<loc>https://app-kanto.gastsar.fr/</loc>');
+      expect(xml).toContain('<loc>https://app-kanto.gastsar.fr/download</loc>');
+      expect(xml).toContain('<loc>https://app-kanto.gastsar.fr/feedback</loc>');
       expect(xml).toContain(
         '<loc>https://app-kanto.gastsar.fr/pages/about</loc>',
       );
