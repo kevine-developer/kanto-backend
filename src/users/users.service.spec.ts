@@ -394,7 +394,7 @@ describe('UsersService', () => {
       expect(result).toEqual([]);
     });
 
-    it('should include related content (item, citation, conte, kabary, poesie, recitation)', async () => {
+    it('should include related content (item, citation, conte, kabary, poesie, recitation, heritageEntry)', async () => {
       prismaMock.favorite.findMany.mockResolvedValue([]);
 
       await service.getMyFavorites('user-1');
@@ -408,6 +408,12 @@ describe('UsersService', () => {
             kabary: true,
             poesie: true,
             recitation: true,
+            heritageEntry: {
+              include: {
+                category: true,
+                translations: { where: { status: 'PUBLISHED' } },
+              },
+            },
           },
         }),
       );
