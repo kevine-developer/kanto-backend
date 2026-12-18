@@ -274,6 +274,55 @@ export class ContentSourceService {
       });
     }
 
+    // 7. Fiches Patrimoine & Atlas V2 (Royaumes, Régions, Grandes Figures, Symboles, Légendes)
+    if (!typeFilter || typeFilter === ContentSourceType.HERITAGE_ENTRY) {
+      const entries = await this.prisma.heritageEntry.findMany({
+        where: {
+          translations: {
+            some: {
+              status: 'PUBLISHED',
+              ...(search
+                ? { title: { contains: search, mode: 'insensitive' } }
+                : {}),
+            },
+          },
+        },
+        include: {
+          category: true,
+          translations: { where: { status: 'PUBLISHED' } },
+          sources: { take: 1, include: { source: true } },
+        },
+        orderBy: [{ orderIndex: 'asc' }, { updatedAt: 'desc' }],
+        take: 30,
+      });
+
+      entries.forEach((entry) => {
+        const fr = entry.translations.find((t) => t.locale === 'FR');
+        const mg = entry.translations.find((t) => t.locale === 'MG');
+        const main = fr || mg;
+        if (!main) return;
+        results.push({
+          id: entry.id,
+          sourceType: ContentSourceType.HERITAGE_ENTRY,
+          title: fr?.title || mg?.title || entry.slug,
+          titleMg: mg?.title,
+          imageUrl: entry.imageUrl || undefined,
+          period: entry.displayPeriod || entry.era || undefined,
+          categoryName:
+            entry.category?.titleFr || 'Patrimoine & Atlas Kanto',
+          summary: main.summary.slice(0, 140),
+          sourceRef:
+            entry.sources[0]?.source?.title ||
+            'Corpus documentaire Kanto MG',
+          metadata: {
+            slug: entry.slug,
+            epistemicStatus: entry.epistemicStatus,
+            entryType: entry.entryType,
+          },
+        });
+      });
+    }
+
     // Statistiques par type
     const types = [
       {
@@ -318,6 +367,13 @@ export class ContentSourceService {
           (r) => r.sourceType === ContentSourceType.MALAGASY_ITEM,
         ).length,
       },
+      {
+        type: ContentSourceType.HERITAGE_ENTRY,
+        label: 'Patrimoine & Atlas V2',
+        count: results.filter(
+          (r) => r.sourceType === ContentSourceType.HERITAGE_ENTRY,
+        ).length,
+      },
     ];
 
     return {
@@ -359,6 +415,8 @@ export class ContentSourceService {
         return this.suggestForHistoryDate(sourceId, format, difficulty);
       case ContentSourceType.MALAGASY_ITEM:
         return this.suggestForMalagasyItem(sourceId, format, difficulty);
+      case ContentSourceType.HERITAGE_ENTRY:
+        return this.suggestForHeritageEntry(sourceId, format, difficulty);
       default:
         throw new BadRequestException(
           `Type de source non pris en charge: ${sourceType}`,
@@ -929,6 +987,10 @@ export class ContentSourceService {
           historicalPeriod: dto.historicalPeriod,
           contentSourceType: dto.contentSourceType,
           contentSourceId: dto.contentSourceId,
+          heritageEntryId:
+            dto.contentSourceType === ContentSourceType.HERITAGE_ENTRY
+              ? dto.contentSourceId
+              : undefined,
           levelNumber: dto.levelNumber || 1,
           status: dto.status || 'PUBLISHED',
         },
@@ -967,6 +1029,10 @@ export class ContentSourceService {
           sourceReference: dto.sourceReference,
           contentSourceType: dto.contentSourceType,
           contentSourceId: dto.contentSourceId,
+          heritageEntryId:
+            dto.contentSourceType === ContentSourceType.HERITAGE_ENTRY
+              ? dto.contentSourceId
+              : undefined,
           levelNumber: dto.levelNumber || 1,
           historicalPeriod: dto.historicalPeriod,
           status: dto.status || 'PUBLISHED',
@@ -1002,6 +1068,10 @@ export class ContentSourceService {
           sourceReference: dto.sourceReference,
           contentSourceType: dto.contentSourceType,
           contentSourceId: dto.contentSourceId,
+          heritageEntryId:
+            dto.contentSourceType === ContentSourceType.HERITAGE_ENTRY
+              ? dto.contentSourceId
+              : undefined,
           status: dto.status || 'PUBLISHED',
         },
       });
@@ -1015,5 +1085,96 @@ export class ContentSourceService {
     }
 
     throw new BadRequestException(`Format de question inconnu: ${dto.format}`);
+  }
+
+  /**
+   * Suggestions calibrées et sourcées pour une fiche HeritageEntry V2
+   */
+  private async suggestForHeritageEntry(
+    id: string,
+    format: GameQuestionFormat,
+    difficulty: DifficultyLevel,
+  ): Promise<QuestionSuggestion[]> {
+    const entry = await this.prisma.heritageEntry.findUnique({
+      where: { id },
+      include: {
+        category: true,
+        translations: { where: { status: 'PUBLISHED' } },
+        sources: { include: { source: true } },
+      },
+    });
+    if (!entry) {
+      throw new NotFoundException(`Fiche patrimoniale introuvable: ${id}`);
+    }
+
+    const fr = entry.translations.find((t) => t.locale === 'FR');
+    const mg = entry.translations.find((t) => t.locale === 'MG');
+    const main = fr || mg;
+    if (!main) {
+      throw new BadRequestException(
+        'Publiez au moins une langue avant de générer des questions.',
+      );
+    }
+
+    const sourceLabel =
+      entry.sources[0]?.source?.title || 'Archives patrimoniales Kanto MG';
+    const others = await this.prisma.heritageEntry.findMany({
+      where: {
+        id: { not: entry.id },
+        categoryId: entry.categoryId,
+        translations: { some: { status: 'PUBLISHED' } },
+      },
+      include: { translations: { where: { status: 'PUBLISHED' } } },
+      take: 6,
+    });
+    const otherTitles = others
+      .map(
+        (o) =>
+          o.translations.find((t) => t.locale === main.locale)?.title ||
+          o.translations[0]?.title,
+      )
+      .filter((x): x is string => Boolean(x))
+      .slice(0, 3);
+
+    const suggestions: QuestionSuggestion[] = [];
+    if (format === GameQuestionFormat.TRUE_FALSE) {
+      suggestions.push({
+        format: GameQuestionFormat.TRUE_FALSE,
+        prompt: `${main.title} appartient au domaine « ${entry.category?.titleFr || 'Patrimoine de Madagascar'} »${entry.displayPeriod ? ` (${entry.displayPeriod})` : ''}.`,
+        promptMg: `${mg?.title || main.title} dia ao anatin'ny sokajy « ${entry.category?.titleMg || 'Vakoka Malagasy'} ».`,
+        isTrue: true,
+        explanation: fr?.summary || main.summary,
+        explanationMg: mg?.summary || main.summary,
+        difficulty,
+        category: 'symboles_identite',
+        imageUrl: entry.imageUrl || undefined,
+        sourceReference: sourceLabel,
+        historicalPeriod: entry.displayPeriod || entry.era || undefined,
+        contentSourceType: ContentSourceType.HERITAGE_ENTRY,
+        contentSourceId: entry.id,
+      });
+    } else if (otherTitles.length >= 2) {
+      const choices = [main.title, ...otherTitles].sort(
+        () => 0.5 - Math.random(),
+      );
+      suggestions.push({
+        format: GameQuestionFormat.SINGLE_CHOICE,
+        prompt: `À quel élément du patrimoine malgache correspond la description suivante : « ${main.summary.slice(0, 150)}... » ?`,
+        promptMg: `Iza amin'ireto no mifanaraka amin'ity famaritana ity : « ${(mg?.summary || main.summary).slice(0, 150)}... » ?`,
+        choices,
+        answerIndex: choices.indexOf(main.title),
+        explanation: fr?.summary || main.summary,
+        explanationMg: mg?.summary || main.summary,
+        difficulty,
+        category: 'symboles_identite',
+        imageUrl: entry.imageUrl || undefined,
+        sourceReference: sourceLabel,
+        historicalPeriod: entry.displayPeriod || entry.era || undefined,
+        contentSourceType: ContentSourceType.HERITAGE_ENTRY,
+        contentSourceId: entry.id,
+      });
+    }
+
+    return suggestions;
   }
 }

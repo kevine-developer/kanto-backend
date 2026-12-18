@@ -1,0 +1,101 @@
+// ============================================================
+// ENUMS — PATRIMOINE & ATLAS CULTUREL UNIFIÉ (Heritage V2)
+// ============================================================
+
+enum HeritagePole {
+  HISTORY_KINGDOMS   // Pôle A : Histoire & Royaumes de Madagascar
+  GREAT_FIGURES      // Pôle B : Grandes Figures & Personnalités
+  GEOGRAPHY_HERITAGE // Pôle C : Géographie, 23 Régions & Patrimoine naturel
+  SYMBOLS_IDENTITY   // Pôle D : Symboles, Identité nationale & Citoyenneté
+  MYTHS_LEGENDARY    // Pôle E : Mythes, Légendes & Traditions ancestrales
+}
+
+enum HeritageDisplayLayout {
+  TIMELINE  // Frise chronologique interactive
+  MAP       // Carte interactive Provinces / 23 Régions / Sites
+  MUSEUM    // Vitrine muséale (billets, symboles, armoiries, artefacts)
+  GRID      // Grille éditoriale
+  PORTRAIT  // Galerie biographique
+  NARRATIVE // Lecture immersive
+}
+
+enum HeritageEntryType {
+  KINGDOM
+  DYNASTY
+  SOVEREIGN
+  HISTORICAL_PLACE
+  PERSONALITY
+  PROVINCE
+  REGION
+  NATURAL_SITE
+  ENDEMIC_SPECIES
+  NATIONAL_SYMBOL
+  CONSTITUTION
+  INSTITUTION
+  HISTORICAL_DATE
+  BANKNOTE
+  PRESIDENT
+  MYTH
+  LEGEND
+  ORAL_TRADITION
+}
+
+enum EpistemicStatus {
+  HISTORICAL_FACT       // Fait historique sourcé et documenté
+  HISTORICAL_HYPOTHESIS // Hypothèse historiographique débattue
+  ORAL_TRADITION        // Tradition orale transmise (Lovantsofina)
+  LEGEND                // Récit légendaire populaire
+  ANCESTRAL_BELIEF      // Croyance ancestrale & cosmogonie
+}
+
+enum ContentLocale {
+  FR
+  MG
+}
+
+enum HeritageTranslationStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum HeritageRelationType {
+  PREDECESSOR
+  SUCCESSOR
+  DYNASTY_LINK
+  LOCATED_IN
+  ORIGIN_OF
+  CONTEMPORARY
+  RELATED_CONTE
+  RELATED_THEME
+}
+
+enum SourceType {
+  BOOK
+  ARCHIVE
+  CONSTITUTION
+  LAW
+  ACADEMIC_PAPER
+  ORAL_CORPUS
+  INSTITUTION
+  MUSEUM
+}
+
+enum SourceReliabilityTier {
+  PRIMARY_OFFICIAL
+  ACADEMIC_VERIFIED
+  CURATED_EDITORIAL
+  ORAL_ARCHIVE
+}
+
+enum TargetContentType {
+  HERITAGE_ENTRY
+  ITEM
+  CONTE
+  KABARY
+  POESIE
+  RECITATION
+  CITATION
+  LEARNING_LESSON
+}

@@ -624,6 +624,14 @@ export class UsersService {
         kabary: true,
         poesie: true,
         recitation: true,
+        heritageEntry: {
+          include: {
+            category: true,
+            translations: {
+              where: { status: 'PUBLISHED' },
+            },
+          },
+        },
       },
     });
 

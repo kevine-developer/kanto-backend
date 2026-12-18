@@ -22,13 +22,25 @@ model Theme {
 }
 
 model Region {
-  id          String   @id @default(cuid())
-  name        String   @unique // Ex: "Merina", "Betsimisaraka", "Sakalava", "Antandroy"
-  capital     String? // Ex: "Toamasina", "Toliara"
-  description String?  @db.Text
-  createdAt   DateTime @default(now())
+  id           String   @id @default(cuid())
+  name         String   @unique // Ex: "Analamanga", "Vakinankaratra", "Atsimo-Andrefana"
+  code         String?  @unique // Ex: "MG-ANALAMANGA"
+  slug         String?  @unique
+  capital      String? // Ex: "Antananarivo", "Toamasina", "Toliara"
+  provinceCode String? // Ex: "ANTANANARIVO", "FIANARANTSOA", "TOAMASINA", "MAHAJANGA", "TOLIARA", "ANTSIRANANA"
+  provinceName String?
+  districts    String[] @default([])
+  areaKm2      Int?
+  svgRegionId  String?
+  latitude     Float?
+  longitude    Float?
+  orderIndex   Int      @default(0)
+  description  String?  @db.Text
+  createdAt    DateTime @default(now())
 
-  variants DialectVariant[]
+  variants        DialectVariant[]
+  heritageEntries HeritageEntry[]
 
+  @@index([provinceCode, orderIndex])
   @@map("regions")
 }

@@ -26,6 +26,12 @@ model Favorite {
   recitationId String?
   recitation   Recitation? @relation(fields: [recitationId], references: [id], onDelete: Cascade)
 
+  heritageEntryId String?
+  heritageEntry   HeritageEntry? @relation(fields: [heritageEntryId], references: [id], onDelete: Cascade)
+
+  targetType TargetContentType?
+  targetId   String?
+
   createdAt DateTime @default(now())
 
   @@unique([userId, itemId])
@@ -34,7 +40,10 @@ model Favorite {
   @@unique([userId, kabaryId])
   @@unique([userId, poesieId])
   @@unique([userId, recitationId])
+  @@unique([userId, heritageEntryId])
+  @@unique([userId, targetType, targetId])
   @@index([userId])
+  @@index([targetType, targetId])
   @@map("favorites")
 }
 
@@ -64,6 +73,9 @@ model Like {
   civicContentId String?
   civicContent   CivicContent? @relation(fields: [civicContentId], references: [id], onDelete: Cascade)
 
+  heritageEntryId String?
+  heritageEntry   HeritageEntry? @relation(fields: [heritageEntryId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
 
   @@unique([userId, itemId])
@@ -73,6 +85,7 @@ model Like {
   @@unique([userId, poesieId])
   @@unique([userId, recitationId])
   @@unique([userId, civicContentId])
+  @@unique([userId, heritageEntryId])
   @@index([userId])
   @@map("likes")
 }
@@ -100,8 +113,15 @@ model ViewHistory {
   recitationId String?
   recitation   Recitation? @relation(fields: [recitationId], references: [id], onDelete: Cascade)
 
+  heritageEntryId String?
+  heritageEntry   HeritageEntry? @relation(fields: [heritageEntryId], references: [id], onDelete: Cascade)
+
+  targetType TargetContentType?
+  targetId   String?
+
   viewedAt DateTime @default(now())
 
   @@index([userId, viewedAt])
+  @@index([heritageEntryId])
   @@map("view_histories")
 }

@@ -60,6 +60,9 @@ import { LearningModule } from './learning/learning.module.js';
 import { SecurityModule } from './common/security/security.module.js';
 import { AiStudioModule } from './ai-studio/ai-studio.module.js';
 import { MobileOAuthModule } from './mobile-oauth/mobile-oauth.module.js';
+import { HeritageV2Module } from './heritage-v2/heritage-v2.module.js';
+import { SearchModule } from './search/search.module.js';
+import { CollectionsModule } from './collections/collections.module.js';
 import { AccountStatusGuard } from './common/guards/account-status.guard.js';
 
 @Module({
@@ -133,6 +136,9 @@ import { AccountStatusGuard } from './common/guards/account-status.guard.js';
     SecurityModule,
     AiStudioModule,
     MobileOAuthModule,
+    HeritageV2Module,
+    SearchModule,
+    CollectionsModule,
   ],
   controllers: [AppController],
   providers: [

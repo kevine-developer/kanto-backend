@@ -39,6 +39,7 @@ export class SeoService {
         'Allow: /tononkalo/',
         'Allow: /tsianjery/',
         'Allow: /citation/',
+        'Allow: /patrimoine/',
         'Allow: /event/',
         'Disallow: /api/',
         'Disallow: /admin/',
@@ -251,6 +252,25 @@ Kanto MG est une plateforme culturelle et éducative malgache valorisant les val
           lastmod: ev.updatedAt.toISOString().split('T')[0],
           changefreq: 'weekly',
           priority: '0.7',
+        });
+      }
+
+      // Fiches Patrimoine & Atlas V2 publiées
+      const heritageEntries = this.prisma.heritageEntry?.findMany
+        ? await this.prisma.heritageEntry.findMany({
+            where: {
+              translations: { some: { status: 'PUBLISHED' } },
+            },
+            select: { slug: true, updatedAt: true },
+            take: 300,
+          })
+        : [];
+      for (const h of heritageEntries) {
+        dynamicUrls.push({
+          loc: `${baseUrl}/patrimoine/${encodeURIComponent(h.slug)}`,
+          lastmod: h.updatedAt.toISOString().split('T')[0],
+          changefreq: 'monthly',
+          priority: '0.8',
         });
       }
     } catch (err) {

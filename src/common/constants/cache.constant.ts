@@ -68,6 +68,18 @@ export const CACHE_KEYS = {
   // Devinettes (Riddles)
   RIDDLE_PATTERN: 'kanto:riddle:*',
   RIDDLE_QUESTIONS_PREFIX: 'kanto:riddle:questions:',
+
+  // Patrimoine & Atlas Unifié V2
+  HERITAGE_V2_PATTERN: 'kanto:heritage-v2:*',
+  HERITAGE_V2_POLES: 'kanto:heritage-v2:poles:',
+  HERITAGE_V2_LIST_PREFIX: 'kanto:heritage-v2:list:',
+  HERITAGE_V2_DETAIL_PREFIX: 'kanto:heritage-v2:detail:',
+  HERITAGE_V2_REGIONS: 'kanto:heritage-v2:regions:',
+  HERITAGE_V2_DAILY_PREFIX: 'kanto:heritage-v2:daily:',
+
+  // Recherche globale transversale
+  SEARCH_GLOBAL_PATTERN: 'kanto:search:*',
+  SEARCH_GLOBAL_PREFIX: 'kanto:search:q:',
 } as const;
 
 export const CACHE_TTL = {
