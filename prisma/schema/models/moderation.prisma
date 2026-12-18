@@ -53,6 +53,9 @@ model ContentReport {
   questionId String?
   question   UserQuestion? @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
+  heritageEntryId String?
+  heritageEntry   HeritageEntry? @relation(fields: [heritageEntryId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
 
   @@index([resolved])
@@ -62,5 +65,6 @@ model ContentReport {
   @@index([commentId])
   @@index([quizSetId])
   @@index([questionId])
+  @@index([heritageEntryId])
   @@map("content_reports")
 }

@@ -342,42 +342,82 @@ export class WordPuzzleService {
   }
 
   /**
-   * Initialisation automatique des 2 premiers niveaux avec 10 phrases chacun.
+   * Initialisation différentielle et idempotente des niveaux et phrases Word Puzzle.
+   * Préserve intégralement les données déjà présentes en base.
    */
   async seedInitialLevels() {
-    const count = await this.prisma.wordPuzzleLevel.count();
-    if (count > 0) return { message: 'Les niveaux existent déjà' };
+    const normalizeKey = (value: string) =>
+      value
+        .trim()
+        .toLowerCase()
+        .replace(/[’‘ʼ`]/g, "'")
+        .replace(/\s+/g, ' ');
 
+    let levelsCreated = 0;
+    let sentencesCreated = 0;
     const createdLevels: any[] = [];
 
     for (const lvl of INITIAL_WORD_PUZZLE_LEVELS) {
-      const created = await this.prisma.wordPuzzleLevel.create({
-        data: {
-          levelNumber: lvl.levelNumber,
-          titleMg: lvl.titleMg,
-          titleFr: lvl.titleFr,
-          description: lvl.description,
-          difficulty: lvl.difficulty,
-          passThreshold: lvl.passThreshold,
-          totalSentences: lvl.totalSentences,
-          status: 'PUBLISHED',
-          sentences: {
-            create: lvl.sentences.map((s) => ({
-              orderIndex: s.orderIndex,
-              malagasy: s.malagasy,
-              french: s.french,
-              hint: s.hint,
-              explanationMg: s.explanationMg,
-              explanationFr: s.explanationFr,
-            })),
-          },
-        },
+      let level = await this.prisma.wordPuzzleLevel.findUnique({
+        where: { levelNumber: lvl.levelNumber },
       });
-      createdLevels.push(created);
+
+      if (!level) {
+        level = await this.prisma.wordPuzzleLevel.create({
+          data: {
+            levelNumber: lvl.levelNumber,
+            titleMg: lvl.titleMg,
+            titleFr: lvl.titleFr,
+            description: lvl.description,
+            difficulty: lvl.difficulty,
+            passThreshold: lvl.passThreshold,
+            totalSentences: lvl.sentences.length,
+            status: 'PUBLISHED',
+          },
+        });
+        levelsCreated += 1;
+        createdLevels.push(level);
+      }
+
+      const existingSentences = await this.prisma.wordPuzzleSentence.findMany({
+        where: { levelId: level.id },
+        select: { malagasy: true, orderIndex: true },
+      });
+      const existingKeys = new Set(
+        existingSentences.map((s) => normalizeKey(s.malagasy)),
+      );
+      let nextOrder =
+        existingSentences.reduce(
+          (max, s) => Math.max(max, s.orderIndex || 0),
+          0,
+        ) + 1;
+
+      for (const s of lvl.sentences) {
+        const key = normalizeKey(s.malagasy);
+        if (existingKeys.has(key)) continue;
+
+        await this.prisma.wordPuzzleSentence.create({
+          data: {
+            levelId: level.id,
+            orderIndex: nextOrder,
+            malagasy: s.malagasy,
+            french: s.french,
+            hint: s.hint,
+            explanationMg: s.explanationMg,
+            explanationFr: s.explanationFr,
+            status: 'PUBLISHED',
+          },
+        });
+        existingKeys.add(key);
+        nextOrder += 1;
+        sentencesCreated += 1;
+      }
     }
 
     return {
-      message: 'Niveaux et phrases initialisés avec succès',
+      message: `Synchronisation idempotente terminée (${levelsCreated} niveau(x), ${sentencesCreated} phrase(s) ajoutée(s))`,
+      levelsCreated,
+      sentencesCreated,
       createdLevels,
     };
   }

@@ -73,6 +73,8 @@ model CivicQuizQuestion {
   sourceUrl         String?
   contentSourceType String?
   contentSourceId   String?
+  heritageEntryId   String?
+  heritageEntry     HeritageEntry?  @relation(fields: [heritageEntryId], references: [id], onDelete: SetNull)
   levelNumber       Int?            @default(1)
   historicalPeriod  String?
 
@@ -88,6 +90,7 @@ model CivicQuizQuestion {
   @@index([difficulty])
   @@index([status])
   @@index([contentSourceType, contentSourceId])
+  @@index([heritageEntryId])
   @@map("civic_quiz_questions")
 }
 

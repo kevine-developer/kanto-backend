@@ -1,0 +1,234 @@
+// ============================================================
+// MODÈLES — PATRIMOINE & ATLAS CULTUREL UNIFIÉ (Heritage V2)
+// Publications FR/MG indépendantes, traçabilité épistémique,
+// sources bibliographiques, collections utilisateur et passerelles.
+// ============================================================
+
+model HeritageCategory {
+  id            String                @id @default(cuid())
+  slug          String                @unique
+  pole          HeritagePole
+  parentId      String?
+  parent        HeritageCategory?     @relation("HeritageCategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children      HeritageCategory[]    @relation("HeritageCategoryTree")
+  titleFr       String
+  titleMg       String
+  subtitleFr    String?
+  subtitleMg    String?
+  descriptionFr String?               @db.Text
+  descriptionMg String?               @db.Text
+  icon          String?               // Nom d'icône sémantique Lucide
+  accentColor   String?
+  coverImageUrl String?
+  defaultLayout HeritageDisplayLayout @default(GRID)
+  orderIndex    Int                   @default(0)
+  isActive      Boolean               @default(true)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  entries       HeritageEntry[]
+
+  @@index([pole, isActive, orderIndex])
+  @@index([parentId])
+  @@map("heritage_categories")
+}
+
+model HeritageEntry {
+  id                String            @id @default(cuid())
+  slug              String            @unique
+  categoryId        String
+  category          HeritageCategory  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  entryType         HeritageEntryType
+  epistemicStatus   EpistemicStatus   @default(HISTORICAL_FACT)
+  era               String?
+  startYear         Int?
+  endYear           Int?
+  displayPeriod     String?
+
+  // Ancrage géographique & géolocalisation carte interactive
+  regionId          String?
+  region            Region?           @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  latitude          Float?
+  longitude         Float?
+
+  // Médias & Droits
+  imageUrl          String?
+  imageUrlVerso     String?
+  imageCredit       String?
+  imageLicense      String?
+  audioUrl          String?
+
+  // Passerelles vers les entités existantes sans duplication
+  authorId          String?
+  author            Author?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  linkedConteId     String?
+  linkedConte       Conte?            @relation(fields: [linkedConteId], references: [id], onDelete: SetNull)
+  legacySourceTable String?
+  legacySourceId    String?
+
+  // Métadonnées structurées par type (districts, superficie, dynastie, billet, nom scientifique, etc.)
+  metadata          Json              @default("{}")
+  isFeatured        Boolean           @default(false)
+  orderIndex        Int               @default(0)
+
+  // Compteurs d'engagement
+  viewCount         Int               @default(0)
+  likesCount        Int               @default(0)
+  shareCount        Int               @default(0)
+
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relations
+  translations       HeritageEntryTranslation[]
+  sources            HeritageEntrySource[]
+  outgoingRelations  HeritageRelation[]         @relation("HeritageFromEntry")
+  incomingRelations  HeritageRelation[]         @relation("HeritageToEntry")
+  learningLinks      HeritageLearningLink[]
+  favorites          Favorite[]
+  likes              Like[]
+  viewHistories      ViewHistory[]
+  reports            ContentReport[]
+  collectionItems    UserCollectionItem[]
+  civicQuestions     CivicQuizQuestion[]
+  trueFalseQuestions TrueFalseQuestion[]
+  riddleQuestions    RiddleQuestion[]
+
+  @@unique([legacySourceTable, legacySourceId])
+  @@index([categoryId, orderIndex])
+  @@index([entryType, epistemicStatus])
+  @@index([startYear, endYear])
+  @@index([regionId])
+  @@index([authorId])
+  @@index([linkedConteId])
+  @@index([isFeatured])
+  @@map("heritage_entries")
+}
+
+model HeritageEntryTranslation {
+  id            String                    @id @default(cuid())
+  entryId       String
+  entry         HeritageEntry             @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  locale        ContentLocale
+  status        HeritageTranslationStatus @default(DRAFT)
+  title         String
+  subtitle      String?
+  summary       String                    @db.Text
+  // Blocs structurés : [{ type: 'context' | 'facts' | 'oralTradition' | 'heritage' | 'quote' | 'keyFigure', title?: string, body: string }]
+  sections      Json                      @default("[]")
+  keyFacts      String[]                  @default([])
+  epistemicNote String?                   @db.Text
+  publishedAt   DateTime?
+  reviewedById  String?
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+
+  @@unique([entryId, locale])
+  @@index([locale, status])
+  @@index([title])
+  @@map("heritage_entry_translations")
+}
+
+model Source {
+  id              String                @id @default(cuid())
+  code            String?               @unique // Ex: "SRC-01", "SRC-HIST-01"
+  title           String
+  authorOrOrg     String
+  publicationYear Int?
+  sourceType      SourceType            @default(ACADEMIC_PAPER)
+  reliabilityTier SourceReliabilityTier @default(ACADEMIC_VERIFIED)
+  url             String?
+  isbnOrRef       String?
+  verifiedAt      DateTime?
+  notes           String?               @db.Text
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  entries HeritageEntrySource[]
+
+  @@index([sourceType, reliabilityTier])
+  @@map("sources")
+}
+
+model HeritageEntrySource {
+  id             String        @id @default(cuid())
+  entryId        String
+  entry          HeritageEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  sourceId       String
+  source         Source        @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  citationDetail String?       // Ex: "Art. 4, al. 2" ou "Chap. III, p. 112"
+  orderIndex     Int           @default(0)
+
+  @@unique([entryId, sourceId])
+  @@index([entryId])
+  @@index([sourceId])
+  @@map("heritage_entry_sources")
+}
+
+model HeritageRelation {
+  id           String               @id @default(cuid())
+  fromEntryId  String
+  fromEntry    HeritageEntry        @relation("HeritageFromEntry", fields: [fromEntryId], references: [id], onDelete: Cascade)
+  toEntryId    String
+  toEntry      HeritageEntry        @relation("HeritageToEntry", fields: [toEntryId], references: [id], onDelete: Cascade)
+  relationType HeritageRelationType
+  labelFr      String?
+  labelMg      String?
+  orderIndex   Int                  @default(0)
+
+  @@unique([fromEntryId, toEntryId, relationType])
+  @@index([fromEntryId])
+  @@index([toEntryId])
+  @@map("heritage_relations")
+}
+
+model HeritageLearningLink {
+  id         String         @id @default(cuid())
+  entryId    String
+  entry      HeritageEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  lessonId   String
+  lesson     LearningLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  noteFr     String?
+  noteMg     String?
+  orderIndex Int            @default(0)
+
+  @@unique([entryId, lessonId])
+  @@index([entryId])
+  @@index([lessonId])
+  @@map("heritage_learning_links")
+}
+
+model UserCollection {
+  id          String               @id @default(cuid())
+  userId      String
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?              @db.Text
+  isPublic    Boolean              @default(false)
+  shareSlug   String?              @unique
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  items       UserCollectionItem[]
+
+  @@index([userId, createdAt])
+  @@map("user_collections")
+}
+
+model UserCollectionItem {
+  id              String            @id @default(cuid())
+  collectionId    String
+  collection      UserCollection    @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  targetType      TargetContentType
+  targetId        String
+  heritageEntryId String?
+  heritageEntry   HeritageEntry?    @relation(fields: [heritageEntryId], references: [id], onDelete: Cascade)
+  note            String?           @db.Text
+  orderIndex      Int               @default(0)
+  addedAt         DateTime          @default(now())
+
+  @@unique([collectionId, targetType, targetId])
+  @@index([collectionId, orderIndex])
+  @@index([heritageEntryId])
+  @@map("user_collection_items")
+}

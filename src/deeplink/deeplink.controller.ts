@@ -98,6 +98,8 @@ export class DeeplinkController {
             paths: [
               '/p/*',
               '/proverbe/*',
+              '/patrimoine/*',
+              '/heritage/*',
               '/ohabolana/*',
               '/expression/*',
               '/expressions/*',
@@ -1196,7 +1198,66 @@ export class DeeplinkController {
     });
   }
 
-  // ─── 13. Page de Téléchargement Officielle (/download) ─────────────────────
+  // ─── 13. Fiches Patrimoine & Atlas V2 (/patrimoine/:slug) ─────────────────
+
+  @Get(['patrimoine/:id', 'heritage/:id', 'lova/:id'])
+  async handlePatrimoineEntry(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const qs = req.url.includes('?') ? req.url.split('?')[1] : '';
+    const baseUrl = getPublicPortalBaseUrl();
+    const content: DeeplinkContentDetails = {
+      categoryLabel: 'Patrimoine & Mémoire — Lova sy Tantara',
+      badge: 'Atlas Kanto',
+      title: 'Patrimoine de Madagascar — Kanto MG',
+      textMg:
+        "Tsidiho ity vakoka sy tantara malagasy voamarina ity ao amin'ny Kanto MG.",
+      textFr:
+        'Explorez cette fiche patrimoniale documentée sur l’application Kanto MG.',
+      author: 'Kanto MG',
+      metaInfo: 'Histoire, Géographie & Identité',
+    };
+
+    if (this.prisma) {
+      try {
+        const entry = await this.prisma.heritageEntry.findFirst({
+          where: { OR: [{ slug: id }, { id }] },
+          include: {
+            category: true,
+            translations: { where: { status: 'PUBLISHED' } },
+          },
+        });
+        if (!entry || entry.translations.length === 0) {
+          content.isNotFound = true;
+        } else {
+          const fr = entry.translations.find((t) => t.locale === 'FR');
+          const mg = entry.translations.find((t) => t.locale === 'MG');
+          content.title = fr?.title || mg?.title || entry.slug;
+          content.textFr = fr?.summary || mg?.summary || content.textFr;
+          content.textMg = mg?.summary || fr?.summary || content.textMg;
+          content.categoryLabel = entry.category?.titleFr || content.categoryLabel;
+          content.badge = entry.displayPeriod || entry.era || entry.category?.titleMg;
+          content.subtitle = fr?.subtitle || mg?.subtitle || undefined;
+          content.metaInfo = entry.displayPeriod || entry.era || content.metaInfo;
+        }
+      } catch (err) {
+        this.logger.warn(`Erreur récupération patrimoine ${id}: ${err}`);
+      }
+    }
+
+    this.sendGatewayPage(res, {
+      path: `patrimoine/entry/${id}`,
+      fullQueryString: qs,
+      canonicalUrl: `${baseUrl}/patrimoine/${encodeURIComponent(id)}`,
+      title: content.title ? `${content.title} — Kanto MG` : 'Patrimoine — Kanto MG',
+      description: content.textFr || 'Patrimoine culturel de Madagascar.',
+      content,
+    });
+  }
+
+  // ─── 14. Page de Téléchargement Officielle (/download) ─────────────────────
 
   @Get('download')
   handleDownload(@Req() req: Request, @Res() res: Response): void {

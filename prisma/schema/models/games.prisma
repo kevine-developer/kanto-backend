@@ -27,6 +27,8 @@ model TrueFalseQuestion {
   sourceReference    String?
   contentSourceType  String?
   contentSourceId    String?
+  heritageEntryId    String?
+  heritageEntry      HeritageEntry?  @relation(fields: [heritageEntryId], references: [id], onDelete: SetNull)
   levelNumber        Int?            @default(1)
   historicalPeriod   String?
   status        ContentStatus   @default(PUBLISHED)
@@ -42,6 +44,7 @@ model TrueFalseQuestion {
   @@index([difficulty])
   @@index([status])
   @@index([contentSourceType, contentSourceId])
+  @@index([heritageEntryId])
   @@map("true_false_questions")
 }
 
@@ -183,6 +186,8 @@ model RiddleQuestion {
   sourceReference   String?
   contentSourceType String?
   contentSourceId   String?
+  heritageEntryId   String?
+  heritageEntry     HeritageEntry?  @relation(fields: [heritageEntryId], references: [id], onDelete: SetNull)
   status        ContentStatus   @default(PUBLISHED)
   timesPlayed   Int             @default(0)
   timesCorrect  Int             @default(0)
@@ -194,6 +199,7 @@ model RiddleQuestion {
   @@index([level])
   @@index([status])
   @@index([contentSourceType, contentSourceId])
+  @@index([heritageEntryId])
   @@map("riddle_questions")
 }
 

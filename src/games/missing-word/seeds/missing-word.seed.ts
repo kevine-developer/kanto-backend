@@ -4,6 +4,7 @@ export interface SeedQuestion {
   choices: string[];
   french: string;
   explanation: string;
+  hint?: string;
 }
 
 export interface SeedLevel {
@@ -649,6 +650,401 @@ export const INITIAL_MISSING_WORD_LEVELS: SeedLevel[] = [
           "C'est la profonde sagesse qui pacifie et apaise la nation tout entière.",
         explanation:
           'Ny fihavanana sy ny fahendrena no antoky ny fandriampahalemana.',
+      },
+    ],
+  },
+  {
+    levelNumber: 6,
+    titleMg: 'Vakoka sy Kolontsaina',
+    titleFr: 'Patrimoine et Culture',
+    description: 'Zavaboahary, tantara ary fomba malagasy voamarin’ny vakoka.',
+    difficulty: 'EXPERT',
+    questions: [
+      {
+        template: [
+          'Ny',
+          '',
+          'dia',
+          'hazo',
+          'goavana',
+          'malaza',
+          'eto',
+          'Madagasikara.',
+        ],
+        correctWord: 'baobab',
+        choices: ['baobab', 'ravinala', 'kininina', 'manga'],
+        french: 'Le baobab est un arbre géant emblématique de Madagascar.',
+        explanation:
+          "Antsoina hoe Reniala (renin'ny ala) izy ary mampiavaka ny morontsiraka andrefana.",
+        hint: 'Reniala',
+      },
+      {
+        template: [
+          'I',
+          '',
+          'no',
+          'tendrombohitra',
+          'avo',
+          'indrindra',
+          'eto',
+          'Madagasikara.',
+        ],
+        correctWord: 'Maromokotro',
+        choices: ['Maromokotro', 'Ankaratra', 'Andringitra', 'Ibity'],
+        french:
+          'Le Maromokotro est le point culminant de Madagascar (2 876 m).',
+        explanation:
+          "Ao amin'ny tangorom-bohitr'i Tsaratanana no misy azy any avaratr'ny Nosy.",
+        hint: 'Tsaratanana',
+      },
+      {
+        template: [
+          'Ny',
+          'tendrombohitra',
+          'masin’i',
+          '',
+          'dia',
+          'vakoka',
+          'arovan’ny',
+          'UNESCO.',
+        ],
+        correctWord: 'Ambohimanga',
+        choices: ['Ambohimanga', 'Antsirabe', 'Toamasina', 'Morondava'],
+        french:
+          "La colline royale d'Ambohimanga est inscrite au patrimoine mondial de l'UNESCO.",
+        explanation:
+          'Toerana manan-tantara nipoiran’ny fanjakana merina ary manana hasina lehibe.',
+        hint: 'Vohitra manga',
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'dia',
+          'kanto',
+          'am-bava',
+          'ivelaran’ny',
+          'lahateny',
+          'nentim-paharazana.',
+        ],
+        correctWord: 'kabary',
+        choices: ['kabary', 'angano', 'hira', 'tononkalo'],
+        french: "Le kabary est l'art oratoire traditionnel malgache.",
+        explanation:
+          'Fomba firesaka feno ohabolana sy fanajana ampiasaina amin’ny lanonana lehibe.',
+        hint: 'Lahateny nentim-paharazana',
+      },
+      {
+        template: [
+          'Ny',
+          'lakandranon’ny',
+          '',
+          'dia',
+          'manamorona',
+          'ny',
+          'morontsiraka',
+          'atsinanana.',
+        ],
+        correctWord: 'Pangalana',
+        choices: ['Pangalana', 'Betsiboka', 'Ikopa', 'Tsiribihina'],
+        french: 'Le canal des Pangalanes longe la côte est de Madagascar.',
+        explanation:
+          'Lalana an-drano mirefy maherin’ny 600 km mampitohy tanàna maro any Atsinanana.',
+        hint: 'Lalana an-drano atsinanana',
+      },
+      {
+        template: [
+          'Ny',
+          'taona',
+          '',
+          'no',
+          'niverenan’ny',
+          'fahaleovantenan’i',
+          'Madagasikara.',
+        ],
+        correctWord: '1960',
+        choices: ['1960', '1958', '1947', '1972'],
+        french: "C'est en 1960 que Madagascar a retrouvé son indépendance.",
+        explanation:
+          'Ankalazaina isaky ny 26 jona ny fetim-pirenena ho fahatsiarovana izany.',
+        hint: '26 jona',
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'no',
+          'fitafiana',
+          'nentim-paharazana',
+          'mariky',
+          'ny',
+          'haja.',
+        ],
+        correctWord: 'lamba',
+        choices: ['lamba', 'satroka', 'fehikibo', 'kiraro'],
+        french: 'Le lamba est le vêtement traditionnel symbole de dignité.',
+        explanation:
+          'Fitafiana iraisan’ny faritra rehetra eto Madagasikara amin’ny endrika maro.',
+        hint: 'Landy na landihazo',
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'dia',
+          'biby',
+          'tokana',
+          'mampiavaka',
+          'an’i',
+          'Madagasikara.',
+        ],
+        correctWord: 'gidro',
+        choices: ['gidro', 'omby', 'alika', 'soavaly'],
+        french:
+          'Le lémurien est un animal endémique emblématique de Madagascar.',
+        explanation:
+          'Tsy hita amin’ny firenena hafa voajanahary ireo karazana gidro sy varika.',
+        hint: 'Maky sy varika',
+      },
+      {
+        template: [
+          'Ny',
+          'sainam-pirenena',
+          'malagasy',
+          'dia',
+          'fotsy,',
+          'mena',
+          'ary',
+          '',
+        ],
+        correctWord: 'maitso',
+        choices: ['maitso', 'manga', 'mavo', 'mainty'],
+        french: 'Le drapeau national malgache est blanc, rouge et vert.',
+        explanation:
+          'Maneho ny fahadiovana, ny fiandrianana ary ny fanantenana ny loko telo.',
+        hint: 'Lokon’ny fanantenana',
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'no',
+          'reniranon’i',
+          'Madagasikara',
+          'fantatra',
+          'amin’ny',
+          'loko',
+          'mena.',
+        ],
+        correctWord: 'Betsiboka',
+        choices: ['Betsiboka', 'Mangoky', 'Onilahy', 'Manambolo'],
+        french:
+          'La Betsiboka est le fleuve malgache célèbre pour sa couleur rouge.',
+        explanation:
+          'Vokatry ny tany mena entin’ny rano avy any afovoan-tany ny lokony.',
+        hint: 'Renirano miankandrefana',
+      },
+    ],
+  },
+  {
+    levelNumber: 7,
+    titleMg: 'Tantara sy Fomba Malagasy',
+    titleFr: 'Histoire et Traditions',
+    description: 'Fomba nentim-paharazana, mpanjaka ary ohabolana lalina.',
+    difficulty: 'EXPERT',
+    questions: [
+      {
+        template: [
+          'Ny',
+          '',
+          'dia',
+          "tandindon'ny",
+          'dia-manga',
+          'sy',
+          'ny',
+          'fampiantranoana.',
+        ],
+        correctWord: 'ravinala',
+        choices: ['ravinala', 'bonara', 'hazoala', 'fary'],
+        french:
+          "L'arbre du voyageur (ravinala) est le symbole de l'accueil et du voyage.",
+        explanation:
+          "Mitahiry rano madio ho an'ny mpandeha lavitra ny tahon'ny ravinala.",
+        hint: "Hazan'ny mpandeha",
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'dia',
+          'fomba',
+          'amam-panao',
+          'malagasy',
+          'fanehoana',
+          'fitiavana',
+          "amin'ireo",
+          'Razana.',
+        ],
+        correctWord: 'famadihana',
+        choices: ['famadihana', 'fandroana', 'sambatra', 'tsaboraha'],
+        french: 'Le famadihana est le rite traditionnel honorant les ancêtres.',
+        explanation:
+          'Fanavaozana ny lambamena sy firavoravoana ara-pianakaviana lehibe ny famadihana.',
+        hint: 'Fomban-drazana',
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'dia',
+          'fitsipika',
+          'sy',
+          'didy',
+          'mifehy',
+          'ny',
+          'fiaraha-monina',
+          'nentim-paharazana.',
+        ],
+        correctWord: 'fady',
+        choices: ['fady', 'lalàna', 'didikely', 'hafatry'],
+        french:
+          "Le fady désigne l'ensemble des interdits sacrés qui protègent la communauté.",
+        explanation:
+          'Fitsipika ara-pitondran-tena navelan’ny razana mba hitandroana ny filaminana sy ny fanajana.',
+        hint: 'Zavatra raràna',
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'gasy',
+          'dia',
+          'fampisehoana',
+          'an-tsehatra',
+          'mampifandray',
+          'feon-kira',
+          'sy',
+          'dihy.',
+        ],
+        correctWord: 'hira',
+        choices: ['hira', 'kabary', 'tantara', 'angano'],
+        french:
+          'Le hira gasy est un spectacle populaire mêlant théâtre, chant et danse.',
+        explanation:
+          'Seho an-kalamanjana mampianatra fiainana sy mampiala voly ny vahoaka.',
+        hint: 'Fampisehoana malaza',
+      },
+      {
+        template: [
+          'Ny',
+          'ranomasina',
+          'no',
+          '',
+          'ny',
+          'fanjakako',
+          'hoy',
+          'Andrianampoinimerina.',
+        ],
+        correctWord: 'valamparihiko',
+        choices: ['valamparihiko', 'tranoko', 'lalako', 'harenako'],
+        french:
+          '« La mer sera la limite de ma rizière » déclara Andrianampoinimerina.',
+        explanation:
+          "Faniriany ny hampiray an'i Madagasikara iray manontolo ho firenena miray.",
+        hint: 'Faritry ny tanimbary',
+      },
+      {
+        template: [
+          'Ny',
+          '',
+          'dia',
+          'lapa',
+          'fara-tampony',
+          'teza',
+          'ao',
+          "amin'ny",
+          "Rovan'",
+          'Antananarivo.',
+        ],
+        correctWord: 'Manjakamiadana',
+        choices: [
+          'Manjakamiadana',
+          'Tranovola',
+          'Mahitsielafanjaka',
+          'Besakana',
+        ],
+        french:
+          "Manjakamiadana est le palais royal dominant la colline sacrée d'Antananarivo.",
+        explanation:
+          "I Jean Laborde no nanorina ny lapa tamin'ny hazo tany am-boalohany ho an'i Ranavalona I.",
+        hint: 'Manjaka am-piadanana',
+      },
+      {
+        template: [
+          'I',
+          'Radama',
+          '',
+          'no',
+          'nanokatra',
+          'ny',
+          'firenena',
+          "tamin'ny",
+          'fanabeazana',
+          'sy',
+          'ny',
+          'soratra.',
+        ],
+        correctWord: 'Voalohany',
+        choices: ['Voalohany', 'Faharoa', 'Fahatelo', 'Fahefatra'],
+        french:
+          "Radama Ier ouvrit le pays à l'alphabétisation et fixa l'alphabet malgache.",
+        explanation:
+          "Niaraka niasa tamin'ny LMS izy tamin'ny taona 1820 mba hanoratana ny teny malagasy amin'ny litera latina.",
+        hint: 'I (laharana)',
+      },
+      {
+        template: ['Ny', 'fihavanana', 'toy', 'ny', 'kofehy', ''],
+        correctWord: 'manify',
+        choices: ['manify', 'matevina', 'fotsy', 'manga'],
+        french: 'La fraternité est fragile comme un fil ténu.',
+        explanation:
+          'Mila kolokoloina sy tandremana fatratra ny fihavanana mba tsy ho tapaka.',
+        hint: 'Kely dia kely',
+      },
+      {
+        template: [
+          'Lalina',
+          'ny',
+          '',
+          'fa',
+          'lalina',
+          'kokoa',
+          'ny',
+          'eritreritra.',
+        ],
+        correctWord: 'ranomasina',
+        choices: ['ranomasina', 'fantsakana', 'lohasaha', 'renirano'],
+        french: "L'océan est profond, mais la pensée humaine l'est davantage.",
+        explanation: "Tsy takatry ny maso ny halalin'ny sain'olombelona.",
+        hint: 'Rano midadasika',
+      },
+      {
+        template: [
+          'Aza',
+          'ny',
+          'harem-bery',
+          'no',
+          'alaheloina',
+          'fa',
+          'ny',
+          '',
+        ],
+        correctWord: 'aina',
+        choices: ['aina', 'vola', 'omby', 'trano'],
+        french: 'Ne pleure pas sur les biens perdus mais sur la vie préservée.',
+        explanation:
+          'Ny aina no lehibe indrindra, ny harena mbola azo soloina.',
+        hint: 'Tsy voavidy vola',
       },
     ],
   },

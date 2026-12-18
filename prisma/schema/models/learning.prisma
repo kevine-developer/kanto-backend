@@ -62,9 +62,10 @@ model LearningLesson {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  progress    UserLessonProgress[]
-  reviewItems UserReviewItem[]
-  images      LearningLessonImage[]
+  progress      UserLessonProgress[]
+  reviewItems   UserReviewItem[]
+  images        LearningLessonImage[]
+  heritageLinks HeritageLearningLink[]
 
   @@index([trackId, orderIndex])
   @@index([isPublished])

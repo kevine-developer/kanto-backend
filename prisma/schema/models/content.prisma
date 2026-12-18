@@ -103,7 +103,8 @@ model Author {
   avatarUrl String?
   createdAt DateTime @default(now())
 
-  citations Citation[]
+  citations       Citation[]
+  heritageEntries HeritageEntry[]
 
   @@map("authors")
 }
@@ -224,10 +225,11 @@ model Conte {
   themes     ConteTheme[]
 
   // Relations d'activité
-  favorites      Favorite[]
-  likes          Like[]
-  viewHistories  ViewHistory[]
-  contentReports ContentReport[]
+  favorites       Favorite[]
+  likes           Like[]
+  viewHistories   ViewHistory[]
+  contentReports  ContentReport[]
+  heritageEntries HeritageEntry[]
 
   @@index([status])
   @@index([isFeatured])
