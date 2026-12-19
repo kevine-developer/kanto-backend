@@ -72,7 +72,7 @@ export function renderBetaLandingPage(
     ? 'Télécharger Kanto MG — Application Android & iOS'
     : 'Kanto MG — Apprendre le malgache, contes et proverbes';
   const seoDescription = isDownloadMode
-    ? 'Installez Kanto MG sur Google Play (Android) et TestFlight (iOS) : explorez proverbes Ohabolana, contes Angano, Kabary et quiz sur Madagascar, sans publicité.'
+    ? 'Installez Kanto MG sur Google Play (Android) et TestFlight (iOS) : explorez proverbes Ohabolana, contes Angano, Kabary et quiz gratuits sur Madagascar.'
     : 'Explorez la langue et la culture malgaches sur Kanto MG : proverbes (Ohabolana), contes (Angano), Kabary, poésies et quiz gratuits sur Android et iOS.';
   const socialImageUrl = `${legalBaseUrl}${KANTO_SOCIAL_IMAGE_PATH}`;
 
@@ -181,7 +181,7 @@ export function renderBetaLandingPage(
             name: 'Le programme de test est-il gratuit et utilisable hors-ligne ?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: "Oui, Kanto MG est 100 % gratuit pendant le programme bêta et fonctionne sans publicité. Le mode hors connexion est actuellement disponible de manière partielle sur certains contenus déjà chargés et continue d'être stabilisé ; une connexion Internet reste nécessaire pour le reste de l'application.",
+              text: "Oui, Kanto MG est accessible gratuitement pendant le programme bêta. L'application mobile affiche des publicités modérées (Google AdMob) dans sa version gratuite afin de financer son développement et son hébergement ; aucune annonce n'interrompt la lecture des contes (Angano), poèmes ou discours (Kabary), et les comptes VIP en sont exemptés. Le mode hors connexion est actuellement disponible de manière partielle sur certains contenus déjà chargés et continue d'être stabilisé ; une connexion Internet reste nécessaire pour le reste de l'application.",
             },
           },
           {

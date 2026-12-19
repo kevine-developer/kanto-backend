@@ -211,7 +211,7 @@ Les relations et les prises de parole de Kanto MG reposent sur deux valeurs card
     validationStatus: AiKnowledgeStatus.VALIDATED,
     visibilityScope: AiKnowledgeVisibility.INTERNAL_TEAM,
     content: `## Parcours d'accès officiel (portail app-kanto.gastsar.fr)
-- Programme 100 % gratuit, sans publicité et sans achat intégré pendant toute la phase bêta.
+- Programme 100 % gratuit pendant la phase bêta (avec publicités modérées Google AdMob sur la version gratuite de l'app mobile, désactivées pour les comptes VIP).
 - Parcours Android : aucun formulaire sur le site web. L'utilisateur rejoint directement le Google Group officiel (https://groups.google.com/g/communaute-kanto), confirme son inscription sur Google Play puis télécharge l'application Android (9.0+).
 - Parcours iOS (iPhone / iPad) : inscription via le formulaire web avec l'adresse e-mail Apple (chiffrée au repos en AES-256-GCM). L'accès n'est pas instantané : le testeur reçoit une invitation Apple TestFlight par e-mail après ajout de son compte.
 

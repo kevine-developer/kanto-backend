@@ -83,7 +83,7 @@ Kanto MG est une plateforme culturelle et éducative malgache valorisant les val
 ## Contenus & Fonctionnalités Clés
 - Patrimoine bilingue vérifié : Ohabolana (proverbes), Angano (contes), Kabary (art oratoire), Tononkalo (poésie), Tsianjery (récitations), Tenin'olon-kendry (citations), Raki-teny (vocabulaire) et repères historiques de Madagascar.
 - Apprentissage interactif et ludique : parcours thématiques, quiz civiques, vrai/faux et devinettes (ankamantatra).
-- Accès gratuit et sans publicité pendant la bêta sur Android 9+ et iOS 15+.
+- Accès gratuit (avec publicités modérées Google AdMob dans la version gratuite de l'app mobile, désactivées pour les comptes VIP) sur Android 9+ et iOS 15+.
 - Téléchargement officiel : ${baseUrl}/download
 - Inscription iOS TestFlight : ${baseUrl}/#inscription
 
