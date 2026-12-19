@@ -90,6 +90,7 @@ export function renderPrivacyPage(options?: {
         <li><strong>Google Play Console :</strong> Pour l'inscription à la liste de Closed Testing Android.</li>
         <li><strong>Apple App Store Connect / TestFlight :</strong> Pour l'expédition des invitations TestFlight sur iOS.</li>
         <li><strong>Resend :</strong> Pour la distribution transactionnelle et sécurisée de vos liens d'invitation par e-mail.</li>
+        <li><strong>Google AdMob (application mobile gratuite uniquement) :</strong> Pour l'affichage de publicités modérées (interstitiels entre certaines sessions et annonces récompensées volontaires) permettant de financer le service. Les comptes VIP sont exemptés de publicité. Google AdMob peut traiter des identifiants techniques de l'appareil selon sa propre <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">politique de confidentialité</a> ; Kanto MG ne lui transmet jamais votre adresse e-mail.</li>
       </ul>
 
       <h2>5. Conservation &amp; Droit à l'oubli</h2>

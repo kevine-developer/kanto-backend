@@ -58,7 +58,7 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
           </p>
 
           <ul class="editorial-highlights" aria-label="Repères du programme">
-            <li>Gratuit &amp; sans publicité</li>
+            <li>Accès gratuit (avec annonces modérées)</li>
             <li>Bilingue Malgache &amp; Français</li>
             <li>Android &amp; iOS &bull; Accès bêta ouvert</li>
           </ul>
@@ -403,7 +403,7 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
               <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </summary>
             <div class="faq-body">
-              <p>Oui, Kanto MG est 100 % gratuit pendant le programme bêta et fonctionne sans publicité. Le mode hors connexion est actuellement disponible de manière partielle sur certains contenus déjà chargés et continue d'être stabilisé ; une connexion Internet reste nécessaire pour le reste de l'application.</p>
+              <p>Oui, Kanto MG est accessible gratuitement pendant le programme bêta. L'application mobile affiche des publicités modérées (Google AdMob) dans sa version gratuite afin de financer son développement et son hébergement ; aucune annonce n'interrompt la lecture des contes (Angano), poèmes ou discours (Kabary), et les comptes VIP en sont exemptés. Le mode hors connexion est actuellement disponible de manière partielle sur certains contenus déjà chargés et continue d'être stabilisé ; une connexion Internet reste nécessaire pour le reste de l'application.</p>
             </div>
           </details>
 
@@ -504,7 +504,7 @@ export function renderBetaLandingBody(opt: BetaLandingContentOptions): string {
       </div>
       <div class="modal-body">
         <p>Votre adresse e-mail est chiffrée selon le standard AES-256-GCM et utilisée exclusivement pour préparer votre invitation Apple TestFlight (iOS). L'accès Android s'effectue directement via le Google Group officiel.</p>
-        <p>Aucune donnée personnelle n'est cédée, vendue ou utilisée à des fins publicitaires.</p>
+        <p>Aucune adresse e-mail d'inscription n'est cédée, vendue ou utilisée à des fins publicitaires. Dans l'application mobile gratuite, des annonces modérées sont diffusées via Google AdMob (voir notre politique complète).</p>
         <p><a href="${legalBaseUrl}/pages/privacy" target="_blank" rel="noopener noreferrer">Consulter la politique de confidentialité complète ↗</a></p>
       </div>
       <div class="modal-foot">
