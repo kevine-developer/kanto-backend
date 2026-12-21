@@ -162,6 +162,8 @@ async function bootstrap() {
       'Content-Type',
       'Authorization',
       'X-API-Key',
+      'X-App-Key',
+      'x-app-key',
       'X-Requested-With',
       'Accept',
       'Origin',
