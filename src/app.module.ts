@@ -64,6 +64,7 @@ import { HeritageV2Module } from './heritage-v2/heritage-v2.module.js';
 import { SearchModule } from './search/search.module.js';
 import { CollectionsModule } from './collections/collections.module.js';
 import { AccountStatusGuard } from './common/guards/account-status.guard.js';
+import { AppClientKeyGuard } from './common/guards/app-client-key.guard.js';
 
 @Module({
   imports: [
@@ -147,6 +148,11 @@ import { AccountStatusGuard } from './common/guards/account-status.guard.js';
     {
       provide: APP_GUARD,
       useClass: AppThrottlerGuard,
+    },
+    // Défense en profondeur : vérifie X-App-Key sur les routes API non exemptées (si configuré)
+    {
+      provide: APP_GUARD,
+      useClass: AppClientKeyGuard,
     },
     // Guard de sécurité globale : validation des statuts de compte (actif, suspendu, banni)
     {

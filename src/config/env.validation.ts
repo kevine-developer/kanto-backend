@@ -43,6 +43,16 @@ export function validateEnvironment(): void {
     );
   }
 
+  if (
+    isProduction &&
+    !process.env.APP_CLIENT_KEY?.trim() &&
+    !process.env.APP_CLIENT_KEYS?.trim()
+  ) {
+    logger.warn(
+      '⚠️ [Config] APP_CLIENT_KEY / APP_CLIENT_KEYS non définie : la protection X-App-Key est actuellement inactive.',
+    );
+  }
+
   if (missingCritical.length > 0) {
     const errorMsg = `❌ [Config] Variables d'environnement obligatoires manquantes : ${missingCritical.join(', ')}`;
     logger.error(errorMsg);
