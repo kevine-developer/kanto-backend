@@ -1243,3 +1243,89 @@ https://app-kanto.gastsar.fr`.trim();
 
   return { subject, html, text };
 }
+
+/**
+ * Notification interne minimale envoyée aux administrateurs lors d'une inscription
+ * ou réinscription au programme Bêta (e-mail du testeur masqué pour respecter le RGPD).
+ */
+export interface BetaTesterAdminAlertEmailData {
+  testerId: string;
+  maskedEmail: string;
+  fullName?: string | null;
+  platformLabel: string;
+  status: string;
+  isReactivated?: boolean;
+  registeredAt: string;
+  adminBetaUrl: string;
+}
+
+export function buildBetaTesterAdminAlertEmail(
+  data: BetaTesterAdminAlertEmailData,
+): EmailRenderOutput {
+  const displayName = data.fullName?.trim() || 'Non renseigné';
+  const safeAdminUrl = escapeHtml(data.adminBetaUrl);
+  const eventLabel = data.isReactivated
+    ? 'Réinscription bêta'
+    : 'Nouvelle inscription bêta';
+
+  const subject = `[Bêta Kanto] ${eventLabel} — ${data.platformLabel}`;
+
+  const text = `${eventLabel} — Kanto MG
+
+Un participant vient de ${data.isReactivated ? 'se réinscrire' : "s'inscrire"} au programme bêta depuis app-kanto :
+
+- Nom : ${displayName}
+- Adresse (masquée) : ${data.maskedEmail}
+- Plateforme(s) : ${data.platformLabel}
+- Statut initial : ${data.status}
+- Identifiant : ${data.testerId}
+- Date : ${data.registeredAt}
+
+Pour des raisons de confidentialité, l'adresse complète chiffrée n'est pas transmise par e-mail.
+Consulter et gérer la fiche dans l'administration :
+${data.adminBetaUrl}`.trim();
+
+  // renderMetadataTable échappe déjà les labels et valeurs via escapeHtml.
+  const metadataItems = [
+    { label: 'Événement', value: eventLabel },
+    { label: 'Nom', value: displayName },
+    { label: 'E-mail (masqué)', value: data.maskedEmail },
+    { label: 'Plateforme(s)', value: data.platformLabel },
+    { label: 'Statut initial', value: data.status },
+    { label: 'Identifiant', value: data.testerId },
+    { label: 'Date', value: data.registeredAt },
+  ];
+
+  const contentHtml = `
+    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+      ${eventLabel}
+    </h1>
+
+    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+      Un participant vient de ${data.isReactivated ? 'se réinscrire' : "s'inscrire"} au programme bêta depuis <strong>app-kanto</strong>. Par mesure de confidentialité, son adresse complète reste chiffrée dans l'administration.
+    </p>
+
+    ${renderMetadataTable(metadataItems)}
+
+    ${renderButton({
+      text: "Ouvrir dans l'administration",
+      url: safeAdminUrl,
+      variant: 'dark',
+      margin: '20px 0 16px 0',
+    })}
+
+    <p style="font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote}; margin: 0; word-break: break-all;">
+      Lien direct : <a href="${safeAdminUrl}" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">${safeAdminUrl}</a>
+    </p>
+  `;
+
+  const html = renderEmailLayout({
+    title: subject,
+    preheader: `${eventLabel} (${data.platformLabel}) — ${data.maskedEmail}`,
+    headerBadge: { label: 'Programme Bêta', variant: 'tanimbary' },
+    contentHtml,
+    showFooterLinks: false,
+  });
+
+  return { subject, html, text };
+}

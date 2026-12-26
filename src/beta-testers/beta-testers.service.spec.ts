@@ -4,6 +4,8 @@ import { BetaTestersService } from './beta-testers.service.js';
 import { BetaEmailDispatcherService } from './services/beta-email-dispatcher.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
+import { ResendService } from '../integrations/resend/resend.service.js';
+import { buildBetaTesterAdminAlertEmail } from '../integrations/resend/templates/index.js';
 import { TesterStatus, Prisma } from '../../generated/prisma/client.js';
 import {
   hashEmail,
@@ -38,12 +40,19 @@ describe('BetaTestersService', () => {
       findMany: jest.Mock<any>;
       findFirst: jest.Mock<any>;
     };
+    user: {
+      findMany: jest.Mock<any>;
+    };
   };
   let emailDispatcher: {
     sendTemplateEmail: jest.Mock<any>;
   };
   let auditService: {
     logAction: jest.Mock<any>;
+  };
+  let resendService: {
+    isConfigured: jest.Mock<any>;
+    sendBetaTesterAdminAlertEmail: jest.Mock<any>;
   };
 
   beforeEach(async () => {
@@ -74,6 +83,11 @@ describe('BetaTestersService', () => {
         findMany: jest.fn<any>().mockResolvedValue([]),
         findFirst: jest.fn<any>().mockResolvedValue(null),
       },
+      user: {
+        findMany: jest
+          .fn<any>()
+          .mockResolvedValue([{ email: 'admin@kanto.mg' }]),
+      },
     };
 
     emailDispatcher = {
@@ -86,12 +100,20 @@ describe('BetaTestersService', () => {
       logAction: jest.fn<any>().mockResolvedValue({ id: 'audit_1' }),
     };
 
+    resendService = {
+      isConfigured: jest.fn<any>().mockReturnValue(true),
+      sendBetaTesterAdminAlertEmail: jest
+        .fn<any>()
+        .mockResolvedValue({ id: 'resend_admin_1' }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BetaTestersService,
         { provide: PrismaService, useValue: prisma },
         { provide: BetaEmailDispatcherService, useValue: emailDispatcher },
         { provide: AdminAuditService, useValue: auditService },
+        { provide: ResendService, useValue: resendService },
       ],
     }).compile();
 
@@ -158,6 +180,22 @@ describe('BetaTestersService', () => {
         }),
       );
 
+      // Attendre la promesse non bloquante de notification admin
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(resendService.sendBetaTesterAdminAlertEmail).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(resendService.sendBetaTesterAdminAlertEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: expect.arrayContaining(['admin@kanto.mg']),
+          testerId: 'tester_1',
+          maskedEmail: maskEmail('jean.dupont@example.com'),
+          platformLabel: 'Android',
+          isReactivated: false,
+          adminBetaUrl: expect.stringContaining('/beta-testers'),
+        }),
+      );
+
       expect(result).toEqual({
         success: true,
         alreadyRegistered: false,
@@ -165,6 +203,64 @@ describe('BetaTestersService', () => {
         platforms: ['ANDROID'],
         message: expect.stringContaining('confirmée avec succès'),
       });
+    });
+
+    it('envoie une alerte admin lors d’une réinscription et reste non bloquant si Resend échoue', async () => {
+      prisma.betaTester.findFirst.mockResolvedValue({
+        id: 'tester_reactivated',
+        email: encryptEmail('retour@example.com'),
+        fullName: 'Rabe',
+        platforms: ['IOS'],
+        status: TesterStatus.UNSUBSCRIBED,
+        unsubscribedAt: new Date('2026-01-01'),
+        unsubscribeToken: 'tok-reactivate',
+      });
+      prisma.betaTester.update.mockResolvedValue({
+        id: 'tester_reactivated',
+        fullName: 'Rabe',
+        platforms: ['IOS', 'ANDROID'],
+        status: TesterStatus.PENDING,
+      });
+      resendService.sendBetaTesterAdminAlertEmail.mockRejectedValueOnce(
+        new Error('Resend indisponible'),
+      );
+
+      const result = await service.register({
+        email: 'retour@example.com',
+        fullName: 'Rabe',
+        platforms: ['IOS', 'ANDROID'],
+        termsAccepted: true,
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(result.success).toBe(true);
+      expect(result.isReactivated).toBe(true);
+      expect(resendService.sendBetaTesterAdminAlertEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          testerId: 'tester_reactivated',
+          maskedEmail: maskEmail('retour@example.com'),
+          platformLabel: 'Android & iOS',
+          isReactivated: true,
+        }),
+      );
+    });
+
+    it('échappe le nom et masque l’adresse dans le template d’alerte admin', () => {
+      const rendered = buildBetaTesterAdminAlertEmail({
+        testerId: 'tester_xss',
+        maskedEmail: 'tes***@example.com',
+        fullName: '<script>alert(1)</script>',
+        platformLabel: 'Android',
+        status: 'PENDING',
+        registeredAt: '26/12/2026 23:00',
+        adminBetaUrl: 'https://admin.kanto.mg/beta-testers',
+      });
+
+      expect(rendered.subject).toContain('Nouvelle inscription bêta');
+      expect(rendered.html).not.toContain('<script>');
+      expect(rendered.html).toContain('&lt;script&gt;');
+      expect(rendered.html).toContain('tes***@example.com');
+      expect(rendered.html).toContain('https://admin.kanto.mg/beta-testers');
     });
 
     it('ne crée pas de doublon, ne divulgue rien sur le formulaire web et envoie le mail ALREADY_REGISTERED', async () => {
@@ -200,6 +296,10 @@ describe('BetaTestersService', () => {
       });
 
       // Le web formulaire ne doit rien révéler (pas de alreadyRegistered = true)
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(
+        resendService.sendBetaTesterAdminAlertEmail,
+      ).not.toHaveBeenCalled();
       expect(result.success).toBe(true);
       expect(result.alreadyRegistered).toBe(false);
       expect(result.message).toContain('enregistrée');
@@ -219,6 +319,9 @@ describe('BetaTestersService', () => {
       expect(prisma.betaTester.findFirst).not.toHaveBeenCalled();
       expect(prisma.betaTester.create).not.toHaveBeenCalled();
       expect(emailDispatcher.sendTemplateEmail).not.toHaveBeenCalled();
+      expect(
+        resendService.sendBetaTesterAdminAlertEmail,
+      ).not.toHaveBeenCalled();
       expect(result.success).toBe(true);
     });
   });

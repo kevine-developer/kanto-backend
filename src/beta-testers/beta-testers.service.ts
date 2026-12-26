@@ -33,6 +33,7 @@ import {
   generateSecureToken,
 } from './utils/beta-crypto.util.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
+import { ResendService } from '../integrations/resend/resend.service.js';
 
 @Injectable()
 export class BetaTestersService {
@@ -42,7 +43,77 @@ export class BetaTestersService {
     private readonly prisma: PrismaService,
     private readonly emailDispatcher: BetaEmailDispatcherService,
     @Optional() private readonly auditService?: AdminAuditService,
+    @Optional() private readonly resendService?: ResendService,
   ) {}
+
+  /**
+   * Envoie une alerte e-mail minimale et non bloquante aux administrateurs
+   * lors d'une nouvelle inscription ou réinscription au programme bêta.
+   * L'adresse e-mail du testeur est systématiquement masquée (conformité RGPD).
+   */
+  private async notifyAdminsBetaRegistration(params: {
+    testerId: string;
+    email: string;
+    fullName?: string | null;
+    platformLabel: string;
+    status: TesterStatus;
+    isReactivated: boolean;
+  }): Promise<void> {
+    if (!this.resendService || !this.resendService.isConfigured()) {
+      return;
+    }
+
+    try {
+      const recipientEmails = new Set<string>();
+
+      if (this.prisma.user?.findMany) {
+        const adminUsers = await this.prisma.user.findMany({
+          where: { role: 'ADMIN' },
+          select: { email: true },
+        });
+        for (const admin of adminUsers) {
+          if (admin.email?.trim()) {
+            recipientEmails.add(admin.email.trim());
+          }
+        }
+      }
+
+      if (process.env.ADMIN_NOTIFICATION_EMAIL?.trim()) {
+        recipientEmails.add(process.env.ADMIN_NOTIFICATION_EMAIL.trim());
+      }
+      if (process.env.DEFAULT_ADMIN_EMAIL?.trim()) {
+        recipientEmails.add(process.env.DEFAULT_ADMIN_EMAIL.trim());
+      }
+
+      if (recipientEmails.size === 0) {
+        this.logger.warn(
+          '[BetaTesters] Aucun e-mail administrateur configuré pour la notification d’inscription bêta.',
+        );
+        return;
+      }
+
+      const adminBaseUrl = (
+        process.env.ADMIN_FRONTEND_URL || 'http://localhost:3001'
+      ).replace(/\/+$/, '');
+
+      await this.resendService.sendBetaTesterAdminAlertEmail({
+        to: Array.from(recipientEmails),
+        testerId: params.testerId,
+        maskedEmail: maskEmail(params.email),
+        fullName: params.fullName,
+        platformLabel: params.platformLabel,
+        status: params.status,
+        isReactivated: params.isReactivated,
+        registeredAt: new Date().toLocaleString('fr-FR'),
+        adminBetaUrl: `${adminBaseUrl}/beta-testers`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `⚠️ [BetaTesters] Échec notification e-mail admin pour ${maskEmail(params.email)} : ${msg}`,
+      );
+    }
+  }
 
   /**
    * Enregistre une action sensible dans le journal d'audit immuable (AdminAuditLog).
@@ -165,15 +236,15 @@ export class BetaTestersService {
           },
         });
 
+        const platformLabel =
+          hasAndroid && hasIos
+            ? 'Android & iOS'
+            : hasAndroid
+              ? 'Android'
+              : 'iOS';
+
         if (config?.autoConfirmRegistration !== false) {
           try {
-            const platformLabel =
-              hasAndroid && hasIos
-                ? 'Android & iOS'
-                : hasAndroid
-                  ? 'Android'
-                  : 'iOS';
-
             await this.emailDispatcher.sendTemplateEmail({
               to: email,
               templateCode: 'CONFIRMATION',
@@ -191,6 +262,15 @@ export class BetaTestersService {
             );
           }
         }
+
+        void this.notifyAdminsBetaRegistration({
+          testerId: updated.id,
+          email,
+          fullName: updated.fullName,
+          platformLabel,
+          status: updated.status,
+          isReactivated: true,
+        });
 
         return {
           success: true,
@@ -312,15 +392,11 @@ export class BetaTestersService {
       );
 
       // 4. Envoi automatique de l'email de confirmation si activé
+      const platformLabel =
+        hasAndroid && hasIos ? 'Android & iOS' : hasAndroid ? 'Android' : 'iOS';
+
       if (config?.autoConfirmRegistration !== false) {
         try {
-          const platformLabel =
-            hasAndroid && hasIos
-              ? 'Android & iOS'
-              : hasAndroid
-                ? 'Android'
-                : 'iOS';
-
           await this.emailDispatcher.sendTemplateEmail({
             to: email,
             templateCode: 'CONFIRMATION',
@@ -338,6 +414,16 @@ export class BetaTestersService {
           );
         }
       }
+
+      // 5. Alerte e-mail non bloquante vers les administrateurs (e-mail masqué)
+      void this.notifyAdminsBetaRegistration({
+        testerId: tester.id,
+        email,
+        fullName: tester.fullName,
+        platformLabel,
+        status: tester.status,
+        isReactivated: false,
+      });
 
       return {
         success: true,
