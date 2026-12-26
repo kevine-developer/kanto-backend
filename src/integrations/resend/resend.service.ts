@@ -8,6 +8,7 @@ import {
   buildVerificationEmail,
   buildBetaTesterRegistrationEmail,
   buildBetaTesterInvitationEmail,
+  buildBetaTesterAdminAlertEmail,
   buildContributionSubmittedEmail,
   buildContributionApprovedEmail,
   buildModerationAlertAdminEmail,
@@ -109,6 +110,19 @@ export interface ContributionApprovedEmailOptions {
   category: string;
   xpReward?: number;
   contributionId?: string;
+  idempotencyKey?: string;
+}
+
+export interface BetaTesterAdminAlertEmailOptions {
+  to: string | string[];
+  testerId: string;
+  maskedEmail: string;
+  fullName?: string | null;
+  platformLabel: string;
+  status: string;
+  isReactivated?: boolean;
+  registeredAt: string;
+  adminBetaUrl: string;
   idempotencyKey?: string;
 }
 
@@ -965,6 +979,45 @@ export class ResendService {
       metadata: {
         contributionId: options.contributionId,
         riskCategories: options.riskCategories,
+      },
+    });
+  }
+
+  /**
+   * 7b. Alerte minimale envoyée aux administrateurs lors d'une nouvelle inscription
+   * ou réinscription au programme bêta.
+   */
+  async sendBetaTesterAdminAlertEmail(
+    options: BetaTesterAdminAlertEmailOptions,
+  ): Promise<SendEmailResult> {
+    const { subject, html, text } = buildBetaTesterAdminAlertEmail({
+      testerId: options.testerId,
+      maskedEmail: options.maskedEmail,
+      fullName: options.fullName,
+      platformLabel: options.platformLabel,
+      status: options.status,
+      isReactivated: options.isReactivated,
+      registeredAt: options.registeredAt,
+      adminBetaUrl: options.adminBetaUrl,
+    });
+
+    const eventKind = options.isReactivated ? 'reactivated' : 'new';
+
+    return this.sendEmail({
+      to: options.to,
+      subject,
+      text,
+      html,
+      templateType: 'BETA_ADMIN_ALERT',
+      idempotencyKey:
+        options.idempotencyKey ||
+        `beta-admin-alert-${options.testerId}-${eventKind}${
+          options.isReactivated ? `-${Date.now().toString(36)}` : ''
+        }`,
+      metadata: {
+        testerId: options.testerId,
+        platformLabel: options.platformLabel,
+        isReactivated: Boolean(options.isReactivated),
       },
     });
   }
