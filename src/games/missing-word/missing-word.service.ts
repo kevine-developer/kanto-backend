@@ -329,11 +329,13 @@ export class MissingWordService {
   }
 
   /**
-   * Initialisation automatique des 5 premiers niveaux avec 10 questions chacun (50 au total).
+   * Initialisation automatique des niveaux initiaux depuis INITIAL_MISSING_WORD_LEVELS.
    */
   async seedInitialLevels() {
     const count = await this.prisma.missingWordLevel.count();
     if (count > 0) return { message: 'Les niveaux existent déjà' };
+
+    let totalCreated = 0;
 
     for (const lvl of INITIAL_MISSING_WORD_LEVELS) {
       const createdLevel = await this.prisma.missingWordLevel.create({
@@ -344,7 +346,7 @@ export class MissingWordService {
           description: lvl.description,
           difficulty: lvl.difficulty,
           passThreshold: 5,
-          totalQuestions: 10,
+          totalQuestions: lvl.questions.length,
           status: 'PUBLISHED',
         },
       });
@@ -360,14 +362,16 @@ export class MissingWordService {
             choices: q.choices,
             french: q.french,
             explanation: q.explanation,
+            hint: q.hint,
             status: 'PUBLISHED',
           },
         });
+        totalCreated += 1;
       }
     }
 
     return {
-      message: '50 questions réparties sur 5 niveaux créées avec succès',
+      message: `${totalCreated} questions réparties sur ${INITIAL_MISSING_WORD_LEVELS.length} niveaux créées avec succès`,
     };
   }
 }

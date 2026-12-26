@@ -1,9 +1,24 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { Session, type UserSession } from '../../auth/index.js';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  AuthGuard,
+  OptionalAuth,
+  Session,
+  type UserSession,
+} from '../../auth/index.js';
 import { PlayerChallengeService } from './player-challenge.service.js';
 import { ReportPlayerChallengeProgressDto } from './dto/player-challenge.dto.js';
 
 @Controller('games/player-challenges')
+@UseGuards(AuthGuard)
+@OptionalAuth()
 export class PlayerChallengeController {
   constructor(
     private readonly playerChallengeService: PlayerChallengeService,

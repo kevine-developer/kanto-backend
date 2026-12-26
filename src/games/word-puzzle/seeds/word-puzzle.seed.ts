@@ -671,4 +671,373 @@ export const INITIAL_WORD_PUZZLE_LEVELS: SeedWordPuzzleLevel[] = [
       },
     ],
   },
+  // =========================================================================
+  // NIVEAU 7 — Proverbes & Citations Kanto (Citations & MalagasyItem en base)
+  // =========================================================================
+  {
+    levelNumber: 7,
+    titleMg: 'Ohabolana sy Tenin-drazana',
+    titleFr: 'Proverbes & Citations Kanto',
+    description:
+      'Citations littéraires malgaches et proverbes authentiques tirés des collections Kanto.',
+    difficulty: 'MEDIUM',
+    passThreshold: 6,
+    totalSentences: 10,
+    sentences: [
+      {
+        orderIndex: 1,
+        malagasy: "Andrianiko ny teniko, ny an'ny hafa koa feheziko.",
+        french:
+          'Je tiens ma langue en souveraine estime, et je maîtrise aussi celles des autres.',
+        hint: 'Fitiavana ny teny malagasy (Henri Rahaingoson)',
+        explanationMg:
+          'Teny manan-danja avy amin’i Henri Rahaingoson (Di...) mamporisika ny fanajana ny teny reny sy ny fianarana tenim-pirenena hafa.',
+        explanationFr:
+          'Célèbre maxime d’Henri Rahaingoson (Di...) célébrant la dignité de la langue malgache et l’ouverture aux autres langues.',
+      },
+      {
+        orderIndex: 2,
+        malagasy: 'Aza manao fitia mifono avona',
+        french: "Ne mettez pas de l'orgueil dans votre amour.",
+        hint: 'Fanetren-tena eo amin’ny fifankatiavana',
+        explanationMg:
+          'Ny fitiavana marina dia miaraka amin’ny fanetren-tena sy ny fahalemem-panahy fa tsy miavonavona.',
+        explanationFr:
+          'L’affection véritable exclut l’arrogance et s’exprime dans l’humilité et le respect mutuel.',
+      },
+      {
+        orderIndex: 3,
+        malagasy: "Tsy misy mafy tsy laitran'ny zoto",
+        french: "À cœur vaillant rien d'impossible (tout cède à l'ardeur).",
+        hint: 'Fahazotoana sy fikirizana',
+        explanationMg:
+          'Ny finiavana sy ny asa mafy mitohy dia mandresy izay rehetra heverina ho sarotra indrindra.',
+        explanationFr:
+          'Avec de la détermination et une ardeur constante, même les obstacles les plus durs cèdent.',
+      },
+      {
+        orderIndex: 4,
+        malagasy: 'Ny alina mitondra fisainana',
+        french: 'La nuit apporte la réflexion.',
+        hint: 'Fandinihana alohan’ny fanapahan-kevitra',
+        explanationMg:
+          'Ilaina ny maka fotoana hieritreretana lalina ao anatin’ny fahanginana mialoha ny hanapahana hevitra lehibe.',
+        explanationFr:
+          'Le recul nocturne et le calme aident à mûrir une décision sage avant d’agir.',
+      },
+      {
+        orderIndex: 5,
+        malagasy: 'Aza atao tery vay manta',
+        french: 'Ne forcez pas les choses avant leur maturité.',
+        hint: 'Faharetana sy fotoana mety',
+        explanationMg:
+          'Tsy tokony hanery zavatra tsy mbola masaka na tsy mbola tonga amin’ny fotoanany.',
+        explanationFr:
+          'Il faut respecter le temps nécessaire à chaque chose plutôt que de précipiter ce qui n’est pas prêt.',
+      },
+      {
+        orderIndex: 6,
+        malagasy: 'Aza manao masaka atakalo manta',
+        french: "N'échangez pas ce qui est mûr contre ce qui est cru.",
+        hint: 'Fahaiza-mandanjalanja ny soa efa azo',
+        explanationMg:
+          'Fampitandremana tsy hamoy ny zavatra efa tsara sy azo antoka mba hanoloana azy amin’ny tsy mbola matotra.',
+        explanationFr:
+          'Mise en garde contre le fait de sacrifier un acquis sûr pour une promesse encore incertaine.',
+      },
+      {
+        orderIndex: 7,
+        malagasy: 'Ny vola toy ny vahiny, tonga anio, lasa rahampitso.',
+        french:
+          "L'argent est comme un visiteur : il arrive aujourd'hui et demain il repart.",
+        hint: 'Harena mandalo tsy maharitra',
+        explanationMg:
+          'Mampianatra fahaiza-mitantana sy tsy hiantehitra be loatra amin’ny vola mandalo ihany.',
+        explanationFr:
+          'Invite à la prudence financière et à ne pas fonder toute sa sécurité sur la seule richesse matérielle.',
+      },
+      {
+        orderIndex: 8,
+        malagasy: 'Aleo mandà tsy handeha toy izay hanaiky tsy ho lasa',
+        french: "Il vaut mieux refuser d'aller que dire oui et ne pas agir.",
+        hint: 'Tenim-pahamarinana sy fahavononana',
+        explanationMg:
+          'Aleo milaza mazava izay tsy ho vita toy izay manome toky poakaty tsy tanterahina.',
+        explanationFr:
+          'La sincérité dans le refus vaut mieux qu’une promesse non tenue.',
+      },
+      {
+        orderIndex: 9,
+        malagasy: 'Ny tongo-karena tsy mba votra',
+        french: 'Les pas vers la prospérité ne doivent jamais reculer.',
+        hint: 'Fandrosoana tsy mihemotra',
+        explanationMg:
+          'Famporisihana hanohy hatrany ny fiezahana sy tsy hihemotra rehefa mikatsaka fandrosoana.',
+        explanationFr:
+          'Encourage la constance dans l’effort et l’élan vers la prospérité sans céder au découragement.',
+      },
+      {
+        orderIndex: 10,
+        malagasy:
+          "Ny teny sy ny sain'ny firenena iray dia mifaningotra aina hatrany.",
+        french:
+          "La langue et l'esprit d'une nation ont leurs vies intimement entrelacées.",
+        hint: 'Randja Zanamihoatra, ny fiteny sy ny saina',
+        explanationMg:
+          'Fehezantenin’i Randja Zanamihoatra mampifamatotra ny teny malagasy sy ny fanahin’ny firenena.',
+        explanationFr:
+          'Pensée de Randja Zanamihoatra soulignant le lien vital entre la langue d’un peuple et son identité profonde.',
+      },
+    ],
+  },
+  // =========================================================================
+  // NIVEAU 8 — Langue Vivante & Raki-teny (Cours Apprendre & RakiTenyWord)
+  // =========================================================================
+  {
+    levelNumber: 8,
+    titleMg: 'Teny Velona sy Raki-teny',
+    titleFr: 'Langue Vivante & Raki-teny',
+    description:
+      'Phrases authentiques issues des fiches Raki-teny et des leçons de malgache Kanto.',
+    difficulty: 'MEDIUM',
+    passThreshold: 6,
+    totalSentences: 10,
+    sentences: [
+      {
+        orderIndex: 1,
+        malagasy: 'Hajao ny ambioka fa io no antoky ny vokatra.',
+        french:
+          'Préservez le grain de semence, car il est le garant de la récolte.',
+        hint: 'Voa tehirizina ho amin’ny taona manaraka',
+        explanationMg:
+          'Ao amin’ny Raki-teny Kanto, ny « ambioka » dia ny voa velona sy sarobidy tehirizina ho an’ny fafy ho avy.',
+        explanationFr:
+          'Dans le Raki-teny de Kanto, « ambioka » désigne la semence précieuse préservée pour garantir les récoltes futures.',
+      },
+      {
+        orderIndex: 2,
+        malagasy:
+          'Mianara tsara sany mbola manam-potoana sy fahatanorana ianao.',
+        french:
+          'Étudie bien tandis que tu disposes encore de temps et de jeunesse.',
+        hint: 'Dieny mbola misy ny fotoana',
+        explanationMg:
+          'Ny teny « sany » dia midika hoe mandritra ny fotoana mbola misy na dieny mbola.',
+        explanationFr:
+          'Le mot « sany » signifie « tant que », « tandis qu’il est encore temps ».',
+      },
+      {
+        orderIndex: 3,
+        malagasy:
+          "Mamy ny tafasiry rehefa mivory ny fianakaviana amin'ny hariva.",
+        french:
+          'Douce est la causerie lorsque la famille se rassemble le soir.',
+        hint: 'Fifampiresahana milamina am-pirahalahiana',
+        explanationMg:
+          'Ny « tafasiry » dia resaka milamina sy mafana eo anivon’ny fianakaviana na ny mpinamana.',
+        explanationFr:
+          'Le mot « tafasiry » évoque une conversation chaleureuse et sereine au sein de la famille ou des intimes.',
+      },
+      {
+        orderIndex: 4,
+        malagasy: "Fahendrena lehibe ny mahalala onony amin'ny fitenenana.",
+        french:
+          'C’est une grande sagesse que de garder la juste mesure en parlant.',
+        hint: 'Fahalalana ny fetra antonony',
+        explanationMg:
+          'Ny « onony » dia ny fahaizana mifehy tena sy mijanona eo amin’ny fetra antonony.',
+        explanationFr:
+          '« Onony » désigne la tempérance, la modération et le sens de la juste mesure.',
+      },
+      {
+        orderIndex: 5,
+        malagasy: "Ravoravo ny mponina tamin'ny fahatongavan'ny rano madio.",
+        french:
+          "Les habitants étaient remplis de joie à l'arrivée de l'eau potable.",
+        hint: 'Hafaliana lalina sy miramirana',
+        explanationMg:
+          'Ny « ravoravo » dia milaza olona feno hafaliana lalina sy miramirana tsy misy ahiahy.',
+        explanationFr:
+          '« Ravoravo » exprime une joie sereine, radieuse et communicative.',
+      },
+      {
+        orderIndex: 6,
+        malagasy: "Anisan'ny fihetseham-po lalina ny embona ny tanindrazana.",
+        french:
+          'La nostalgie de la terre des ancêtres est une émotion profonde.',
+        hint: 'Fanimaniana mamelovelo ao am-po',
+        explanationMg:
+          'Ny « embona » dia fahatsiarovana amim-pitiavana sy alahelo malefaka ny tany niaviana na ny havana lavitra.',
+        explanationFr:
+          'Dans le Raki-teny, « embona » décrit une nostalgie tendre et mélancolique envers l’être aimé ou le pays natal.',
+      },
+      {
+        orderIndex: 7,
+        malagasy: 'Ny fahaizana mihaino no fahendrena fa tsy kindriandrina.',
+        french: 'Savoir écouter est sagesse, non pas témérité arrogante.',
+        hint: 'Fanajana sy fahalalam-pomba',
+        explanationMg:
+          'Ny « kindriandrina » dia fihetsika fahasahiana diso toerana sy fandikana fahalalam-pomba.',
+        explanationFr:
+          '« Kindriandrina » désigne une arrogance frivole ou une bravade irrespectueuse envers les aînés.',
+      },
+      {
+        orderIndex: 8,
+        malagasy:
+          "Tamin'ny alalan'ny angaredona no nahavitan'ny fokonolona ny fefiloha.",
+        french:
+          "C'est grâce à l'effort collectif que le village acheva la digue.",
+        hint: 'Asa iombonana miray hery',
+        explanationMg:
+          'Ny « angaredona » dia ny fiaraha-mientana sy hery iray amin’ny asa iombonana.',
+        explanationFr:
+          'Dans le Raki-teny, « angaredona » exprime un effort collectif intense et unanime.',
+      },
+      {
+        orderIndex: 9,
+        malagasy:
+          'Manao ahoana tompoko, azafady aiza ny lalana mankany an-tsena?',
+        french: 'Bonjour, excusez-moi, quel est le chemin vers le marché ?',
+        hint: 'Fiarahabana sy fanontaniana lalana',
+        explanationMg:
+          'Fehezanteny fototra avy amin’ny lesona fiarahabana sy fametrahana fanontaniana.',
+        explanationFr:
+          'Expression courante issue des cours Kanto combinant salutation respectueuse et demande d’itinéraire.',
+      },
+      {
+        orderIndex: 10,
+        malagasy: 'Tonga soa eto an-tanàna ianareo ry havana malala.',
+        french: 'Soyez les bienvenus dans le village, chers parents et amis.',
+        hint: 'Fandraisana vahiny am-pitiavana',
+        explanationMg:
+          'Fiteny malagasy mahazatra hanehoana fandraisana mafana sy fihavanana.',
+        explanationFr:
+          'Formule d’hospitalité chaleureuse tirée des cours de bienvenue de Kanto.',
+      },
+    ],
+  },
+  // =========================================================================
+  // NIVEAU 9 — Patrimoine, Régions & Nature (Heritage V2, Blasons & Emblèmes)
+  // =========================================================================
+  {
+    levelNumber: 9,
+    titleMg: 'Vakoka, Faritra sy Zavaboary',
+    titleFr: 'Patrimoine, Régions & Nature',
+    description:
+      'Régions, sites classés UNESCO, espèces endémiques et symboles nationaux de Kanto.',
+    difficulty: 'HARD',
+    passThreshold: 6,
+    totalSentences: 10,
+    sentences: [
+      {
+        orderIndex: 1,
+        malagasy:
+          "Ny Ravinala dia zavamaniry kanto mampalaza an'i Madagasikara.",
+        french:
+          "L'arbre du voyageur est une plante emblématique qui illustre Madagascar.",
+        hint: 'Hazan’ny mpandeha mitahiry rano',
+        explanationMg:
+          'Ny Ravinala (Ravenala madagascariensis) dia mariky ny fampiantranoana sy ny faritra malagasy.',
+        explanationFr:
+          'Le Ravinala (Ravenala madagascariensis), dont la base retient l’eau de pluie, est un emblème végétal de Madagascar.',
+      },
+      {
+        orderIndex: 2,
+        malagasy: 'Ny Renala na baobaba dia maniry any Menabe.',
+        french: 'Le baobab, mère de la forêt, pousse dans le Menabe.',
+        hint: 'Ala malaza any Morondava',
+        explanationMg:
+          'Misy karazany enina tsy fahita afa-tsy eto Madagasikara amin’ireo baobaba valo eran-tany.',
+        explanationFr:
+          'Six des huit espèces mondiales de baobabs sont strictement endémiques à Madagascar, notamment près de Morondava.',
+      },
+      {
+        orderIndex: 3,
+        malagasy: 'Ny Maki Catta dia biby tsy fahita afa-tsy eto Madagasikara.',
+        french: 'Le lémurien Maki Catta est un animal exclusif à Madagascar.',
+        hint: 'Gidro manana rambo fotsy sy mainty',
+        explanationMg:
+          'Ny Maki Catta (Lemur catta) dia biby mampiavaka ny zavaboarin’ny faritra atsimo.',
+        explanationFr:
+          'Le Maki Catta (Lemur catta) est un lémurien protégé et 100 % endémique de la Grande Île.',
+      },
+      {
+        orderIndex: 4,
+        malagasy: 'Ny sainam-pirenena malagasy dia fotsy, mena ary maitso.',
+        french: 'Le drapeau national malgache est blanc, rouge et vert.',
+        hint: 'Saina nolaniana ny 14 oktobra 1958',
+        explanationMg:
+          'Nolaniana tamin’ny 14 oktobra 1958 ny sainam-pirenena ahitana loko fotsy, mena ary maitso.',
+        explanationFr:
+          'Adopté le 14 octobre 1958 et inscrit à l’article 4 de la Constitution de 2010.',
+      },
+      {
+        orderIndex: 5,
+        malagasy:
+          'Fitiavana, Tanindrazana, Fandrosoana no teny filamatry ny Repoblika.',
+        french:
+          'Amour, Patrie, Progrès est la devise nationale de la République.',
+        hint: 'Teny filamatra ao amin’ny Repoblika fahaefatra',
+        explanationMg:
+          'Io no teny filamatra ofisialin’ny Repoblikan’i Madagasikara araka ny Lalàmpanorenana.',
+        explanationFr:
+          'Devise officielle de la IVe République inscrite aux côtés des armoiries et du sceau de l’État.',
+      },
+      {
+        orderIndex: 6,
+        malagasy: "Ny vohitra masin'i Ambohimanga dia vakoka arovan'ny UNESCO.",
+        french:
+          "La colline sacrée d'Ambohimanga est un patrimoine protégé par l'UNESCO.",
+        hint: 'Natao vakoka iraisam-pirenena tamin’ny 2001',
+        explanationMg:
+          'Vohitra manan-tantara eo avaratra atsinanan’Antananarivo, nambara ho vakoka UNESCO tamin’ny 2001.',
+        explanationFr:
+          'Inscrite au patrimoine mondial de l’UNESCO en 2001, Ambohimanga abrite le palais Mahandrihono et les bassins royaux.',
+      },
+      {
+        orderIndex: 7,
+        malagasy: "Ny Tsingy de Bemaraha dia ao amin'ny faritra Melaky.",
+        french: 'Les Tsingy de Bemaraha se trouvent dans la région Melaky.',
+        hint: 'Vatolampy maranitra any andrefana',
+        explanationMg:
+          'Nosoratana tao amin’ny UNESCO tamin’ny 1990 ary tafiditra amin’ny alan’Andrefana ny Tsingy de Bemaraha.',
+        explanationFr:
+          'Massif calcaire inscrit à l’UNESCO en 1990, élargi en 2023 dans « Les forêts sèches de l’Andrefana ».',
+      },
+      {
+        orderIndex: 8,
+        malagasy:
+          "Ny hazo kanto Zafimaniry dia mampalaza ny faritra Amoron'i Mania.",
+        french:
+          "La sculpture sur bois Zafimaniry illustre la région Amoron'i Mania.",
+        hint: 'Asan-tanana eken’ny UNESCO manodidina an’Ambositra',
+        explanationMg:
+          'Ny taohazo Zafimaniry manodidina an’Ambositra dia eken’ny UNESCO ho vakoka ara-kolontsaina tsy azo tsapain-tanana.',
+        explanationFr:
+          'Le savoir-faire de marqueterie et sculpture Zafimaniry est inscrit au patrimoine immatériel de l’UNESCO.',
+      },
+      {
+        orderIndex: 9,
+        malagasy: "Ny farihy Itasy no tantaran'i Ranoro sy i Rapeto.",
+        french:
+          'Le lac Itasy abrite les récits légendaires de Ranoro et Rapeto.',
+        hint: 'Faritra kely indrindra manana tantara fahiny',
+        explanationMg:
+          'Ny faritra Itasy no mampifamatotra ireo angano malaza momba an’i Rapeto sy Ranoro.',
+        explanationFr:
+          'La région Itasy, la plus petite de Madagascar, associe paysages volcaniques et récits fondateurs de Ranoro et Rapeto.',
+      },
+      {
+        orderIndex: 10,
+        malagasy: 'Ny fitiavanay anao tsy miala fa ho anao doria.',
+        french:
+          'Notre amour pour toi ne s’efface jamais mais demeure tien pour toujours.',
+        hint: 'Tononkalon’ny hiram-pirenena (Pasteur Rahajason)',
+        explanationMg:
+          'Andininy malaza ao amin’ny « Ry Tanindrazanay malala ô » nosoratan’i Pasteur Rahajason.',
+        explanationFr:
+          'Vers célèbres de l’hymne national « Ry Tanindrazanay malala ô », écrits par le pasteur Rahajason (musique de Norbert Raharisoa, 1959).',
+      },
+    ],
+  },
 ];
