@@ -486,16 +486,9 @@ export class DailyChallengeService {
     }
   }
 
-  private async getGuestDailyChallenge(
+  private async buildGuestCandidate(
     dateStr: string,
-  ): Promise<DailyChallengePublicDto> {
-    const cacheKeyPublic = `daily_challenge:public:${dateStr}`;
-    const cachedPublic =
-      await this.redis.get<DailyChallengePublicDto>(cacheKeyPublic);
-    if (cachedPublic) {
-      return { ...cachedPublic, requiresAuth: true };
-    }
-
+  ): Promise<BuiltQuestionCandidate> {
     const [year, month, day] = dateStr.split('-').map(Number);
     const dateObj = new Date(Date.UTC(year, month - 1, day));
     const dayOfYear = this.getDayOfYear(dateObj);
@@ -523,6 +516,88 @@ export class DailyChallengeService {
         'Aucun contenu de jeu disponible pour le défi du jour.',
       );
     }
+
+    return candidate;
+  }
+
+  private async resolvePublishedSecretMetaById(
+    questionId: string,
+  ): Promise<DailySecretMeta | null> {
+    const [riddle, quiz, tf] = await Promise.all([
+      this.prisma.riddleQuestion.findFirst({
+        where: { id: questionId, status: 'PUBLISHED' },
+      }),
+      this.prisma.civicQuizQuestion.findFirst({
+        where: { id: questionId, status: 'PUBLISHED' },
+      }),
+      this.prisma.trueFalseQuestion.findFirst({
+        where: { id: questionId, status: 'PUBLISHED' },
+      }),
+    ]);
+
+    if (riddle) {
+      return {
+        type: DailyChallengeType.RIDDLE,
+        id: riddle.id,
+        correctAnswerText: riddle.correctAnswer,
+        explanationMg: riddle.explanation,
+        explanationFr: riddle.explanation,
+        clue: riddle.clue,
+      };
+    }
+
+    if (quiz) {
+      return {
+        type: DailyChallengeType.QUIZ,
+        id: quiz.id,
+        correctAnswerText: quiz.choices[quiz.answerIndex] || '',
+        explanationMg:
+          quiz.explanationMg ||
+          quiz.explanation ||
+          'Valiny marina sy fanazavana ara-kolontsaina.',
+        explanationFr: quiz.explanation,
+        clue: quiz.explanation ? quiz.explanation.slice(0, 80) + '...' : null,
+      };
+    }
+
+    if (tf) {
+      return {
+        type: DailyChallengeType.TRUE_FALSE,
+        id: tf.id,
+        correctAnswerText: tf.isTrue ? 'Marina' : 'Diso',
+        explanationMg:
+          tf.explanationMg ||
+          tf.explanationTrueMg ||
+          tf.explanationFalseMg ||
+          '',
+        explanationFr:
+          tf.explanationFr ||
+          tf.explanationTrueFr ||
+          tf.explanationFalseFr ||
+          tf.explanationMg ||
+          '',
+      };
+    }
+
+    return null;
+  }
+
+  private async getGuestDailyChallenge(
+    dateStr: string,
+  ): Promise<DailyChallengePublicDto> {
+    const cacheKeyPublic = `daily_challenge:public:${dateStr}`;
+    const cachedPublic =
+      await this.redis.get<DailyChallengePublicDto>(cacheKeyPublic);
+    if (cachedPublic) {
+      const cachedSecret = await this.redis.get<DailySecretMeta>(
+        `daily_challenge:secret:${dateStr}:${cachedPublic.id}`,
+      );
+      if (cachedSecret) {
+        return { ...cachedPublic, requiresAuth: true };
+      }
+    }
+
+    const candidate = await this.buildGuestCandidate(dateStr);
 
     await Promise.all([
       this.redis.set(cacheKeyPublic, candidate.publicDto, 172800),
@@ -735,9 +810,33 @@ export class DailyChallengeService {
     const cacheKeySecret = `daily_challenge:secret:${dateStr}:${dto.questionId}`;
     let secretMeta = await this.redis.get<DailySecretMeta>(cacheKeySecret);
 
+    // Fallback direct sans dépendre de Redis (ex: Redis absent, clé expirée ou évincée)
     if (!secretMeta) {
-      await this.getGuestDailyChallenge(dateStr);
-      secretMeta = await this.redis.get<DailySecretMeta>(cacheKeySecret);
+      const candidate = await this.buildGuestCandidate(dateStr).catch(
+        () => null,
+      );
+      if (candidate) {
+        await Promise.all([
+          this.redis.set(
+            `daily_challenge:public:${dateStr}`,
+            candidate.publicDto,
+            172800,
+          ),
+          this.redis.set(
+            `daily_challenge:secret:${dateStr}:${candidate.publicDto.id}`,
+            candidate.secretMeta,
+            172800,
+          ),
+        ]);
+        if (candidate.publicDto.id === dto.questionId) {
+          secretMeta = candidate.secretMeta;
+        }
+      }
+    }
+
+    // Fallback ultime : si le client répond à un défi publié juste après minuit ou décalage de fuseau
+    if (!secretMeta) {
+      secretMeta = await this.resolvePublishedSecretMetaById(dto.questionId);
     }
 
     if (!secretMeta) {

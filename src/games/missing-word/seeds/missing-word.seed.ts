@@ -1048,4 +1048,686 @@ export const INITIAL_MISSING_WORD_LEVELS: SeedLevel[] = [
       },
     ],
   },
+  // =========================================================================
+  // NIVEAU 8 : Langue Vivante & Mots Rares (Raki-teny, Citations & Apprendre)
+  // =========================================================================
+  {
+    levelNumber: 8,
+    titleMg: 'Teny Malagasy & Raki-teny',
+    titleFr: 'Langue Vivante & Mots Rares',
+    description:
+      'Explorez les mots précieux du Raki-teny, les citations littéraires et les cours Kanto.',
+    difficulty: 'MEDIUM',
+    questions: [
+      {
+        template: [
+          'Hajao',
+          'ny',
+          '',
+          'fa',
+          'io',
+          'no',
+          'antoky',
+          'ny',
+          'vokatra.',
+        ],
+        correctWord: 'ambioka',
+        choices: ['ambioka', 'tafotra', 'aloka', 'harona'],
+        french:
+          'Préservez le grain de semence, car il est le garant de la récolte.',
+        explanation:
+          'Dans le Raki-teny Kanto, « ambioka » désigne la graine de semence précieuse conservée pour assurer les récoltes futures.',
+        hint: 'Voa velona fafy',
+      },
+      {
+        template: [
+          "Tamin'ny",
+          "alalan'ny",
+          '',
+          'no',
+          "nahavitan'ny",
+          'fokonolona',
+          'ny',
+          'fefiloha.',
+        ],
+        correctWord: 'angaredona',
+        choices: ['angaredona', 'somambisamby', 'kindriandrina', 'antara'],
+        french:
+          "C'est grâce à un effort collectif unanime que la communauté acheva la digue.",
+        explanation:
+          'Dans le Raki-teny Kanto, « angaredona » désigne un élan collectif vigoureux où chacun agit d’une seule voix.',
+        hint: 'Fiaraha-mientana miray',
+      },
+      {
+        template: [
+          'Mamy',
+          'ny',
+          '',
+          'rehefa',
+          'mivory',
+          "amin'ny",
+          'hariva',
+          'ny',
+          'fianakaviana.',
+        ],
+        correctWord: 'tafasiry',
+        choices: ['tafasiry', 'antambo', 'kitotony', 'sotry'],
+        french:
+          'Douce est la causerie chaleureuse lorsque la famille se réunit le soir.',
+        explanation:
+          'Dans le Raki-teny Kanto, « tafasiry » signifie une conversation paisible et intime autour du foyer.',
+        hint: 'Resaka milamina',
+      },
+      {
+        template: [
+          'Fahendrena',
+          'lehibe',
+          'ny',
+          'mahalala',
+          '',
+          "amin'ny",
+          'fitenenana.',
+        ],
+        correctWord: 'onony',
+        choices: ['onony', 'kapy', 'baibo', 'fato'],
+        french:
+          'Garder la juste mesure dans ses paroles est une grande sagesse.',
+        explanation:
+          'Dans le Raki-teny Kanto, « onony » exprime la tempérance, la modération et le sens des limites justes.',
+        hint: 'Fahalalana ny fetra',
+      },
+      {
+        template: [
+          "Anisan'ny",
+          'fihetseham-po',
+          'ao',
+          'am-po',
+          'ny',
+          '',
+          'ny',
+          'tanindrazana.',
+        ],
+        correctWord: 'embona',
+        choices: ['embona', 'alahelo', 'harena', 'hazavana'],
+        french:
+          'La tendre nostalgie de la terre natale habite profondément le cœur.',
+        explanation:
+          'Dans le Raki-teny Kanto, « embona » exprime une nostalgie affectueuse envers la patrie ou un être cher éloigné.',
+        hint: 'Fanimaniana malefaka',
+      },
+      {
+        template: [
+          'Nody',
+          'tany',
+          'an-tanàna',
+          'izy',
+          'ireo',
+          'rehefa',
+          'nisoko',
+          'ny',
+          '',
+        ],
+        correctWord: 'somambisamby',
+        choices: ['somambisamby', 'maraina', 'mitataovovonana', 'loharano'],
+        french:
+          'Ils rentrèrent au village lorsque le crépuscule commença à tomber.',
+        explanation:
+          'Dans le Raki-teny Kanto, « somambisamby » désigne la lueur tamisée du crépuscule entre jour et nuit.',
+        hint: 'Takariva manopy maizina',
+      },
+      {
+        template: [
+          'Andrianiko',
+          'ny',
+          '',
+          'ny',
+          "an'ny",
+          'hafa',
+          'koa',
+          'feheziko.',
+        ],
+        correctWord: 'teniko',
+        choices: ['teniko', 'tranoko', 'taniko', 'tsikiko'],
+        french:
+          'Je tiens ma langue en souveraine estime, et je maîtrise aussi celles des autres.',
+        explanation:
+          'Célèbre citation d’Henri Rahaingoson (Di...) présente dans les Citations de Kanto pour honorer la langue malgache.',
+        hint: 'Fiteny reny (Henri Rahaingoson)',
+      },
+      {
+        template: [
+          'Nampientana',
+          'ny',
+          'mpihaino',
+          'ny',
+          '',
+          'narindran’ilay',
+          'mpitendry',
+          'valiha.',
+        ],
+        correctWord: 'kalomanga',
+        choices: ['kalomanga', 'kitotony', 'antambo', 'maintinty'],
+        french:
+          'La mélodie sublime accordée par le joueur de valiha émut tout l’auditoire.',
+        explanation:
+          'Dans le Raki-teny Kanto, « kalomanga » désigne une mélodie d’une pureté et d’une harmonie enchanteresses.',
+        hint: 'Feo kanto mirindra',
+      },
+      {
+        template: [
+          'Mianara',
+          'tsara',
+          '',
+          'mbola',
+          'manam-potoana',
+          'sy',
+          'fahatanorana',
+          'ianao.',
+        ],
+        correctWord: 'sany',
+        choices: ['sany', 'nefa', 'satria', 'angamba'],
+        french:
+          'Étudie bien tandis que tu disposes encore de temps et de jeunesse.',
+        explanation:
+          'Mot issu du Raki-teny Kanto signifiant « pendant que », « tant qu’il est encore temps ».',
+        hint: 'Dieny mbola misy',
+      },
+      {
+        template: [
+          'Manao',
+          'ahoana',
+          'tompoko,',
+          '',
+          'aiza',
+          'ny',
+          'lalana',
+          'mankany',
+          'an-tsena?',
+        ],
+        correctWord: 'azafady',
+        choices: ['azafady', 'misaotra', 'veloma', 'tongasoa'],
+        french: 'Bonjour, pardonnez-moi, quel est le chemin vers le marché ?',
+        explanation:
+          'Dans les cours Kanto, « azafady » (issu de aza fady, « qu’il n’y ait point d’interdit ») marque le respect avant toute demande.',
+        hint: 'Teny fahalalam-pomba (miala tsiny)',
+      },
+    ],
+  },
+  // =========================================================================
+  // NIVEAU 9 : Provinces, Géographie & Symboles (Heritage V2 & Blasons)
+  // =========================================================================
+  {
+    levelNumber: 9,
+    titleMg: 'Faritra, Saina & Vakoka',
+    titleFr: 'Provinces, Géographie & Symboles',
+    description:
+      'Régions, sommets, sites classés UNESCO et symboles nationaux des fiches Kanto.',
+    difficulty: 'HARD',
+    questions: [
+      {
+        template: [
+          'Misy',
+          'hazo',
+          'goavana',
+          'Renala',
+          'maro',
+          'any',
+          'Morondava',
+          'ao',
+          'amin’ny',
+          'faritra',
+          '',
+        ],
+        correctWord: 'Menabe',
+        choices: ['Menabe', 'Analamanga', 'Diana', 'Anosy'],
+        french:
+          'De majestueux baobabs (Renala) s’élèvent près de Morondava dans la région Menabe.',
+        explanation:
+          'La région Menabe abrite l’Allée des Baobabs (Adansonia grandidieri) et fut le berceau du royaume sakalava et du rite Fitampoha.',
+        hint: 'Faritra andrefana fahiny',
+      },
+      {
+        template: [
+          'Ny',
+          'Tsingy',
+          'de',
+          'Bemaraha',
+          'dia',
+          'ao',
+          'amin’ny',
+          'faritra',
+          '',
+        ],
+        correctWord: 'Melaky',
+        choices: ['Melaky', 'Bongolava', 'Itasy', 'Androy'],
+        french: 'Les Tsingy de Bemaraha se situent dans la région Melaky.',
+        explanation:
+          'Inscrit à l’UNESCO en 1990 (puis élargi aux Forêts sèches de l’Andrefana en 2023), ce massif domine le fleuve Manambolo en Melaky.',
+        hint: 'Faritra amoron-tsiraka andrefana',
+      },
+      {
+        template: [
+          'Ny',
+          'asan-tanana',
+          'hazo',
+          'ekena',
+          'ho',
+          'vakoka',
+          'UNESCO',
+          'any',
+          "Amoron'i",
+          'Mania',
+          'dia',
+          '',
+        ],
+        correctWord: 'Zafimaniry',
+        choices: ['Zafimaniry', 'Antemoro', 'Sorabe', 'Aloalo'],
+        french:
+          'L’artisanat du bois inscrit au patrimoine de l’UNESCO dans l’Amoron’i Mania est celui des Zafimaniry.',
+        explanation:
+          'La marqueterie et la sculpture sur bois Zafimaniry autour d’Ambositra font partie du patrimoine immatériel de l’UNESCO.',
+        hint: 'Taohazo manodidina an’Ambositra',
+      },
+      {
+        template: [
+          'Ny',
+          'soratra',
+          'malagasy',
+          'fahiny',
+          'natao',
+          'tamin’ny',
+          'taratasy',
+          'Antemoro',
+          'dia',
+          '',
+        ],
+        correctWord: 'Sorabe',
+        choices: ['Sorabe', 'Kabary', 'Hainteny', 'Fanorona'],
+        french:
+          'Les anciens manuscrits sacrés rédigés sur papier Antemoro sont appelés Sorabe.',
+        explanation:
+          'Foyer historique de la région Fitovinany (Vohipeno et Manakara), les manuscrits Sorabe constituent un trésor écrit ancien.',
+        hint: 'Vakoka an-tsoratra any Fitovinany',
+      },
+      {
+        template: [
+          'Ao',
+          "amin'ny",
+          'farihy',
+          'Itasy',
+          'no',
+          'toerana',
+          'malaza',
+          "amin'ny",
+          'angano',
+          'momba',
+          'an’i',
+          '',
+        ],
+        correctWord: 'Ranoro',
+        choices: ['Ranoro', 'Ibonia', 'Ikotofetsy', 'Ratsimilaho'],
+        french:
+          'Le lac Itasy est célèbre pour la légende ancestrale liée à Ranoro.',
+        explanation:
+          'Entre Antehiroka et le lac Itasy (plus petite région du pays), la légende de Ranoro rappelle la sacralité de la parole donnée et des fady.',
+        hint: 'Vadin’ny rano sy fady sira',
+      },
+      {
+        template: [
+          'Ny',
+          'teny',
+          'filamatry',
+          'ny',
+          'Repoblika',
+          'fahaefatra',
+          'dia',
+          'Fitiavana,',
+          'Tanindrazana,',
+          '',
+        ],
+        correctWord: 'Fandrosoana',
+        choices: ['Fandrosoana', 'Fahalalahana', 'Fahamarinana', 'Fihavanana'],
+        french:
+          'La devise nationale de la IVe République est : Amour, Patrie, Progrès.',
+        explanation:
+          '« Fitiavana – Tanindrazana – Fandrosoana » figure sur le sceau et les armoiries de la IVe République (Constitution du 11 décembre 2010).',
+        hint: 'Dingana mankany amin’ny hoavy',
+      },
+      {
+        template: [
+          'I',
+          'Pasteur',
+          '',
+          'no',
+          'nanoratra',
+          'ny',
+          'tonon’ny',
+          'hiram-pirenena',
+          'malagasy.',
+        ],
+        correctWord: 'Rahajason',
+        choices: ['Rahajason', 'Raharisoa', 'Rabearivelo', 'Rahaingoson'],
+        french:
+          'C’est le pasteur Rahajason qui écrivit les paroles de l’hymne national malgache.',
+        explanation:
+          'Adopté le 27 avril 1959, « Ry Tanindrazanay malala ô » unit les vers du pasteur Rahajason à la musique de Norbert Raharisoa.',
+        hint: 'Poeta niara-niasa tamin’i Norbert Raharisoa',
+      },
+      {
+        template: [
+          'Talohan’ny',
+          'fiteny',
+          'hoe',
+          'Madagasikara,',
+          'niantso',
+          'ny',
+          'nosy',
+          'hoe',
+          '',
+          'ny',
+          'razana.',
+        ],
+        correctWord: 'Nosin-drazana',
+        choices: ['Nosin-drazana', 'Madeigascar', 'Imerina', 'Analamanga'],
+        french:
+          'Avant la diffusion du nom Madagasikara, les anciens désignaient l’île comme « Nosin-drazana » (l’Île des Ancêtres).',
+        explanation:
+          'Le nom « Madagascar » fut popularisé en Europe depuis « Madeigascar » (Marco Polo, 1298), tandis que la tradition emploie Nosin-drazana.',
+        hint: 'Tany navelan’ny teo aloha',
+      },
+      {
+        template: [
+          'Ny',
+          'tendrombohitra',
+          '',
+          'no',
+          'avo',
+          'indrindra',
+          'ao',
+          'amin’ny',
+          'valan-javaboarin’i',
+          'Andringitra.',
+        ],
+        correctWord: 'Boby',
+        choices: ['Boby', 'Maromokotro', 'Tsiafajavona', 'Ankarana'],
+        french:
+          'Le Pic Boby (2 658 m) est le plus haut sommet du massif de l’Andringitra.',
+        explanation:
+          'Deuxième plus haut sommet de Madagascar (2 658 m) derrière le Maromokotro (2 876 m), il domine la région Haute Matsiatra.',
+        hint: 'Tendrombohitra 2 658 metatra any Matsiatra Ambony',
+      },
+      {
+        template: [
+          'I',
+          '',
+          'no',
+          'manana',
+          'ny',
+          'seranan-tsambo',
+          'lehibe',
+          'indrindra',
+          'eto',
+          'Madagasikara.',
+        ],
+        correctWord: 'Toamasina',
+        choices: ['Toamasina', 'Mahajanga', 'Toliara', 'Antsiranana'],
+        french:
+          'C’est Toamasina qui abrite le plus grand port maritime de commerce de Madagascar.',
+        explanation:
+          'Porte océane de la côte Est (région Atsinanana), Toamasina relie le littoral au canal des Pangalanes.',
+        hint: 'Faritra Atsinanana, morontsiraka be jirofo',
+      },
+    ],
+  },
+  // =========================================================================
+  // NIVEAU 10 : Souverains, Figures & Lettres (Histoire & Grands Hommes)
+  // =========================================================================
+  {
+    levelNumber: 10,
+    titleMg: 'Mpanjaka, Filoha & Haisoratra',
+    titleFr: 'Souverains, Figures & Lettres',
+    description:
+      'Rois, présidents, scientifiques, écrivains et grandes figures historiques de Kanto.',
+    difficulty: 'EXPERT',
+    questions: [
+      {
+        template: [
+          'I',
+          '',
+          'no',
+          'nanambatra',
+          'ireo',
+          'fanjakana',
+          'maro',
+          'teo',
+          'amin’ny',
+          'morontsiraka',
+          'atsinanana.',
+        ],
+        correctWord: 'Ratsimilaho',
+        choices: ['Ratsimilaho', 'Andriandahifotsy', 'Radama', 'Ralambo'],
+        french:
+          'C’est Ratsimilaho qui unifia les chefferies de la côte orientale (Confédération Betsimisaraka).',
+        explanation:
+          'Au début du XVIIIe siècle, Ratsimilaho (Ramaromanompo) fonda la Confédération Betsimisaraka autour de Fenoarivo Atsinanana.',
+        hint: 'Mpanorina ny Betsimisaraka (Ramaromanompo)',
+      },
+      {
+        template: [
+          'Tamin’ny',
+          'andron’i',
+          'Ranavalona',
+          'I',
+          'no',
+          'naorina',
+          'ny',
+          'toby',
+          'indostrialy',
+          'tao',
+          '',
+        ],
+        correctWord: 'Mantasoa',
+        choices: ['Mantasoa', 'Ambohimanga', 'Foulepointe', 'Morondava'],
+        french:
+          'C’est sous le règne de Ranavalona Ire que fut bâti le complexe industriel de Mantasoa.',
+        explanation:
+          'Entre 1828 et 1861, Ranavalona Ire soutint à Mantasoa des hauts-fourneaux, verrerie et savonnerie avec Jean Laborde pour l’autonomie du royaume.',
+        hint: 'Toerana nanaovan’i Jean Laborde vy sy fitaratra',
+      },
+      {
+        template: [
+          'Niara-nitondra',
+          'tamin’ny',
+          'Praiminisitra',
+          '',
+          'i',
+          'Ranavalona',
+          'III',
+          'hatramin’ny',
+          'faran’ny',
+          'fanjakana.',
+        ],
+        correctWord: 'Rainilaiarivony',
+        choices: [
+          'Rainilaiarivony',
+          'Andriamandisoarivo',
+          'Ratsimilaho',
+          'Ramboasalama',
+        ],
+        french:
+          'Ranavalona III gouverna aux côtés du Premier ministre Rainilaiarivony jusqu’à la fin de la monarchie.',
+        explanation:
+          'Dernière monarque de Madagascar (1883–1897), Ranavalona III s’appuya sur le Premier ministre Rainilaiarivony face aux guerres coloniales.',
+        hint: 'Praiminisitra nanohitra ny fanjanahantany',
+      },
+      {
+        template: [
+          'I',
+          'Philibert',
+          '',
+          'no',
+          'filoham-pirenena',
+          'voalohany',
+          'tamin’ny',
+          'Repoblika',
+          'Voalohany.',
+        ],
+        correctWord: 'Tsiranana',
+        choices: ['Tsiranana', 'Ratsiraka', 'Ramanantsoa', 'Ratsimandrava'],
+        french:
+          'Philibert Tsiranana fut le premier président de la Ire République (1959–1972).',
+        explanation:
+          'Président de la Ire République de Madagascar de 1959 à 1972, il accompagna l’accession du pays à l’indépendance en 1960.',
+        hint: 'Filoha nanomboka ny 1959 hatramin’ny 1972',
+      },
+      {
+        template: [
+          'Ny',
+          'Kolonely',
+          'Richard',
+          '',
+          'dia',
+          'malaza',
+          "amin'ny",
+          'foto-kevitra',
+          'Fokonolona',
+          'tamin’ny',
+          '1975.',
+        ],
+        correctWord: 'Ratsimandrava',
+        choices: [
+          'Ratsimandrava',
+          'Ramanantsoa',
+          'Andriamahazo',
+          'Ravalomanana',
+        ],
+        french:
+          'Le colonel Richard Ratsimandrava reste associé à la pensée politique du Fokonolona (février 1975).',
+        explanation:
+          'Chef de l’État du 5 au 11 février 1975, Richard Ratsimandrava prôna le pouvoir de base des communautés locales (Fokonolona).',
+        hint: 'Filoha nandritra ny andro vitsivitsy tamin’ny Febroary',
+      },
+      {
+        template: [
+          'Ny',
+          'Profesora',
+          'Albert',
+          'Rakoto',
+          'Ratsimamanga',
+          'dia',
+          'nanangana',
+          'ny',
+          '',
+          'tamin’ny',
+          '1957.',
+        ],
+        correctWord: 'IMRA',
+        choices: ['IMRA', 'UNESCO', 'Fokonolona', 'Rova'],
+        french:
+          'Le Pr. Albert Rakoto Ratsimamanga fonda en 1957 l’Institut Malgache de Recherches Appliquées (IMRA).',
+        explanation:
+          'Avec son épouse Suzanne Urverg-Ratsimamanga, il fonda l’IMRA en 1957 et valorisa notamment le Talapetraka (Centella asiatica).',
+        hint: 'Fikarohana siantifika momba ny zavamaniry mpanasitrana',
+      },
+      {
+        template: [
+          'I',
+          'Gisèle',
+          '',
+          'no',
+          'vehivavy',
+          'voalohany',
+          'voatendry',
+          'ho',
+          'minisitra',
+          'teto',
+          'Madagasikara.',
+        ],
+        correctWord: 'Rabesahala',
+        choices: [
+          'Rabesahala',
+          'Ratsifandrihamanana',
+          'Ranavalona',
+          'Rasoalao',
+        ],
+        french:
+          'Gisèle Rabesahala fut la première femme nommée ministre à Madagascar (1977).',
+        explanation:
+          'Militante anticoloniale dès 1947, conseillère municipale dès 1956, elle devint ministre de la Culture en 1977 et figure dans la collection Femmes de l’UNESCO.',
+        hint: 'Mpanorina ny Fifanampiana Malagasy tamin’ny 1950',
+      },
+      {
+        template: [
+          'Ny',
+          'poeta',
+          'Jean-Joseph',
+          '',
+          'dia',
+          'mpisava',
+          'lalana',
+          "amin'ny",
+          'poezia',
+          'malagasy',
+          'maoderina.',
+        ],
+        correctWord: 'Rabearivelo',
+        choices: [
+          'Rabearivelo',
+          'Rajaofera',
+          'Ramanantoanina',
+          'Razakandraina',
+        ],
+        french:
+          'Le poète Jean-Joseph Rabearivelo est un pionnier majeur de la poésie malgache moderne.',
+        explanation:
+          'Né à Antananarivo en 1901, il maria la symbolique des hainteny ancestraux à une écriture bilingue dans Presque-Songes et Traduit de la nuit.',
+        hint: 'Mpanoratra ny Presque-Songes sy Traduit de la nuit',
+      },
+      {
+        template: [
+          'Ny',
+          'poeta',
+          'Georges',
+          'Andriamanantena',
+          'dia',
+          'fantatra',
+          'tamin’ny',
+          'solon’anarana',
+          'hoe',
+          '',
+        ],
+        correctWord: 'Rado',
+        choices: ['Rado', 'Dox', 'Rajaofera', 'Ratany'],
+        french:
+          'Le poète Georges Andriamanantena est célèbre sous le nom de plume Rado.',
+        explanation:
+          'Membre de l’Académie Malgache, Rado a magnifié la patrie et la langue malgache dans ses recueils classiques Dinitra, Andro Vaovao et Zo.',
+        hint: 'Mpanoratra ny Dinitra sy Zo',
+      },
+      {
+        template: [
+          'Ao',
+          'amin’ny',
+          'tantara',
+          'malaza',
+          'Ibonia',
+          'dia',
+          'niezaka',
+          'nanavotra',
+          'an’i',
+          '',
+          'ilay',
+          'mahery',
+          'fo.',
+        ],
+        correctWord: 'Rampela',
+        choices: ['Rampela', 'Ranoro', 'Rasoalao', 'Rangita'],
+        french:
+          'Dans la grande épopée orale d’Ibonia, le héros surmonte les épreuves pour reconquérir sa fiancée Rampela.',
+        explanation:
+          'Transmise oralement pendant des siècles, l’épopée d’Iboniamasiboniamanoro raconte la quête initiatique face au rival Raivato.',
+        hint: 'Fofombadin’ilay mahery fo nandresy an’i Raivato',
+      },
+    ],
+  },
 ];
