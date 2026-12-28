@@ -55,26 +55,41 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
   });
 
   describe('1. Fichiers de configuration App Links & Universal Links', () => {
-    it('doit servir /.well-known/assetlinks.json avec le bon package Android', () => {
-      controller.getAssetLinks(mockRes);
+    it('doit servir /.well-known/assetlinks.json avec le bon package Android et plusieurs empreintes', () => {
+      const prevFingerprints = process.env.ANDROID_SHA256_FINGERPRINTS;
+      process.env.ANDROID_SHA256_FINGERPRINTS =
+        'aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99, invalid_fp , 11:22:33:44:55:66:77:88:99:00:aa:bb:cc:dd:ee:ff:11:22:33:44:55:66:77:88:99:00:aa:bb:cc:dd:ee:ff';
 
-      expect(mockRes.setHeader).toHaveBeenCalledWith(
-        'Content-Type',
-        'application/json; charset=utf-8',
-      );
-      expect(mockRes.json).toHaveBeenCalledWith(
-        expect.arrayContaining([
-          expect.objectContaining({
-            target: expect.objectContaining({
+      try {
+        controller.getAssetLinks(mockRes);
+
+        expect(mockRes.setHeader).toHaveBeenCalledWith(
+          'Content-Type',
+          'application/json; charset=utf-8',
+        );
+        expect(mockRes.json).toHaveBeenCalledWith([
+          {
+            relation: ['delegate_permission/common.handle_all_urls'],
+            target: {
               namespace: 'android_app',
               package_name: 'com.devengalere.kantomg',
-            }),
-          }),
-        ]),
-      );
+              sha256_cert_fingerprints: [
+                'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99',
+                '11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF:11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF',
+              ],
+            },
+          },
+        ]);
+      } finally {
+        if (prevFingerprints === undefined) {
+          delete process.env.ANDROID_SHA256_FINGERPRINTS;
+        } else {
+          process.env.ANDROID_SHA256_FINGERPRINTS = prevFingerprints;
+        }
+      }
     });
 
-    it('doit servir /.well-known/apple-app-site-association pour iOS', () => {
+    it('doit servir /.well-known/apple-app-site-association pour iOS (paths et components)', () => {
       controller.getAppleAppSiteAssociation(mockRes);
 
       expect(mockRes.setHeader).toHaveBeenCalledWith(
@@ -91,6 +106,13 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
                   '/u/*',
                   '/event/*',
                   '/events/*',
+                  '/oauth/mobile-callback*',
+                  '/confirmation*',
+                  '/reset-password*',
+                ]),
+                components: expect.arrayContaining([
+                  { '/': '/oauth/mobile-callback*' },
+                  { '/': '/confirmation*' },
                 ]),
               }),
             ]),

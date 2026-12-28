@@ -63,10 +63,21 @@ export class DeeplinkController {
   @Get('.well-known/assetlinks.json')
   getAssetLinks(@Res() res: Response): void {
     const packageName = 'com.devengalere.kantomg';
-    const sha256Fingerprints = [
+    const configuredFingerprints = (
+      process.env.ANDROID_SHA256_FINGERPRINTS ||
       process.env.ANDROID_SHA256_FINGERPRINT ||
-        'FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C',
-    ];
+      ''
+    )
+      .split(',')
+      .map((fp) => fp.trim().toUpperCase())
+      .filter((fp) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(fp));
+
+    const sha256Fingerprints =
+      configuredFingerprints.length > 0
+        ? configuredFingerprints
+        : [
+            'FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C',
+          ];
 
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -86,6 +97,50 @@ export class DeeplinkController {
   getAppleAppSiteAssociation(@Res() res: Response): void {
     const teamId = process.env.APPLE_TEAM_ID || 'TEAM_KANTO';
     const bundleId = 'com.devengalere.kantomg';
+    const appId = `${teamId}.${bundleId}`;
+    const universalPaths = [
+      '/p/*',
+      '/proverbe/*',
+      '/patrimoine/*',
+      '/heritage/*',
+      '/ohabolana/*',
+      '/expression/*',
+      '/expressions/*',
+      '/dicton/*',
+      '/dictons/*',
+      '/raki-teny/*',
+      '/rakiteny/*',
+      '/u/*',
+      '/user/*',
+      '/c/*',
+      '/contribution/*',
+      '/conte/*',
+      '/angano/*',
+      '/kabary/*',
+      '/discours/*',
+      '/poesie/*',
+      '/tononkalo/*',
+      '/recitation/*',
+      '/tsianjery/*',
+      '/citation/*',
+      '/multiplayer*',
+      '/rank*',
+      '/classement*',
+      '/ugc/*',
+      '/deck/*',
+      '/event/*',
+      '/events/*',
+      '/events',
+      '/invite/*',
+      '/parrainage/*',
+      '/ref/*',
+      '/referral*',
+      '/oauth/mobile-callback*',
+      '/oauth/mobile-callback',
+      '/auth/callback*',
+      '/reset-password*',
+      '/confirmation*',
+    ];
 
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -94,50 +149,12 @@ export class DeeplinkController {
         apps: [],
         details: [
           {
-            appID: `${teamId}.${bundleId}`,
-            paths: [
-              '/p/*',
-              '/proverbe/*',
-              '/patrimoine/*',
-              '/heritage/*',
-              '/ohabolana/*',
-              '/expression/*',
-              '/expressions/*',
-              '/dicton/*',
-              '/dictons/*',
-              '/raki-teny/*',
-              '/rakiteny/*',
-              '/u/*',
-              '/user/*',
-              '/c/*',
-              '/contribution/*',
-              '/conte/*',
-              '/angano/*',
-              '/kabary/*',
-              '/discours/*',
-              '/poesie/*',
-              '/tononkalo/*',
-              '/recitation/*',
-              '/tsianjery/*',
-              '/citation/*',
-              '/multiplayer*',
-              '/rank*',
-              '/classement*',
-              '/ugc/*',
-              '/deck/*',
-              '/event/*',
-              '/events/*',
-              '/events',
-              '/invite/*',
-              '/parrainage/*',
-              '/ref/*',
-              '/referral*',
-              '/oauth/mobile-callback*',
-              '/oauth/mobile-callback',
-              '/auth/callback*',
-              '/reset-password*',
-              '/confirmation*',
-            ],
+            appID: appId,
+            appIDs: [appId],
+            paths: universalPaths,
+            components: universalPaths.map((pattern) => ({
+              '/': pattern,
+            })),
           },
         ],
       },
