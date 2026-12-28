@@ -514,6 +514,15 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
         <span id="alertText">${escapeHtml(errorMessage)}</span>
       </div>
 
+      <div id="redirectFallback" class="hidden" style="margin-bottom: 16px; text-align: center;">
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 10px;">
+          Authentification validée. Si l'application ne s'ouvre pas automatiquement :
+        </p>
+        <a id="openAppFallbackBtn" href="#" class="submit-btn" style="text-decoration: none;">
+          Ouvrir Kanto MG
+        </a>
+      </div>
+
       ${
         hasSocialProviders
           ? `<div id="socialSection">
@@ -644,6 +653,20 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
       const alertBanner = document.getElementById('alertBanner');
       const alertText = document.getElementById('alertText');
       const resendRow = document.getElementById('resendRow');
+      const redirectFallback = document.getElementById('redirectFallback');
+      const openAppFallbackBtn = document.getElementById('openAppFallbackBtn');
+
+      function redirectToMobileApp(redirectUrl) {
+        if (openAppFallbackBtn && typeof redirectUrl === 'string') {
+          openAppFallbackBtn.href = redirectUrl;
+        }
+        window.location.replace(redirectUrl);
+        setTimeout(function () {
+          if (!document.hidden && redirectFallback) {
+            redirectFallback.classList.remove('hidden');
+          }
+        }, 650);
+      }
 
       function showBanner(type, message) {
         alertBanner.className = 'banner visible ' + type;
@@ -817,7 +840,7 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
             password: password,
           });
           if (data.redirectUrl) {
-            window.location.replace(data.redirectUrl);
+            redirectToMobileApp(data.redirectUrl);
             return;
           }
           showBanner('error', 'Réponse inattendue du serveur.');
@@ -904,7 +927,7 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
             acceptedTerms: true,
           });
           if (data.redirectUrl) {
-            window.location.replace(data.redirectUrl);
+            redirectToMobileApp(data.redirectUrl);
             return;
           }
           showBanner('error', 'Réponse inattendue du serveur.');
