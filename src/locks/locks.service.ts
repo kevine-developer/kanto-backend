@@ -132,14 +132,34 @@ export class LocksService implements OnModuleInit {
               },
             });
             this.logger.log(`➕ Nouveau module ajouté : ${item.key}`);
-          } else if (!exists.imageUrl && item.imageUrl) {
-            await this.prisma.moduleLock.update({
-              where: { key: item.key },
-              data: { imageUrl: item.imageUrl },
-            });
-            this.logger.log(
-              `🖼️ Image par défaut assignée au module : ${item.key}`,
-            );
+          } else {
+            const updatePayload: {
+              imageUrl?: string;
+              nameFr?: string;
+              nameMg?: string;
+            } = {};
+            if (!exists.imageUrl && item.imageUrl) {
+              updatePayload.imageUrl = item.imageUrl;
+            }
+            if (
+              item.key === 'category:discours' &&
+              (exists.nameFr === 'Discours & Kabary' ||
+                exists.nameMg === 'Kabary Malagasy')
+            ) {
+              updatePayload.nameFr = item.nameFr;
+              updatePayload.nameMg = item.nameMg;
+            }
+
+            if (Object.keys(updatePayload).length > 0) {
+              await this.prisma.moduleLock.update({
+                where: { key: item.key },
+                data: updatePayload,
+              });
+              await this.redisService.del(CACHE_KEY_PUBLIC_LOCKS);
+              this.logger.log(
+                `🖼️ Métadonnées par défaut actualisées pour le module : ${item.key}`,
+              );
+            }
           }
         }
       }

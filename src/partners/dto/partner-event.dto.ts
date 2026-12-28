@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import {
   EventCategory,
+  EventLocationScope,
   EventParticipationType,
   EventStatus,
   EventModerationStatus,
@@ -69,6 +70,22 @@ export class CreatePartnerEventDto {
   @IsString()
   @IsOptional()
   location?: string;
+
+  @IsEnum(EventLocationScope)
+  @IsOptional()
+  locationScope?: EventLocationScope;
+
+  @IsString()
+  @IsOptional()
+  country?: string;
+
+  @IsString()
+  @IsOptional()
+  city?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  isOnline?: boolean;
 
   @IsUrl()
   @IsOptional()
@@ -175,6 +192,22 @@ export class UpdatePartnerEventDto {
   @IsString()
   @IsOptional()
   location?: string;
+
+  @IsEnum(EventLocationScope)
+  @IsOptional()
+  locationScope?: EventLocationScope;
+
+  @IsString()
+  @IsOptional()
+  country?: string;
+
+  @IsString()
+  @IsOptional()
+  city?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  isOnline?: boolean;
 
   @IsUrl()
   @IsOptional()

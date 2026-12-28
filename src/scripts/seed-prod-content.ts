@@ -22,7 +22,9 @@ import {
   DEFAULT_NATIONAL_EMBLEMS,
 } from '../history/constants/history-defaults.constant.js';
 import { seedLearning } from '../../prisma/seed-learning.js';
+import { seedDialectsCorpus } from '../../prisma/seeds/seed-dialects-corpus.js';
 import { syncQuizSeedCorpus } from '../civic/quiz-seed.util.js';
+import { seedFombaProtocols } from '../fomba/fomba-seed.util.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2107,6 +2109,34 @@ async function seedProduction() {
   }
 
   // ─── Synchronisation Espace Didactique (Parcours, Cours & 5 Micro-Quiz) ──────
+  try {
+    const dialectStats = await seedDialectsCorpus(prisma, seedDataDir, themeMap);
+    allStats.push(dialectStats);
+  } catch (err: any) {
+    console.warn(
+      '[Seed Prod] Erreur lors de la synchronisation des dialectes:',
+      err?.message || err,
+    );
+  }
+
+  try {
+    const fombaStats = await seedFombaProtocols(prisma);
+    allStats.push({
+      category: 'Savoir-vivre & Fomba Malagasy',
+      totalInFile: fombaStats.total,
+      created: fombaStats.created,
+      updated: fombaStats.updated,
+      unchanged: fombaStats.unchanged,
+      skipped: 0,
+      errors: fombaStats.errors,
+    });
+  } catch (err: any) {
+    console.warn(
+      '[Seed Prod] Erreur lors de la synchronisation Fomba:',
+      err?.message || err,
+    );
+  }
+
   try {
     const learningStats = await seedLearning(prisma);
     allStats.push({

@@ -1,0 +1,35 @@
+// ============================================================
+// MODÈLES — SAVOIR-VIVRE & PROTOCOLES CULTURELS (FOMBA MALAGASY)
+// ============================================================
+
+model FombaProtocol {
+  id                String        @id @default(cuid())
+  slug              String        @unique
+  category          FombaCategory
+  titleFr           String
+  titleMg           String
+  subtitleFr        String?
+  subtitleMg        String?
+  contextFr         String        @db.Text
+  contextMg         String        @db.Text
+  stepsJson         Json          // [{ stepNumber, titleFr, titleMg, descriptionFr, descriptionMg, tipFr?, tipMg? }]
+  phrasesJson       Json          // [{ situationFr, situationMg, phraseMg, phonetic?, translationFr, whoSaysFr?, whoSaysMg? }]
+  dosFr             String[]      @default([])
+  dosMg             String[]      @default([])
+  avoidsFr          String[]      @default([])
+  avoidsMg          String[]      @default([])
+  regionNotesFr     String?       @db.Text
+  regionNotesMg     String?       @db.Text
+  relatedKabarySlug String?
+  relatedTrackSlug  String?
+  orderIndex        Int           @default(0)
+  isPublished       Boolean       @default(true)
+  isFeatured        Boolean       @default(false)
+  viewCount         Int           @default(0)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([category, isPublished])
+  @@index([orderIndex])
+  @@map("fomba_protocols")
+}

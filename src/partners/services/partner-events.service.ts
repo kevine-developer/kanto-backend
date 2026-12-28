@@ -10,6 +10,7 @@ import {
   EventModerationStatus,
   EventParticipationStatus,
 } from '../../../generated/prisma/client.js';
+import { resolveEventLocationMetadata } from '../../events/event-location.util.js';
 
 @Injectable()
 export class PartnerEventsService {
@@ -59,6 +60,14 @@ export class PartnerEventsService {
     // Statut : reste en DRAFT tant que non approuvé par la modération Kanto
     const initialStatus = EventStatus.DRAFT;
 
+    const resolvedLoc = resolveEventLocationMetadata({
+      location: dto.location,
+      locationScope: dto.locationScope,
+      country: dto.country,
+      city: dto.city,
+      isOnline: dto.isOnline,
+    });
+
     const event = await this.prisma.event.create({
       data: {
         partnerId,
@@ -79,6 +88,10 @@ export class PartnerEventsService {
           ? new Date(dto.registrationDeadline)
           : null,
         location: dto.location?.trim() || null,
+        locationScope: resolvedLoc.locationScope,
+        country: resolvedLoc.country,
+        city: resolvedLoc.city,
+        isOnline: resolvedLoc.isOnline,
         externalUrl: dto.externalUrl?.trim() || null,
         imageUrl: dto.imageUrl?.trim() || null,
         bannerUrl: dto.bannerUrl?.trim() || null,
@@ -245,6 +258,18 @@ export class PartnerEventsService {
         }),
         ...(dto.location !== undefined && {
           location: dto.location?.trim() || null,
+        }),
+        ...(dto.locationScope !== undefined && {
+          locationScope: dto.locationScope,
+        }),
+        ...(dto.country !== undefined && {
+          country: dto.country?.trim() || null,
+        }),
+        ...(dto.city !== undefined && {
+          city: dto.city?.trim() || null,
+        }),
+        ...(dto.isOnline !== undefined && {
+          isOnline: dto.isOnline,
         }),
         ...(dto.externalUrl !== undefined && {
           externalUrl: dto.externalUrl?.trim() || null,

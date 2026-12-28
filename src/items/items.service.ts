@@ -19,6 +19,23 @@ import {
   ContentAccessControlService,
   UserSubscriptionContext,
 } from '../common/security/content-access-control.service.js';
+import {
+  CANONICAL_DIALECTS,
+  DIALECT_COMPARATOR_NOTIONS,
+} from './dialect-comparator.data.js';
+
+const DIALECT_VARIANTS_INCLUDE = {
+  include: {
+    region: {
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        provinceName: true,
+      },
+    },
+  },
+} as const;
 
 @Injectable()
 export class ItemsService {
@@ -67,6 +84,8 @@ export class ItemsService {
                   dialectName: v.dialectName,
                   text: v.text,
                   notes: v.notes || null,
+                  regionId: v.regionId || null,
+                  audioUrl: v.audioUrl || null,
                 })),
               }
             : undefined,
@@ -77,7 +96,7 @@ export class ItemsService {
             theme: true,
           },
         },
-        dialectVariants: true,
+        dialectVariants: DIALECT_VARIANTS_INCLUDE,
       },
     });
 
@@ -122,6 +141,8 @@ export class ItemsService {
                   dialectName: v.dialectName,
                   text: v.text,
                   notes: v.notes || null,
+                  regionId: v.regionId || null,
+                  audioUrl: v.audioUrl || null,
                 })),
               }
             : undefined,
@@ -132,7 +153,7 @@ export class ItemsService {
             theme: true,
           },
         },
-        dialectVariants: true,
+        dialectVariants: DIALECT_VARIANTS_INCLUDE,
       },
     });
 
@@ -235,6 +256,30 @@ export class ItemsService {
       }
     }
 
+    if (query.dialect && query.dialect.trim()) {
+      const dialectList = query.dialect
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (dialectList.length > 0) {
+        where.dialectVariants = {
+          some: {
+            OR: dialectList.map((d) => ({
+              dialectName: { equals: d, mode: 'insensitive' },
+            })),
+          },
+        };
+      }
+    } else if (query.regionSlug && query.regionSlug.trim()) {
+      where.dialectVariants = {
+        some: {
+          region: {
+            slug: query.regionSlug.trim().toLowerCase(),
+          },
+        },
+      };
+    }
+
     if (query.excludeIds) {
       const excludedIds = Array.isArray(query.excludeIds)
         ? query.excludeIds
@@ -259,6 +304,16 @@ export class ItemsService {
         { malagasy: { contains: term, mode: 'insensitive' } },
         { french: { contains: term, mode: 'insensitive' } },
         { meaning: { contains: term, mode: 'insensitive' } },
+        {
+          dialectVariants: {
+            some: {
+              OR: [
+                { text: { contains: term, mode: 'insensitive' } },
+                { dialectName: { contains: term, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
       ]);
     }
 
@@ -298,7 +353,7 @@ export class ItemsService {
               theme: true,
             },
           },
-          dialectVariants: true,
+          dialectVariants: DIALECT_VARIANTS_INCLUDE,
         },
       });
 
@@ -322,7 +377,7 @@ export class ItemsService {
               theme: true,
             },
           },
-          dialectVariants: true,
+          dialectVariants: DIALECT_VARIANTS_INCLUDE,
         },
       }),
       this.prisma.malagasyItem.count({ where }),
@@ -373,7 +428,7 @@ export class ItemsService {
             theme: true,
           },
         },
-        dialectVariants: true,
+        dialectVariants: DIALECT_VARIANTS_INCLUDE,
       },
     });
 
@@ -390,6 +445,141 @@ export class ItemsService {
 
     await this.redis.set(cacheKey, item, 600); // 10 min
     return this.contentAccessControl.filterMalagasyItem(item, user);
+  }
+
+  /**
+   * Retourne la liste des parlers régionaux actifs en base avec les comptes associés.
+   */
+  async getDialectOptions() {
+    const cacheKey = `${CACHE_KEYS.ITEMS_LIST_PREFIX}dialect-options`;
+    const cached = await this.redis.get<any>(cacheKey);
+    if (cached) return cached;
+
+    const variants =
+      typeof this.prisma.dialectVariant?.findMany === 'function'
+        ? await this.prisma.dialectVariant.findMany({
+            where: {
+              item: { status: 'PUBLISHED' },
+            },
+            select: {
+              dialectName: true,
+              region: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  provinceName: true,
+                },
+              },
+            },
+          })
+        : [];
+
+    const countMap = new Map<
+      string,
+      {
+        dialectName: string;
+        count: number;
+        region: { id: string; name: string; slug: string | null; provinceName: string | null } | null;
+      }
+    >();
+
+    for (const v of variants) {
+      const key = v.dialectName.trim().toLowerCase();
+      if (!key) continue;
+      const prev = countMap.get(key);
+      if (prev) {
+        prev.count++;
+        if (!prev.region && v.region) prev.region = v.region;
+      } else {
+        countMap.set(key, {
+          dialectName: v.dialectName.trim(),
+          count: 1,
+          region: v.region || null,
+        });
+      }
+    }
+
+    const result = CANONICAL_DIALECTS.map((canonical) => {
+      const match = countMap.get(canonical.dialectName.toLowerCase());
+      return {
+        ...canonical,
+        variantsCount: match?.count ?? 0,
+        region: match?.region ?? null,
+      };
+    });
+
+    for (const [, entry] of countMap.entries()) {
+      if (
+        !result.some(
+          (r) => r.dialectName.toLowerCase() === entry.dialectName.toLowerCase(),
+        )
+      ) {
+        result.push({
+          dialectName: entry.dialectName,
+          regionSlug: entry.region?.slug || '',
+          regionName: entry.region?.name || entry.dialectName,
+          provinceName: entry.region?.provinceName || 'Madagascar',
+          summaryFr: `Parler régional ${entry.dialectName}`,
+          summaryMg: `Fitenim-paritra ${entry.dialectName}`,
+          variantsCount: entry.count,
+          region: entry.region,
+        });
+      }
+    }
+
+    await this.redis.set(cacheKey, result, 300);
+    return result;
+  }
+
+  /**
+   * Données complètes du Comparateur régional Fitenim-paritra :
+   * notions du quotidien + proverbes/expressions possédant des variantes dialectales.
+   */
+  async getDialectComparatorData(dialectFilter?: string) {
+    const cleanFilter = (dialectFilter || '').trim();
+    const cacheKey = `${CACHE_KEYS.ITEMS_LIST_PREFIX}dialect-comparator:${cleanFilter.toLowerCase() || 'all'}`;
+    const cached = await this.redis.get<any>(cacheKey);
+    if (cached) return cached;
+
+    const [dialects, itemsWithDialects] = await Promise.all([
+      this.getDialectOptions(),
+      this.prisma.malagasyItem.findMany({
+        where: {
+          status: 'PUBLISHED',
+          dialectVariants: cleanFilter
+            ? {
+                some: {
+                  dialectName: { equals: cleanFilter, mode: 'insensitive' },
+                },
+              }
+            : { some: {} },
+        },
+        include: {
+          dialectVariants: DIALECT_VARIANTS_INCLUDE,
+          themes: { include: { theme: true } },
+        },
+        orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+        take: 40,
+      }),
+    ]);
+
+    const notions = cleanFilter
+      ? DIALECT_COMPARATOR_NOTIONS.filter((n) =>
+          n.variants.some(
+            (v) => v.dialectName.toLowerCase() === cleanFilter.toLowerCase(),
+          ),
+        )
+      : DIALECT_COMPARATOR_NOTIONS;
+
+    const payload = {
+      dialects,
+      notions,
+      items: itemsWithDialects,
+    };
+
+    await this.redis.set(cacheKey, payload, 300);
+    return payload;
   }
 
   /**

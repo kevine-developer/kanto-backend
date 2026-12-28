@@ -63,6 +63,14 @@ export class EventsController {
   }
 
   /**
+   * Zones, pays et villes disponibles pour le filtrage géographique des événements.
+   */
+  @Get('locations')
+  async getEventLocations() {
+    return this.eventsService.getPublicLocationFacets();
+  }
+
+  /**
    * Métriques et tableau de bord des événements (admin).
    */
   @Get('admin/overview')

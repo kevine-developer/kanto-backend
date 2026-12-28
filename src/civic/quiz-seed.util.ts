@@ -13,6 +13,7 @@ export const QUIZ_CORE_MOBILE_THEMES = [
   'arts_musique_saveurs',
   'enigmes_sagesse',
   'citoyennete_fihavanana',
+  'fitenim_paritra',
 ] as const;
 
 export const PATRIMOINE_QUIZ_PACK_FILES = [
@@ -21,6 +22,7 @@ export const PATRIMOINE_QUIZ_PACK_FILES = [
   'quiz-arts-musique-saveurs.data.json',
   'quiz-enigmes-sagesse.data.json',
   'quiz-citoyennete-fihavanana.data.json',
+  'quiz-fitenim-paritra.data.json',
 ] as const;
 
 export interface QuizCorpusSeedStats {

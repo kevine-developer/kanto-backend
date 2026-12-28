@@ -18,6 +18,10 @@ model Event {
   imageUrl                 String?                // Affiche / illustration principale
   bannerUrl                String?                // BanniÃ¨re panoramique
   location                 String?                // Lieu physique ou "En ligne"
+  locationScope            EventLocationScope?    // Zone géographique : MADAGASCAR | DIASPORA | ONLINE | HYBRID
+  country                  String?                // Ex: "Madagascar", "France", "Canada"
+  city                     String?                // Ex: "Antananarivo", "Toamasina", "Paris", "Montréal"
+  isOnline                 Boolean                @default(false)
   externalUrl              String?                // Lien externe billetterie ou ressources
   startDate                DateTime
   endDate                  DateTime
@@ -62,6 +66,9 @@ model Event {
   @@index([startDate])
   @@index([endDate])
   @@index([isFeatured])
+  @@index([locationScope])
+  @@index([country])
+  @@index([city])
   @@map("events")
 }
 

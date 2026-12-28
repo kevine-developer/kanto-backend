@@ -1,6 +1,9 @@
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
-import { LearningService } from './learning.service.js';
+import {
+  ARCHIVED_DUPLICATE_TRACK_SLUGS,
+  LearningService,
+} from './learning.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 
@@ -115,6 +118,30 @@ describe('LearningService', () => {
 
       expect(tracks).toBeDefined();
       expect(tracks.every((t) => t.level === 'BEGINNER')).toBe(true);
+    });
+
+    it('exclut les parcours documentaires redondants du catalogue Apprendre tout en préservant l’accès direct', async () => {
+      prismaMock.learningTrack.findMany.mockRejectedValue(
+        new Error('DB unreachable'),
+      );
+      prismaMock.learningTrack.findUnique.mockRejectedValue(
+        new Error('DB unreachable'),
+      );
+
+      const activeTracks = await service.getTracks();
+      const activeSlugs = activeTracks.map((t) => t.slug);
+
+      for (const archivedSlug of ARCHIVED_DUPLICATE_TRACK_SLUGS) {
+        expect(activeSlugs).not.toContain(archivedSlug);
+      }
+      expect(activeSlugs).toContain('fondamentaux-langue-malgache');
+      expect(activeSlugs).toContain('dialectes-et-parlers-regionaux');
+      expect(activeSlugs).toContain('diaspora-et-racines-malgaches');
+      expect(activeSlugs).toContain('fahendrena-sy-fihavanana');
+
+      const legacyTrack = await service.getTrackBySlug('histoire-de-madagascar');
+      expect(legacyTrack).toBeDefined();
+      expect(legacyTrack.slug).toBe('histoire-de-madagascar');
     });
   });
 

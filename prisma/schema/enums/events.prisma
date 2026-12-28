@@ -61,3 +61,10 @@ enum TicketEntryMode {
   UNLIMITED   // Accès illimité pendant la durée de l'événement
 }
 
+enum EventLocationScope {
+  MADAGASCAR  // Événement physique à Madagascar
+  DIASPORA    // Événement physique dans la diaspora (Europe, Amérique du Nord, Océan Indien…)
+  ONLINE      // Événement 100 % en ligne / Visio / Application Kanto
+  HYBRID      // Format mixte présentiel + retransmission en ligne
+}
+

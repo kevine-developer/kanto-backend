@@ -57,7 +57,9 @@
     "seed:dev:ticket-event": "tsx src/scripts/seed-dev-ticket-event.ts",
     "test:email": "tsx src/scripts/test-email.ts",
     "seed:learning": "tsx prisma/seed-learning.ts",
-    "seed:learning:prod": "tsx prisma/seed-learning.ts"
+    "seed:learning:prod": "tsx prisma/seed-learning.ts",
+    "seed:fomba-dialects": "tsx src/scripts/seed-fomba-dialects.ts",
+    "seed:fomba-dialects:prod": "node dist/src/scripts/seed-fomba-dialects.js"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

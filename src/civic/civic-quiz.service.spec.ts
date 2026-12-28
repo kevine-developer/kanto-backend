@@ -674,7 +674,7 @@ describe('CivicQuizService', () => {
         expect(res.availableLevelCount).toBe(2);
       });
 
-      it('ne relance pas la synchronisation si les 6 thèmes ont déjà >= 50 questions', async () => {
+      it('ne relance pas la synchronisation si les 7 thèmes ont déjà >= 50 questions', async () => {
         const themes = [
           'geographie_regions',
           'histoire_royaumes',
@@ -682,6 +682,7 @@ describe('CivicQuizService', () => {
           'arts_musique_saveurs',
           'enigmes_sagesse',
           'citoyennete_fihavanana',
+          'fitenim_paritra',
         ];
         (prismaMock.civicQuizQuestion as any).groupBy = jest
           .fn()

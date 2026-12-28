@@ -509,7 +509,7 @@ export class DeeplinkController {
     let canonicalKabaryUrl = `${baseUrl}/kabary/${encodeURIComponent(id)}`;
     let content: DeeplinkContentDetails = {
       categoryLabel: 'Art Oratoire',
-      badge: 'Kabary Malagasy',
+      badge: 'Kabary & Rasavolagna',
     };
 
     if (this.prisma && id) {
@@ -531,8 +531,8 @@ export class DeeplinkController {
           canonicalKabaryUrl = `${baseUrl}/kabary/${encodeURIComponent(kabary.slug || kabary.id || id)}`;
           const firstStep = kabary.steps?.[0];
           content = {
-            categoryLabel: 'Discours & Kabary',
-            badge: `Kabary • ${kabary.occasion || 'Fomba Malagasy'}`,
+            categoryLabel: 'Kabary & Rasavolagna',
+            badge: `Art oratoire • ${kabary.occasion || 'Fomba Malagasy'}`,
             title: `${kabary.title} (${kabary.titleFr})`,
             textMg: firstStep?.textMg || undefined,
             textFr: firstStep?.textFr || undefined,

@@ -26,11 +26,14 @@ import {
   seedQuiz,
   seedTrueFalse,
   seedRiddles,
+  seedDialectsCorpus,
   printConsolidatedReport,
   SeedCategoryStats,
 } from './seeds/index.js';
 
 import { seedLearning } from './seed-learning.js';
+import { seedFombaProtocols } from '../src/fomba/fomba-seed.util.js';
+import { seedKabaryCorpus } from '../src/kabary/kabary-seed.util.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -247,6 +250,24 @@ async function main() {
   const itemsStats = await seedMalagasyItems(prisma, seedDataDir, themeMap);
   reportStats.push(itemsStats);
 
+  // 3b. Fitenim-paritra & Variantes dialectales régionales
+  console.log('\n🗣️ [1b] Synchronisation des Fitenim-paritra & Variantes dialectales...');
+  const dialectStats = await seedDialectsCorpus(prisma, seedDataDir, themeMap);
+  reportStats.push(dialectStats);
+
+  // 3c. Fomba Malagasy (Savoir-vivre & Protocoles culturels)
+  console.log('\n🙏 [1c] Synchronisation des Protocoles culturels Fomba Malagasy...');
+  const fombaStats = await seedFombaProtocols(prisma);
+  reportStats.push({
+    category: 'Savoir-vivre & Fomba Malagasy',
+    totalInFile: fombaStats.total,
+    created: fombaStats.created,
+    updated: fombaStats.updated,
+    unchanged: fombaStats.unchanged,
+    skipped: 0,
+    errors: fombaStats.errors,
+  });
+
   // 4. Citations & Auteurs (Corpus vérifié + citations historiques)
   console.log('\n📖 [2/6] Synchronisation des Citations & Auteurs...');
   const citationsStats = await seedCitations(prisma, seedDataDir, themeMap);
@@ -372,81 +393,12 @@ async function main() {
     console.log(`✅ ${rawContes.length} contes (Angano) importés`);
   }
 
-  // 11. Import des Discours traditionnels (Kabary)
-  const existingKabaryCount = await prisma.kabary.count();
-  const kabaryFilePath = path.join(seedDataDir, 'kabary.data.json');
-  if (existingKabaryCount === 0 && fs.existsSync(kabaryFilePath)) {
-    const rawKabaries = JSON.parse(fs.readFileSync(kabaryFilePath, 'utf-8'));
-    console.log(`🗣️ Chargement de ${rawKabaries.length} discours (Kabary)...`);
-    const DEFAULT_KABARY_IMAGE = 'https://res.cloudinary.com/dhe585mze/image/upload/v1752952347/Photoroom-20250719_204052441_vlyahm.png';
-
-    for (let i = 0; i < rawKabaries.length; i++) {
-      const k = rawKabaries[i];
-      const baseSlug = slugify(k.title);
-      const uniqueSlug = `${baseSlug}-${i + 1}`;
-      const kabaryIllustration = k.illustration?.trim() || DEFAULT_KABARY_IMAGE;
-
-      const createdKabary = await prisma.kabary.create({
-        data: {
-          id: k.id || undefined,
-          slug: uniqueSlug,
-          title: k.title,
-          titleFr: k.titleFr,
-          subtitle: k.subtitle || null,
-          subtitleFr: k.subtitleFr || null,
-          occasion: k.occasion,
-          occasionFr: k.occasionFr || null,
-          speakerRoleMg: k.speakerRoleMg || null,
-          speakerRoleFr: k.speakerRoleFr || null,
-          recipientRoleMg: k.recipientRoleMg || null,
-          recipientRoleFr: k.recipientRoleFr || null,
-          region: k.region || null,
-          illustration: kabaryIllustration,
-          concludingProverbMg: k.concludingProverb?.mg || null,
-          concludingProverbFr: k.concludingProverb?.fr || null,
-          etiquetteNotesMg: k.etiquetteNotes?.mg || null,
-          etiquetteNotesFr: k.etiquetteNotes?.fr || null,
-          isFeatured: i < 3,
-        },
-      });
-
-      if (Array.isArray(k.steps)) {
-        for (let sIdx = 0; sIdx < k.steps.length; sIdx++) {
-          const s = k.steps[sIdx];
-          await prisma.kabaryStep.create({
-            data: {
-              kabaryId: createdKabary.id,
-              stepOrder: s.order || sIdx + 1,
-              titleMg: s.titleMg || `Dingana ${sIdx + 1}`,
-              titleFr: s.titleFr || null,
-              contentMg: s.contentMg || '',
-              contentFr: s.contentFr || null,
-              purposeNotesMg: s.purposeNotesMg || null,
-              purposeNotesFr: s.purposeNotesFr || null,
-            },
-          });
-        }
-      }
-
-      if (Array.isArray(k.themes)) {
-        for (const tName of k.themes) {
-          const tSlug = slugify(tName);
-          let tId = themeMap.get(tSlug);
-          if (!tId) {
-            const newTheme = await prisma.theme.create({
-              data: { nameFr: tName, nameMg: tName, slug: tSlug },
-            });
-            tId = newTheme.id;
-            themeMap.set(tSlug, tId);
-          }
-          await prisma.kabaryTheme.create({
-            data: { kabaryId: createdKabary.id, themeId: tId },
-          });
-        }
-      }
-    }
-    console.log(`✅ ${rawKabaries.length} discours (Kabary) importés`);
-  }
+  // 11. Synchronisation idempotente des Discours traditionnels (Kabary & Rasavolagna)
+  console.log('\n🗣️ Synchronisation du corpus Kabary & Rasavolagna...');
+  const kabarySeedStats = await seedKabaryCorpus(prisma);
+  console.log(
+    `✅ Kabary & Rasavolagna : ${kabarySeedStats.created} créés, ${kabarySeedStats.unchanged} inchangés, ${kabarySeedStats.errors} erreurs`,
+  );
 
   // 12. Import des Poésies (Tononkalo)
   const existingPoesieCount = await prisma.poesie.count();

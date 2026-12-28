@@ -128,8 +128,8 @@ export const INITIAL_MODULES: DefaultModuleConfig[] = [
   {
     key: 'category:discours',
     type: 'CATEGORY',
-    nameFr: 'Discours & Kabary',
-    nameMg: 'Kabary Malagasy',
+    nameFr: 'Kabary & Rasavolagna',
+    nameMg: 'Kabary & Rasavôlagna',
     imageUrl:
       'https://images.unsplash.com/photo-1606326608606-aa0b62935f2b?w=600&auto=format&fit=crop&q=80',
     isLocked: false,

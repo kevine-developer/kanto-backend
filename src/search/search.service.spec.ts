@@ -80,4 +80,31 @@ describe('SearchService — Recherche globale transversale', () => {
     expect(prismaMock.malagasyItem.findMany).not.toHaveBeenCalled();
     expect(redisMock.set).toHaveBeenCalled();
   });
+
+  it('étend la recherche kabary aux variantes Rasavolagna et retourne le libellé unifié', async () => {
+    prismaMock.kabary.findMany.mockResolvedValue([
+      {
+        id: 'KABARY-003',
+        slug: 'rasavolagna-fanolorana',
+        title: 'Rasavôlagna fanolorana',
+        titleFr: 'Rasavolagna de présentation',
+        occasion: 'Rasavolagna fanolorana',
+        occasionFr: 'Rasavolagna — Présentation & Accueil',
+        illustration: null,
+      },
+    ]);
+
+    const res = await service.searchAll({
+      q: 'rasavolagna',
+      lang: 'fr',
+      types: 'kabary',
+    });
+
+    expect(res.total).toBe(1);
+    expect(res.results[0].categoryLabel).toBe('Kabary & Rasavolagna');
+    const calledWhere = prismaMock.kabary.findMany.mock.calls[0][0].where;
+    const serialized = JSON.stringify(calledWhere.OR);
+    expect(serialized).toContain('Rasavôlagna');
+    expect(serialized).toContain('region');
+  });
 });

@@ -7,6 +7,7 @@ import {
   HeritageTranslationStatus,
 } from '../../generated/prisma/client.js';
 import { normalizeContentLocale } from '../heritage-v2/heritage-v2.constants.js';
+import { expandOratorySearchTerms } from '../kabary/oratory-search.util.js';
 
 export type GlobalSearchResultType =
   | 'heritage'
@@ -162,11 +163,15 @@ export class SearchService {
         ? this.prisma.kabary.findMany({
             where: {
               status: 'PUBLISHED',
-              OR: [
-                { title: { contains: query, mode: 'insensitive' } },
-                { titleFr: { contains: query, mode: 'insensitive' } },
-                { occasion: { contains: query, mode: 'insensitive' } },
-              ],
+              OR: expandOratorySearchTerms(query).flatMap((term) => [
+                { title: { contains: term, mode: 'insensitive' } },
+                { titleFr: { contains: term, mode: 'insensitive' } },
+                { subtitle: { contains: term, mode: 'insensitive' } },
+                { subtitleFr: { contains: term, mode: 'insensitive' } },
+                { occasion: { contains: term, mode: 'insensitive' } },
+                { occasionFr: { contains: term, mode: 'insensitive' } },
+                { region: { contains: term, mode: 'insensitive' } },
+              ]),
             },
             take: perTypeLimit,
             select: {
@@ -346,7 +351,10 @@ export class SearchService {
         id: k.id,
         slug: k.slug,
         type: 'kabary',
-        categoryLabel: 'Kabary',
+        categoryLabel:
+          locale === ContentLocale.MG
+            ? 'Kabary & Rasavôlagna'
+            : 'Kabary & Rasavolagna',
         title: locale === ContentLocale.MG ? k.title : k.titleFr,
         subtitle:
           locale === ContentLocale.MG ? k.occasion : k.occasionFr || k.occasion,

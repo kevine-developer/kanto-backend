@@ -1,0 +1,12 @@
+// ============================================================
+// ENUMS — SAVOIR-VIVRE & PROTOCOLES CULTURELS (FOMBA MALAGASY)
+// ============================================================
+
+enum FombaCategory {
+  FAMANGIANA      // Visites de condoléances (Famangiana mana-manjo) & réconfort
+  VODIONDRY       // Fiançailles traditionnelles & demande en mariage
+  RAY_AMAN_DRENY  // Respect des aînés, prises de parole & salutations
+  POLITESSE       // Formules du quotidien (Azafady, Miala tsiny, Misaotra)
+  TSODRANO        // Bénédictions familiales, départs, projets
+  HOSPITALITE     // Accueil des hôtes (Fandraisam-bahiny) & repas
+}

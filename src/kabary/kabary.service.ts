@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
@@ -12,15 +17,38 @@ import {
 } from '../common/utils/pagination.util.js';
 import { CACHE_KEYS } from '../common/constants/cache.constant.js';
 import { ReportContentDto } from '../common/dto/report-content.dto.js';
+import { seedKabaryCorpus } from './kabary-seed.util.js';
+import { expandOratorySearchTerms } from './oratory-search.util.js';
 
 @Injectable()
-export class KabaryService {
+export class KabaryService implements OnModuleInit {
   private readonly logger = new Logger(KabaryService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    if (typeof this.prisma.kabary?.findFirst !== 'function') {
+      return;
+    }
+    try {
+      const stats = await seedKabaryCorpus(this.prisma as any);
+      if (stats.created > 0) {
+        await this.invalidateCache();
+        this.logger.log(
+          `🗣️ [Kabary & Rasavolagna Bootstrap] ${stats.created} discours ajoutés de manière idempotente.`,
+        );
+      }
+    } catch (err: unknown) {
+      this.logger.warn(
+        `[Kabary Bootstrap] Synchronisation différée : ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
 
   private async invalidateCache(id?: string, slug?: string) {
     await this.redis.delByPattern(CACHE_KEYS.KABARY_LIST_PATTERN);
@@ -241,10 +269,7 @@ export class KabaryService {
     }
 
     if (query.search && query.search.trim()) {
-      const rawSearch = query.search.trim();
-      const straight = rawSearch.replace(/[’‘`]/g, "'");
-      const curly = rawSearch.replace(/'/g, '’');
-      const terms = Array.from(new Set([rawSearch, straight, curly]));
+      const terms = expandOratorySearchTerms(query.search);
 
       where.OR = terms.flatMap((term) => [
         { title: { contains: term, mode: 'insensitive' } },
@@ -253,6 +278,7 @@ export class KabaryService {
         { subtitleFr: { contains: term, mode: 'insensitive' } },
         { occasion: { contains: term, mode: 'insensitive' } },
         { occasionFr: { contains: term, mode: 'insensitive' } },
+        { region: { contains: term, mode: 'insensitive' } },
       ]);
     }
 
