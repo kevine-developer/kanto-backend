@@ -29,6 +29,7 @@ import {
 } from './dto/events.dto.js';
 import {
   EventCategory,
+  EventLocationScope,
   EventParticipationStatus,
   EventParticipationType,
   EventRewardType,
@@ -36,6 +37,10 @@ import {
   TicketEntryMode,
 } from '../../generated/prisma/client.js';
 import { TicketsService } from '../tickets/services/tickets.service.js';
+import {
+  buildEventLocationFilterConditions,
+  resolveEventLocationMetadata,
+} from './event-location.util.js';
 
 @Injectable()
 export class EventsService {
@@ -168,8 +173,20 @@ export class EventsService {
           { titleFr: { contains: term, mode: 'insensitive' } },
           { descriptionMg: { contains: term, mode: 'insensitive' } },
           { descriptionFr: { contains: term, mode: 'insensitive' } },
+          { location: { contains: term, mode: 'insensitive' } },
+          { country: { contains: term, mode: 'insensitive' } },
+          { city: { contains: term, mode: 'insensitive' } },
         ],
       });
+    }
+
+    const locationConditions = buildEventLocationFilterConditions({
+      locationScope: query.locationScope,
+      country: query.country,
+      city: query.city,
+    });
+    if (locationConditions.length > 0) {
+      andConditions.push(...locationConditions);
     }
 
     if (andConditions.length > 0) {
@@ -243,8 +260,19 @@ export class EventsService {
             : null;
         const waitlistCount = (event as any)._count?.participations ?? 0;
         const { participations, _count, ...rest } = event as any;
+        const resolvedLoc = resolveEventLocationMetadata({
+          location: rest.location,
+          locationScope: rest.locationScope,
+          country: rest.country,
+          city: rest.city,
+          isOnline: rest.isOnline,
+        });
         return {
           ...rest,
+          locationScope: rest.locationScope || resolvedLoc.locationScope,
+          country: rest.country || resolvedLoc.country,
+          city: rest.city || resolvedLoc.city,
+          isOnline: rest.locationScope ? rest.isOnline : resolvedLoc.isOnline,
           waitlistCount,
           userParticipation,
         };
@@ -255,6 +283,114 @@ export class EventsService {
         limit,
         totalPages: Math.ceil(total / limit),
       },
+    };
+  }
+
+  /**
+   * Retourne les zones, pays et villes réellement disponibles parmi les événements publics actifs.
+   */
+  async getPublicLocationFacets() {
+    const events = await this.prisma.event.findMany({
+      where: {
+        status: {
+          in: [
+            EventStatus.PUBLISHED,
+            EventStatus.ACTIVE,
+            EventStatus.SCHEDULED,
+            EventStatus.COMPLETED,
+          ],
+        },
+      },
+      select: {
+        location: true,
+        locationScope: true,
+        country: true,
+        city: true,
+        isOnline: true,
+      },
+    });
+
+    const scopeCounts: Record<string, number> = {
+      ALL: events.length,
+      MADAGASCAR: 0,
+      DIASPORA: 0,
+      ONLINE: 0,
+    };
+    const countryMap = new Map<string, number>();
+    const cityMap = new Map<
+      string,
+      {
+        city: string;
+        country: string | null;
+        scope: EventLocationScope;
+        count: number;
+      }
+    >();
+
+    for (const ev of events) {
+      const resolved = resolveEventLocationMetadata(ev);
+      if (resolved.locationScope === EventLocationScope.MADAGASCAR) {
+        scopeCounts.MADAGASCAR++;
+      } else if (resolved.locationScope === EventLocationScope.DIASPORA) {
+        scopeCounts.DIASPORA++;
+      } else if (resolved.locationScope === EventLocationScope.HYBRID) {
+        scopeCounts.ONLINE++;
+        if (resolved.country === 'Madagascar') scopeCounts.MADAGASCAR++;
+        else scopeCounts.DIASPORA++;
+      } else {
+        scopeCounts.ONLINE++;
+      }
+
+      if (resolved.country) {
+        countryMap.set(
+          resolved.country,
+          (countryMap.get(resolved.country) || 0) + 1,
+        );
+      }
+      if (resolved.city) {
+        const key = resolved.city.toLowerCase();
+        const prev = cityMap.get(key);
+        if (prev) {
+          prev.count++;
+        } else {
+          cityMap.set(key, {
+            city: resolved.city,
+            country: resolved.country,
+            scope: resolved.locationScope,
+            count: 1,
+          });
+        }
+      }
+    }
+
+    return {
+      scopes: [
+        { id: 'ALL', labelFr: 'Tous', labelMg: 'Rehetra', count: scopeCounts.ALL },
+        {
+          id: 'MADAGASCAR',
+          labelFr: 'Madagascar',
+          labelMg: 'Madagasikara',
+          count: scopeCounts.MADAGASCAR,
+        },
+        {
+          id: 'DIASPORA',
+          labelFr: 'Diaspora',
+          labelMg: 'Am-pielezana',
+          count: scopeCounts.DIASPORA,
+        },
+        {
+          id: 'ONLINE',
+          labelFr: 'En ligne',
+          labelMg: 'An-tserasera',
+          count: scopeCounts.ONLINE,
+        },
+      ],
+      countries: Array.from(countryMap.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([country, count]) => ({ country, count })),
+      cities: Array.from(cityMap.values()).sort(
+        (a, b) => b.count - a.count || a.city.localeCompare(b.city),
+      ),
     };
   }
 
@@ -1592,6 +1728,14 @@ export class EventsService {
       delete finalMetadata.gameModuleId;
     }
 
+    const resolvedLoc = resolveEventLocationMetadata({
+      location: finalLocation,
+      locationScope: dto.locationScope,
+      country: dto.country,
+      city: dto.city,
+      isOnline: dto.isOnline,
+    });
+
     const slugSource = finalTitleFr || finalTitleMg || 'evenement';
     const slug = dto.slug
       ? dto.slug.trim().toLowerCase()
@@ -1620,6 +1764,10 @@ export class EventsService {
         imageUrl: dto.imageUrl,
         bannerUrl: dto.bannerUrl,
         location: finalLocation,
+        locationScope: sections.practicalInfo ? resolvedLoc.locationScope : null,
+        country: sections.practicalInfo ? resolvedLoc.country : null,
+        city: sections.practicalInfo ? resolvedLoc.city : null,
+        isOnline: sections.practicalInfo ? resolvedLoc.isOnline : false,
         externalUrl: finalExternalUrl,
         startDate: new Date(dto.startDate),
         endDate: new Date(dto.endDate),
@@ -1761,6 +1909,30 @@ export class EventsService {
             : dto.location !== undefined
               ? dto.location
               : event.location,
+        ...(sections?.practicalInfo === false
+          ? { locationScope: null, country: null, city: null, isOnline: false }
+          : dto.locationScope !== undefined ||
+              dto.country !== undefined ||
+              dto.city !== undefined ||
+              dto.isOnline !== undefined ||
+              dto.location !== undefined
+            ? (() => {
+                const resolved = resolveEventLocationMetadata({
+                  location: dto.location !== undefined ? dto.location : event.location,
+                  locationScope:
+                    dto.locationScope !== undefined ? dto.locationScope : event.locationScope,
+                  country: dto.country !== undefined ? dto.country : event.country,
+                  city: dto.city !== undefined ? dto.city : event.city,
+                  isOnline: dto.isOnline !== undefined ? dto.isOnline : event.isOnline,
+                });
+                return {
+                  locationScope: resolved.locationScope,
+                  country: resolved.country,
+                  city: resolved.city,
+                  isOnline: resolved.isOnline,
+                };
+              })()
+            : {}),
         externalUrl:
           sections?.practicalInfo === false
             ? null

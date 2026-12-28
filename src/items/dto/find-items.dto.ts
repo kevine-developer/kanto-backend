@@ -29,6 +29,14 @@ export class FindItemsQueryDto {
 
   @IsOptional()
   @IsString()
+  dialect?: string;
+
+  @IsOptional()
+  @IsString()
+  regionSlug?: string;
+
+  @IsOptional()
+  @IsString()
   search?: string;
 
   @IsOptional()

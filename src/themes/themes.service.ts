@@ -207,6 +207,40 @@ export class ThemesService {
         });
       }
 
+      // 2b. Parlers régionaux (Fitenim-paritra) disponibles
+      if (typeof this.prisma.dialectVariant?.findMany === 'function') {
+        const dialectRows = await this.prisma.dialectVariant.findMany({
+          where: {
+            item: {
+              status: 'PUBLISHED',
+              ...(itemCategory ? { category: itemCategory } : {}),
+            },
+          },
+          select: { dialectName: true },
+        });
+        const dialectCounts = new Map<string, number>();
+        for (const d of dialectRows) {
+          const clean = d.dialectName?.trim();
+          if (!clean) continue;
+          dialectCounts.set(clean, (dialectCounts.get(clean) || 0) + 1);
+        }
+        if (dialectCounts.size > 0) {
+          groups.push({
+            id: 'dialects',
+            title: 'Fitenim-paritra (Dialectes)',
+            titleMg: 'Fitenim-paritra',
+            type: 'multi',
+            options: Array.from(dialectCounts.entries())
+              .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+              .map(([dialect, count]) => ({
+                id: dialect,
+                label: dialect,
+                count,
+              })),
+          });
+        }
+      }
+
       // 3. Niveaux de difficulté
       groups.push({
         id: 'difficulty',
@@ -353,7 +387,15 @@ export class ThemesService {
           count: t._count.contes,
         })),
       });
-    } else if (normalized === 'kabary' || normalized === 'discours') {
+    } else if (
+      normalized === 'kabary' ||
+      normalized === 'discours' ||
+      normalized === 'rasavolagna' ||
+      normalized === 'rasavôlagna' ||
+      normalized === 'rasavolana' ||
+      normalized === 'rasavôlana' ||
+      normalized === 'kabary-rasavolagna'
+    ) {
       // 1. Occasions traditionnelles
       const kabaryList = await this.prisma.kabary.findMany({
         where: { status: 'PUBLISHED' },

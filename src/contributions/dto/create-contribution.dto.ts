@@ -18,6 +18,10 @@ export class CreateContributionDto {
   @IsOptional()
   region?: string;
 
+  @IsString()
+  @IsOptional()
+  dialectName?: string;
+
   @IsOptional()
   isDraft?: boolean;
 

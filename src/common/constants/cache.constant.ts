@@ -80,6 +80,11 @@ export const CACHE_KEYS = {
   // Recherche globale transversale
   SEARCH_GLOBAL_PATTERN: 'kanto:search:*',
   SEARCH_GLOBAL_PREFIX: 'kanto:search:q:',
+
+  // Fomba Malagasy (Savoir-vivre & Protocoles)
+  FOMBA_PATTERN: 'kanto:fomba:*',
+  FOMBA_LIST_PREFIX: 'kanto:fomba:list:',
+  FOMBA_DETAIL_PREFIX: 'kanto:fomba:detail:',
 } as const;
 
 export const CACHE_TTL = {

@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import {
   EventCategory,
+  EventLocationScope,
   EventParticipationType,
   EventRewardType,
   EventStatus,
@@ -103,6 +104,22 @@ export class CreateEventDto {
   @IsOptional()
   @IsString()
   location?: string;
+
+  @IsOptional()
+  @IsEnum(EventLocationScope, { message: 'Zone de localisation invalide' })
+  locationScope?: EventLocationScope;
+
+  @IsOptional()
+  @IsString()
+  country?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isOnline?: boolean;
 
   @IsOptional()
   @IsString()
@@ -226,6 +243,22 @@ export class UpdateEventDto {
   location?: string;
 
   @IsOptional()
+  @IsEnum(EventLocationScope, { message: 'Zone de localisation invalide' })
+  locationScope?: EventLocationScope;
+
+  @IsOptional()
+  @IsString()
+  country?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isOnline?: boolean;
+
+  @IsOptional()
   @IsString()
   externalUrl?: string;
 
@@ -307,6 +340,18 @@ export class EventQueryDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @IsOptional()
+  @IsString()
+  locationScope?: string; // 'ALL' | 'MADAGASCAR' | 'DIASPORA' | 'ONLINE' | 'HYBRID'
+
+  @IsOptional()
+  @IsString()
+  country?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
 
   @IsOptional()
   @IsBoolean()

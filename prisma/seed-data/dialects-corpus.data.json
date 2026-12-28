@@ -1,0 +1,221 @@
+[
+  {
+    "id": "fitenim-expr-akory-aby",
+    "slug": "akory-aby-salutation-cotiere",
+    "malagasy": "Akory aby nareo e !",
+    "french": "Bonjour à vous tous ! Comment allez-vous ?",
+    "meaning": "Salutation fraternelle répandue dans les parlers côtiers pour accueillir chaleureusement une personne ou toute une assemblée.",
+    "example": "Akory aby nareo tsaiky ? — Tsara be tompoko ! (Comment allez-vous tous les enfants ? — Très bien !)",
+    "phonetic": "a-kou-ri a-bi na-re-ou e",
+    "category": "EXPRESSION",
+    "difficulty": "EASY",
+    "origins": ["Sakalava", "Betsimisaraka", "Côte Ouest", "Côte Est"],
+    "themes": ["Salutations", "Fihavanana", "Fitenim-paritra"],
+    "dialectVariants": [
+      {
+        "dialectName": "Sakalava",
+        "regionSlug": "boeny",
+        "text": "Akory aby / Mbarakaly e !",
+        "notes": "Très courant dans le Boeny et le Menabe pour souhaiter joie et bienvenue."
+      },
+      {
+        "dialectName": "Betsimisaraka",
+        "regionSlug": "atsinanana",
+        "text": "Akory / Mba tsara va ?",
+        "notes": "Salutation douce de la côte Est."
+      },
+      {
+        "dialectName": "Tsimihety",
+        "regionSlug": "sofia",
+        "text": "Karakory anareo jiaby ?",
+        "notes": "Variante du Nord qui appelle la réponse « Tsisy kabary ! »."
+      },
+      {
+        "dialectName": "Antandroy",
+        "regionSlug": "androy",
+        "text": "Akore ty tantara ?",
+        "notes": "Signifie « Comment vont les nouvelles ? » dans le Grand Sud."
+      }
+    ]
+  },
+  {
+    "id": "fitenim-expr-tsisy-kabary",
+    "slug": "tsisy-kabary-tout-va-bien",
+    "malagasy": "Tsisy kabary, tsara be !",
+    "french": "Tout est paisible, il n'y a aucun souci !",
+    "meaning": "Réponse traditionnelle du Nord de Madagascar après la salutation « Akory kabary ? », exprimant la sérénité et la paix du foyer.",
+    "example": "Karakory anareo jiaby ? — Tsisy kabary, misaotra an’i Zagnahary !",
+    "phonetic": "tsi-si ka-ba-ri tsa-ra be",
+    "category": "EXPRESSION",
+    "difficulty": "EASY",
+    "origins": ["Tsimihety", "Antakarana", "Nord"],
+    "themes": ["Salutations", "Paix", "Fitenim-paritra"],
+    "dialectVariants": [
+      {
+        "dialectName": "Tsimihety",
+        "regionSlug": "sofia",
+        "text": "Tsisy kabary !",
+        "notes": "Employé chaque jour en région Sofia."
+      },
+      {
+        "dialectName": "Antakarana",
+        "regionSlug": "diana",
+        "text": "Tsara be tompoko, tsy misy raha !",
+        "notes": "Réponse sereine d’Antsiranana."
+      },
+      {
+        "dialectName": "Antandroy",
+        "regionSlug": "androy",
+        "text": "Soa soa, tsy manin-draho",
+        "notes": "Équivalent austral : « Tout va bien, rien à déplorer »."
+      }
+    ]
+  },
+  {
+    "id": "fitenim-expr-tsika-jiaby",
+    "slug": "tsika-jiaby-nous-tous-ensemble",
+    "malagasy": "Tsika jiaby no miray hina",
+    "french": "Nous sommes tous unis ensemble",
+    "meaning": "Expression mettant en avant le collectif sans exclure personne, très vivante dans les parlers du Nord et des côtes.",
+    "example": "Handroso tsika jiaby amin’ny fanasoavana ny tanàna.",
+    "phonetic": "tsi-ka dzi-a-bi nou mi-ray hi-na",
+    "category": "EXPRESSION",
+    "difficulty": "EASY",
+    "origins": ["Antakarana", "Tsimihety", "Sakalava"],
+    "themes": ["Fihavanana", "Solidarité", "Fitenim-paritra"],
+    "dialectVariants": [
+      {
+        "dialectName": "Antakarana",
+        "regionSlug": "diana",
+        "text": "Tsika jiaby",
+        "notes": "Forme inclusive du Nord."
+      },
+      {
+        "dialectName": "Sakalava",
+        "regionSlug": "boeny",
+        "text": "Isika aby",
+        "notes": "Forme parallèle sur la côte Ouest."
+      },
+      {
+        "dialectName": "Betsileo",
+        "regionSlug": "haute-matsiatra",
+        "text": "Isika rehetra miaraka",
+        "notes": "Expression correspondante sur les Hautes Terres du Sud."
+      }
+    ]
+  },
+  {
+    "id": "fitenim-expr-misaotra-mare",
+    "slug": "misaotra-mare-merci-infiniment",
+    "malagasy": "Misaotra mare amin’ny fandraisana",
+    "french": "Merci infiniment pour votre accueil",
+    "meaning": "Formule affectueuse du Nord et de l’Ouest où « mare » intensifie la gratitude au-delà d’un simple remerciement.",
+    "example": "Misaotra mare tamin’ny fitsidihana, tongava soa foana !",
+    "phonetic": "mi-saw-tra ma-re",
+    "category": "EXPRESSION",
+    "difficulty": "EASY",
+    "origins": ["Sakalava", "Antakarana", "Côte Ouest"],
+    "themes": ["Politesse", "Fihavanana", "Fitenim-paritra"],
+    "dialectVariants": [
+      {
+        "dialectName": "Sakalava",
+        "regionSlug": "boeny",
+        "text": "Misaotra mare !",
+        "notes": "Très courant à Mahajanga et Nosy Be."
+      },
+      {
+        "dialectName": "Betsileo",
+        "regionSlug": "haute-matsiatra",
+        "text": "Misaotsa indrindra tompoko !",
+        "notes": "Adoucissement en « -tsa » typique du Betsileo."
+      },
+      {
+        "dialectName": "Antandroy",
+        "regionSlug": "androy",
+        "text": "Misaotsy soa !",
+        "notes": "Formule chaleureuse du Grand Sud."
+      }
+    ]
+  },
+  {
+    "id": "fitenim-dicton-betsimisaraka-unites",
+    "slug": "be-tsy-misaraka-unite-est",
+    "malagasy": "Na maro aza, tsy mba misaraka",
+    "french": "Même nombreux, on ne se sépare jamais",
+    "meaning": "Dicton historique inspiré du serment Betsimisaraka proclamant l’entraide perpétuelle entre villages voisins.",
+    "example": "Raha sendra manahirana ny namana dia tsaroana fa na maro aza isika, tsy mba misaraka.",
+    "phonetic": "na ma-rou a-za tsi mba mi-sa-ra-ka",
+    "category": "DICTON",
+    "difficulty": "MEDIUM",
+    "origins": ["Betsimisaraka", "Atsinanana"],
+    "themes": ["Solidarité", "Histoire", "Fitenim-paritra"],
+    "dialectVariants": [
+      {
+        "dialectName": "Betsimisaraka",
+        "regionSlug": "atsinanana",
+        "text": "Betsimisaraka tsy mifanary",
+        "notes": "Rappel direct de l’étymologie du peuple Betsimisaraka."
+      },
+      {
+        "dialectName": "Antakarana",
+        "regionSlug": "sava",
+        "text": "Tsika jiaby tsy mifanary",
+        "notes": "Écho dans le Nord-Est de la Sava."
+      }
+    ]
+  },
+  {
+    "id": "fitenim-dicton-vezo-riaka",
+    "slug": "ny-riaka-tsy-mba-lalovam-panahy",
+    "malagasy": "Ny riaka tsy aloha amin’ny sahisahy fahatany",
+    "french": "La mer ne s'affronte pas avec une témérité aveugle",
+    "meaning": "Sagesse maritime Vezo rappelant que la prudence et l'observation des courants et des vents priment sur l'orgueil.",
+    "example": "Alohan'ny hivoahana lakana dia jereo ny varatraza fa ny riaka tsy aloha amin’ny sahisahy fahatany.",
+    "phonetic": "ni ri-a-ka tsi a-lou-ha",
+    "category": "DICTON",
+    "difficulty": "MEDIUM",
+    "origins": ["Vezo", "Atsimo-Andrefana"],
+    "themes": ["Prudence", "Mer", "Fitenim-paritra"],
+    "dialectVariants": [
+      {
+        "dialectName": "Vezo",
+        "regionSlug": "atsimo-andrefana",
+        "text": "Ny riaka manan-tompo, ny lakana manam-pandinihana",
+        "notes": "Dicton marin d'Anakao et de Toliara."
+      },
+      {
+        "dialectName": "Sakalava",
+        "regionSlug": "menabe",
+        "text": "Tsy maintsy dinihina ny rivotra alohan’ny hiampitana riaka",
+        "notes": "Usage chez les navigateurs du Menabe."
+      }
+    ]
+  },
+  {
+    "id": "fitenim-proverb-bara-aombe",
+    "slug": "ny-aombe-iray-tsy-mahafeno-vala",
+    "malagasy": "Ny aombe iray tsy mahafeno vala",
+    "french": "Un seul zébu ne remplit pas l'enclos",
+    "meaning": "Proverbe pastoral du plateau de l'Ihorombe enseignant la solidarité familiale et la patience dans la construction d'un projet commun.",
+    "example": "Mila fiaraha-miasa ny fananganana tokantrano satria ny aombe iray tsy mahafeno vala.",
+    "phonetic": "ni a-oum-be i-ray tsi ma-ha-fe-nou va-la",
+    "category": "PROVERBE",
+    "difficulty": "EASY",
+    "origins": ["Bara", "Ihorombe"],
+    "themes": ["Solidarité", "Patrimoine", "Fitenim-paritra"],
+    "dialectVariants": [
+      {
+        "dialectName": "Bara",
+        "regionSlug": "ihorombe",
+        "text": "Ny aombe raiky tsy mahafeno vala",
+        "notes": "Forme pastorale de l'Ihorombe."
+      },
+      {
+        "dialectName": "Antandroy",
+        "regionSlug": "androy",
+        "text": "Aombe raiky tsy mahavelo fianakavia",
+        "notes": "Écho dans l'Androy."
+      }
+    ]
+  }
+]

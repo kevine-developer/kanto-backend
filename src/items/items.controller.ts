@@ -105,6 +105,16 @@ export class ItemsController {
     return this.dailyItemsService.findAllDaily();
   }
 
+  @Get('dialects/options')
+  getDialectOptions() {
+    return this.itemsService.getDialectOptions();
+  }
+
+  @Get('dialects/comparator')
+  getDialectComparator(@Query('dialect') dialect?: string) {
+    return this.itemsService.getDialectComparatorData(dialect);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.itemsService.findOne(id);

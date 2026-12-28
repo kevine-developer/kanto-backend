@@ -14,6 +14,20 @@ import {
   ReviewActionDto,
 } from './dto/learning.dto.js';
 
+export const ARCHIVED_DUPLICATE_TRACK_SLUGS = [
+  // Anciens parcours fusionnés
+  'tantara-sy-fitenim-paritra',
+  'harena-miafina-sy-fahendrena-lalina',
+  // Parcours documentaires dépubliés d'Apprendre car leurs foyers dédiés
+  // (Patrimoine & Histoire, Citoyenneté & Valeurs, Catégories -> Contes) existent déjà.
+  'patrimoine-presidents-et-symboles-nationaux',
+  'histoire-de-madagascar',
+  'geographie-de-madagascar-et-territoires',
+  'biodiversite-et-faune-endemique',
+  'citoyennete-institutions-et-democratie',
+  'contes-legendes-et-mythes-angano',
+] as const;
+
 @Injectable()
 export class LearningService implements OnModuleInit {
   private readonly logger = new Logger(LearningService.name);
@@ -39,15 +53,13 @@ export class LearningService implements OnModuleInit {
       let createdTracks = 0;
       let createdLessons = 0;
 
-      // Dépublier les anciens parcours fusionnés s'ils existaient déjà en base
+      // Dépublier les anciens parcours fusionnés et les parcours documentaires
+      // redondants sans supprimer aucune donnée ni progression existante.
       try {
         await this.prisma.learningTrack.updateMany({
           where: {
             slug: {
-              in: [
-                'tantara-sy-fitenim-paritra',
-                'harena-miafina-sy-fahendrena-lalina',
-              ],
+              in: [...ARCHIVED_DUPLICATE_TRACK_SLUGS],
             },
           },
           data: { isPublished: false },
@@ -57,6 +69,9 @@ export class LearningService implements OnModuleInit {
       }
 
       for (const t of SEED_LEARNING_TRACKS) {
+        const isArchivedDuplicate = (
+          ARCHIVED_DUPLICATE_TRACK_SLUGS as readonly string[]
+        ).includes(t.slug);
         const track = await this.prisma.learningTrack.upsert({
           where: { slug: t.slug },
           create: {
@@ -70,7 +85,7 @@ export class LearningService implements OnModuleInit {
             color: t.color,
             orderIndex: t.orderIndex,
             estimatedMinutes: t.estimatedMinutes,
-            isPublished: true,
+            isPublished: !isArchivedDuplicate,
           },
           update: {
             title: t.title,
@@ -82,6 +97,7 @@ export class LearningService implements OnModuleInit {
             color: t.color,
             orderIndex: t.orderIndex,
             estimatedMinutes: t.estimatedMinutes,
+            isPublished: !isArchivedDuplicate,
           },
         });
 
@@ -252,10 +268,20 @@ export class LearningService implements OnModuleInit {
         // En cas d'indisponibilité DB (ex: fallback tests), conserver 0
       }
 
-      // Recherche de la leçon à continuer (dernière en cours)
+      // Recherche de la leçon à continuer (dernière en cours sur un parcours actif)
       try {
         const lastInProgress = await this.prisma.userLessonProgress.findFirst({
-          where: { userId, status: 'IN_PROGRESS' },
+          where: {
+            userId,
+            status: 'IN_PROGRESS',
+            lesson: {
+              isPublished: true,
+              track: {
+                isPublished: true,
+                slug: { notIn: [...ARCHIVED_DUPLICATE_TRACK_SLUGS] },
+              },
+            },
+          },
           orderBy: { updatedAt: 'desc' },
           include: { lesson: { include: { track: true } } },
         });
@@ -340,6 +366,7 @@ export class LearningService implements OnModuleInit {
       dbTracks = await this.prisma.learningTrack.findMany({
         where: {
           isPublished: true,
+          slug: { notIn: [...ARCHIVED_DUPLICATE_TRACK_SLUGS] },
           ...(level ? { level: level as any } : {}),
         },
         include: {
@@ -351,11 +378,17 @@ export class LearningService implements OnModuleInit {
       // Ignorer
     }
 
-    // Si la base est vide ou inaccessible, utiliser les données seed de référence
+    // Si la base est vide ou inaccessible, utiliser uniquement les parcours actifs de référence
     const sourceTracks: any[] =
       dbTracks.length > 0
         ? dbTracks
-        : SEED_LEARNING_TRACKS.filter((t) => !level || t.level === level);
+        : SEED_LEARNING_TRACKS.filter(
+            (t) =>
+              !(ARCHIVED_DUPLICATE_TRACK_SLUGS as readonly string[]).includes(
+                t.slug,
+              ) &&
+              (!level || t.level === level),
+          );
 
     const userProgressMap = new Map<
       string,
@@ -1342,7 +1375,12 @@ export class LearningService implements OnModuleInit {
       const sampleReviews: any[] = [];
       const seenSampleTerms = new Set<string>();
 
-      SEED_LEARNING_TRACKS.forEach((track, tIdx) => {
+      SEED_LEARNING_TRACKS.filter(
+        (track) =>
+          !(ARCHIVED_DUPLICATE_TRACK_SLUGS as readonly string[]).includes(
+            track.slug,
+          ),
+      ).forEach((track, tIdx) => {
         track.lessons.forEach((l, lIdx) => {
           l.sections.forEach((s, sIdx) => {
             if (s.type === 'concept' && s.termMg && s.meaningFr) {

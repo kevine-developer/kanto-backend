@@ -89,6 +89,7 @@ model DialectVariant {
 
   @@index([itemId])
   @@index([regionId])
+  @@index([dialectName])
   @@map("dialect_variants")
 }
 

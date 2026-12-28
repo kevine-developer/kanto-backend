@@ -4,4 +4,7 @@ export class CreateProverbeContributionDto {
   textFr!: string;
   meaning!: string;
   region?: string;
+  dialectName?: string;
+  isDraft?: boolean;
+  isAnonymous?: boolean;
 }

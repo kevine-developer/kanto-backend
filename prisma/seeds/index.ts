@@ -7,4 +7,5 @@ export * from './seed-raki-teny.js';
 export * from './seed-quiz.js';
 export * from './seed-true-false.js';
 export * from './seed-riddles.js';
+export * from './seed-dialects-corpus.js';
 

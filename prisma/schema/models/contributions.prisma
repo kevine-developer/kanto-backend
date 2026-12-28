@@ -7,9 +7,10 @@ model Contribution {
   category CategoryType
   textMg   String        @db.Text
   textFr   String        @db.Text
-  meaning  String        @db.Text
-  region   String?
-  status   ContributionStatus @default(DRAFT)
+  meaning     String             @db.Text
+  region      String?
+  dialectName String?            // Parler régional associé (ex: "Sakalava", "Betsimisaraka")
+  status      ContributionStatus @default(DRAFT)
   score     Int           @default(0)
   viewCount Int           @default(0)
   isAnonymous           Boolean   @default(false)
@@ -61,6 +62,8 @@ model Contribution {
   @@index([moderationFlagged])
   @@index([isDuplicateConfirmed])
   @@index([markedForDeletionAt])
+  @@index([region])
+  @@index([dialectName])
   @@map("contributions")
 }
 

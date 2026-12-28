@@ -156,24 +156,36 @@ export async function seedMalagasyItems(
             },
           });
           targetItemId = created.id;
+          stats.created++;
+        }
 
-          // Liaison des variantes dialectales
-          if (Array.isArray(item.dialectVariants)) {
-            for (const v of item.dialectVariants) {
-              const dName = v.dialectName || v.dialect;
-              if (dName && v.text) {
-                await prisma.dialectVariant.create({
-                  data: {
-                    dialectName: dName,
-                    text: v.text,
-                    itemId: targetItemId,
-                  },
-                });
-              }
+        // Liaison idempotente des variantes dialectales (création si absente, sans suppression)
+        if (
+          Array.isArray(item.dialectVariants) &&
+          typeof prisma.dialectVariant?.create === 'function'
+        ) {
+          for (const v of item.dialectVariants) {
+            const dName = (v.dialectName || v.dialect)?.trim();
+            if (!dName || !v.text) continue;
+            const existingVariant =
+              typeof prisma.dialectVariant?.findFirst === 'function'
+                ? await prisma.dialectVariant.findFirst({
+                    where: {
+                      itemId: targetItemId,
+                      dialectName: { equals: dName, mode: 'insensitive' },
+                    },
+                  })
+                : null;
+            if (!existingVariant) {
+              await prisma.dialectVariant.create({
+                data: {
+                  dialectName: dName,
+                  text: v.text,
+                  itemId: targetItemId,
+                },
+              });
             }
           }
-
-          stats.created++;
         }
 
         // Liaison idempotente des thèmes culturels

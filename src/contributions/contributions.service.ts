@@ -50,6 +50,7 @@ export const CONTRIBUTION_PUBLIC_SELECT = {
   score: true,
   viewCount: true,
   region: true,
+  dialectName: true,
   createdAt: true,
   updatedAt: true,
   userId: true,
@@ -367,6 +368,7 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
         textFr: dto.textFr,
         meaning: dto.meaning,
         region: dto.region,
+        dialectName: dto.dialectName?.trim() || null,
         status: initialStatus,
         duplicateScore: dupCheck.score,
         duplicateOfId: dupCheck.targetId,
@@ -517,11 +519,13 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
         textFr: dto.textFr,
         meaning: dto.meaning,
         region: dto.region,
+        dialectName: dto.dialectName?.trim() || null,
         status: initialStatus,
         duplicateScore: dupCheck.score,
         duplicateOfId: dupCheck.targetId,
         duplicateTypeOf: dupCheck.targetType,
         duplicateTargetTitle: dupCheck.targetTitle,
+        isAnonymous: Boolean(dto.isAnonymous),
       },
       select: CONTRIBUTION_BASE_SELECT,
     });
@@ -753,6 +757,8 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
     userId?: string,
     limit: number = 50,
     statusFilter?: string,
+    regionFilter?: string,
+    dialectFilter?: string,
   ) {
     const safeLimit = Math.min(Math.max(1, Number(limit) || 50), 100);
 
@@ -768,6 +774,12 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
         status: statusCondition,
         ...(category && category !== 'all'
           ? { category: category as any }
+          : {}),
+        ...(regionFilter && regionFilter !== 'all'
+          ? { region: { contains: regionFilter.trim(), mode: 'insensitive' } }
+          : {}),
+        ...(dialectFilter && dialectFilter !== 'all'
+          ? { dialectName: { equals: dialectFilter.trim(), mode: 'insensitive' } }
           : {}),
       },
       take: safeLimit,
@@ -1587,6 +1599,19 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
               contributorName: contributorDisplayName,
               contributionId: contribution.id,
               isCommunityContribution: true,
+              ...(contribution.dialectName
+                ? {
+                    dialectVariants: {
+                      create: {
+                        dialectName: contribution.dialectName,
+                        text: cleanMalagasy,
+                        notes: contribution.region
+                          ? `Contribution régionale (${contribution.region})`
+                          : 'Contribution communautaire régionale',
+                      },
+                    },
+                  }
+                : {}),
             },
           });
           officialItemId = created.id;

@@ -114,13 +114,15 @@ export class ContributionsController {
   // LECTURE
   // ──────────────────────────────────────────────────────────────────────────
 
-  /** GET /contributions/community?category=KABARY&limit=50 */
+  /** GET /contributions/community?category=KABARY&region=...&dialectName=...&limit=50 */
   @Get('community')
   @OptionalAuth()
   findCommunity(
     @Query('category') category?: string,
     @Query('limit') limit?: number,
     @Query('status') status?: string,
+    @Query('region') region?: string,
+    @Query('dialectName') dialectName?: string,
     @Session() session?: UserSession,
   ) {
     return this.contributionsService.findCommunity(
@@ -128,6 +130,8 @@ export class ContributionsController {
       session?.user?.id,
       limit,
       status,
+      region,
+      dialectName,
     );
   }
 

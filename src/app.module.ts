@@ -63,6 +63,7 @@ import { MobileOAuthModule } from './mobile-oauth/mobile-oauth.module.js';
 import { HeritageV2Module } from './heritage-v2/heritage-v2.module.js';
 import { SearchModule } from './search/search.module.js';
 import { CollectionsModule } from './collections/collections.module.js';
+import { FombaModule } from './fomba/fomba.module.js';
 import { AccountStatusGuard } from './common/guards/account-status.guard.js';
 import { AppClientKeyGuard } from './common/guards/app-client-key.guard.js';
 
@@ -140,6 +141,7 @@ import { AppClientKeyGuard } from './common/guards/app-client-key.guard.js';
     HeritageV2Module,
     SearchModule,
     CollectionsModule,
+    FombaModule,
   ],
   controllers: [AppController],
   providers: [
