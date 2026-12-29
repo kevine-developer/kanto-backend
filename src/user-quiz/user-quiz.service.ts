@@ -114,11 +114,13 @@ export class UserQuizService {
       (q) => q.isValid,
     ).length;
 
-    // Règle des 5 questions minimales : la visibilité publique exige au moins 5 questions valides
+    // Règle des 5 questions minimales : sans visibilité explicite, un deck créé démarre en brouillon non listé
     const requestedPublic =
       dto.visibility === DeckVisibility.PUBLIC || dto.isPublic === true;
 
-    let visibility = dto.visibility || DeckVisibility.PUBLIC;
+    let visibility: DeckVisibility =
+      dto.visibility ??
+      (requestedPublic ? DeckVisibility.PUBLIC : DeckVisibility.LINK_ONLY);
     let isPublic = requestedPublic;
 
     if (

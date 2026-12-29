@@ -172,6 +172,32 @@ describe('UserQuizService', () => {
       expect(result.missingQuestionsCount).toBe(4);
     });
 
+    it('devrait enregistrer un deck en LINK_ONLY / non public lorsque la visibilité est omise à la création', async () => {
+      (prismaMock.userQuizSet.create as jest.Mock).mockResolvedValue({
+        id: 'deck-default-draft',
+        title: 'Mon Brouillon Initial',
+        visibility: DeckVisibility.LINK_ONLY,
+        isPublic: false,
+        authorId: mockUser1,
+        questions: [],
+      });
+
+      const result = await service.createQuizSet(mockUser1, {
+        title: 'Mon Brouillon Initial',
+      });
+
+      expect(prismaMock.userQuizSet.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            isPublic: false,
+            visibility: DeckVisibility.LINK_ONLY,
+          }),
+        }),
+      );
+      expect(result.isPublishable).toBe(false);
+      expect(result.missingQuestionsCount).toBe(5);
+    });
+
     it('devrait refuser la publication d’un deck comportant moins de 5 questions valides lors d’un update', async () => {
       (prismaMock.userQuizSet.findUnique as jest.Mock).mockResolvedValue({
         id: 'deck-1',

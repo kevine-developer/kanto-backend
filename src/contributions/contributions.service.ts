@@ -280,11 +280,12 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       params.fields,
     );
 
-    // 2. Mise à jour de la contribution en base
+    // 2. Mise à jour de la contribution en base (réinitialise l'ancien retour admin à la resoumission)
     const updated = await this.prisma.contribution.update({
       where: { id: params.contributionId },
       data: {
         status: 'PENDING_REVIEW',
+        adminFeedback: null,
         moderationFlagged: modResult.isFlagged,
         moderationCategories: modResult.categories,
         moderationReason: modResult.isFlagged ? modResult.summary : null,
@@ -751,28 +752,23 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // GET /contributions/community — Propositions communautaires en cours de revue / vote
+  // GET /contributions/community — Contributions validées et publiques uniquement
   // ───────────────────────────────────────────────────────────────────────────
   async findCommunity(
     category?: string,
     userId?: string,
     limit: number = 50,
-    statusFilter?: string,
+    _statusFilter?: string,
     regionFilter?: string,
     dialectFilter?: string,
   ) {
     const safeLimit = Math.min(Math.max(1, Number(limit) || 50), 100);
 
-    // Les contributions validées (APPROVED) sont automatiquement transférées
-    // au catalogue officiel et sortent de la liste des propositions communautaires.
-    const statusCondition =
-      statusFilter && statusFilter !== 'ALL'
-        ? (statusFilter as any)
-        : { in: ['PENDING_REVIEW', 'CHANGES_REQUESTED'] };
-
+    // 🔒 Confidentialité stricte : aucune contribution non validée (DRAFT, PENDING_REVIEW,
+    // CHANGES_REQUESTED, REJECTED, ARCHIVED) n'est jamais exposée publiquement.
     const items = await this.prisma.contribution.findMany({
       where: {
-        status: statusCondition,
+        status: 'APPROVED',
         ...(category && category !== 'all'
           ? { category: category as any }
           : {}),
@@ -845,7 +841,8 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
     const isAdmin = typeof role === 'string' && role.toUpperCase() === 'ADMIN';
     const isAuthor = Boolean(userId && contribution.userId === userId);
 
-    // 🔒 Sécurité stricte : Si non approuvée, accessible uniquement à l'auteur ou à un admin
+    // 🔒 Confidentialité stricte : seule une contribution validée (APPROVED) est visible publiquement.
+    // Tout autre statut reste réservé à l'auteur ou à un administrateur.
     if (contribution.status !== 'APPROVED' && !isAuthor && !isAdmin) {
       this.logger.warn(
         `[findOne] Accès refusé pour la contribution ${id} (statut: ${contribution.status}, demandeur: ${userId ?? 'anonyme'}, auteur: ${contribution.userId})`,
@@ -891,10 +888,10 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
   async incrementView(id: string) {
     const existing = await this.prisma.contribution.findUnique({
       where: { id },
-      select: { id: true, viewCount: true },
+      select: { id: true, viewCount: true, status: true },
     });
 
-    if (!existing) {
+    if (!existing || existing.status !== 'APPROVED') {
       throw new NotFoundException('Contribution introuvable');
     }
 
@@ -1034,7 +1031,9 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       where: { id: contributionId },
       select: { id: true, textMg: true, userId: true, status: true },
     });
-    if (!contribution) throw new NotFoundException('Contribution introuvable');
+    if (!contribution || contribution.status !== 'APPROVED') {
+      throw new NotFoundException('Contribution introuvable');
+    }
 
     if (contribution.userId === userId) {
       throw new BadRequestException(
@@ -2162,33 +2161,31 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // DELETE /contributions/:id (Auteur dans les 24h ou Admin)
+  // DELETE /contributions/:id (Auteur sur non-publiée, ou Admin sur toute contribution)
   // ───────────────────────────────────────────────────────────────────────────
   async remove(id: string, userId: string, role: string) {
     const contribution = await this.prisma.contribution.findUnique({
       where: { id },
+      select: {
+        id: true,
+        userId: true,
+        status: true,
+        officialItemId: true,
+      },
     });
     if (!contribution) throw new NotFoundException('Contribution introuvable');
 
-    const isAdmin = role === 'ADMIN' || role === 'admin';
+    const isAdmin =
+      typeof role === 'string' && role.toUpperCase() === 'ADMIN';
     const isAuthor = contribution.userId === userId;
 
     if (!isAuthor && !isAdmin) {
       throw new ForbiddenException(
-        'Vous ne pouvez supprimer que vos propres contributions',
+        'Vous ne pouvez supprimer que vos propres contributions.',
       );
     }
 
-    // 🔒 Les contributions soumises pour vérification ne peuvent plus être supprimées (aucun délai de dépassement)
-    if (!isAdmin && contribution.status === 'PENDING_REVIEW') {
-      throw new BadRequestException({
-        statusCode: 400,
-        error: 'CONTRIBUTION_PENDING_REVIEW_LOCKED',
-        message:
-          'Une contribution soumise pour vérification ne peut plus être supprimée.',
-      });
-    }
-
+    // 🔒 Protection du catalogue officiel : un auteur ne peut pas supprimer une contribution déjà approuvée ou archivée.
     if (
       !isAdmin &&
       (contribution.status === 'APPROVED' || contribution.status === 'ARCHIVED')
@@ -2198,29 +2195,25 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    await this.logAudit({
-      contributionId: id,
-      userId,
-      userRole: isAdmin ? 'ADMIN' : 'USER',
-      action: contribution.status === 'DRAFT' ? 'DELETED' : 'ARCHIVED',
-      fromStatus: contribution.status,
-      toStatus: 'ARCHIVED',
-    });
+    const hadOfficialItem = Boolean(contribution.officialItemId);
 
-    if (contribution.status === 'DRAFT') {
-      await this.prisma.contribution.delete({
-        where: { id },
-      });
-      return { success: true, message: 'Brouillon supprimé définitivement' };
-    }
-
-    // Pour les contributions soumises ou approuvées : archivage logique préservant l'intégrité
-    await this.prisma.contribution.update({
+    // Suppression définitive (les relations votes, commentaires, audit logs et signalements sont en onDelete: Cascade)
+    await this.prisma.contribution.delete({
       where: { id },
-      data: { status: 'ARCHIVED' },
     });
 
-    return { success: true, message: 'Contribution archivée avec succès' };
+    this.logger.log(
+      `[remove] Contribution ${id} supprimée définitivement (statut: ${contribution.status}, par: ${isAdmin ? 'ADMIN' : 'USER'} ${userId}, itemOfficiel: ${hadOfficialItem})`,
+    );
+
+    return {
+      success: true,
+      deleted: true,
+      hadOfficialItem,
+      message: hadOfficialItem
+        ? 'Contribution supprimée définitivement (la fiche déjà publiée dans le catalogue officiel est conservée).'
+        : 'Contribution supprimée définitivement.',
+    };
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -2244,12 +2237,20 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
   // ───────────────────────────────────────────────────────────────────────────
 
   /** GET /contributions/:id/comments — Liste des commentaires */
-  async getComments(contributionId: string) {
+  async getComments(contributionId: string, userId?: string, role?: string) {
     const contribution = await this.prisma.contribution.findUnique({
       where: { id: contributionId },
       select: { id: true, userId: true, status: true },
     });
     if (!contribution) throw new NotFoundException('Contribution introuvable');
+
+    const isAdmin = typeof role === 'string' && role.toUpperCase() === 'ADMIN';
+    const isAuthor = Boolean(userId && contribution.userId === userId);
+
+    // 🔒 Confidentialité stricte : seuls les commentaires d'une contribution APPROVED sont publics.
+    if (contribution.status !== 'APPROVED' && !isAuthor && !isAdmin) {
+      throw new NotFoundException('Contribution introuvable');
+    }
 
     const comments = await this.prisma.contributionComment.findMany({
       where: { contributionId },
@@ -2290,10 +2291,15 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
     });
     if (!contribution) throw new NotFoundException('Contribution introuvable');
 
-    // ⛔ Contribution archivée
+    // ⛔ Seules les contributions validées et publiées peuvent recevoir des commentaires
     if (contribution.status === 'ARCHIVED') {
       throw new BadRequestException(
         'Cette contribution est archivée et ne peut plus recevoir de commentaires.',
+      );
+    }
+    if (contribution.status !== 'APPROVED') {
+      throw new BadRequestException(
+        'Seules les contributions approuvées et publiées peuvent recevoir des commentaires.',
       );
     }
 
