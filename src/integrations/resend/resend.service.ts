@@ -14,6 +14,7 @@ import {
   buildModerationAlertAdminEmail,
   buildContributionStatusUpdateEmail,
   buildSecurityChangeEmail,
+  buildNewDeviceLoginEmail,
   buildAccountDeletionEmail,
   buildAccountPendingDeletionEmail,
   buildAccountReactivatedEmail,
@@ -155,6 +156,17 @@ export interface SecurityChangeEmailOptions {
   to: string;
   userName?: string;
   action: 'changed' | 'added';
+  idempotencyKey?: string;
+}
+
+export interface NewDeviceLoginEmailOptions {
+  to: string;
+  userName?: string;
+  deviceLabel: string;
+  platform?: string;
+  ipAddress?: string | null;
+  loginDateTime: string;
+  securityUrl?: string;
   idempotencyKey?: string;
 }
 
@@ -1100,6 +1112,38 @@ export class ResendService {
       bypassSuppression: true, // Notification de sécurité obligatoire
       metadata: {
         securityAction: options.action,
+      },
+    });
+  }
+
+  /**
+   * 9b. Alerte de sécurité lors d'une connexion sur un nouvel appareil.
+   */
+  async sendNewDeviceLoginEmail(
+    options: NewDeviceLoginEmailOptions,
+  ): Promise<SendEmailResult> {
+    const { subject, html, text } = buildNewDeviceLoginEmail({
+      to: options.to,
+      userName: options.userName,
+      deviceLabel: options.deviceLabel,
+      platform: options.platform,
+      ipAddress: options.ipAddress,
+      loginDateTime: options.loginDateTime,
+      securityUrl: options.securityUrl,
+    });
+
+    return this.sendEmail({
+      to: options.to,
+      subject,
+      text,
+      html,
+      templateType: 'SECURITY_NEW_DEVICE_LOGIN',
+      recipientName: options.userName,
+      idempotencyKey: options.idempotencyKey,
+      bypassSuppression: true, // Alerte de sécurité obligatoire
+      metadata: {
+        deviceLabel: options.deviceLabel,
+        platform: options.platform,
       },
     });
   }

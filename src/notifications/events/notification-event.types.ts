@@ -14,6 +14,7 @@ export type NotificationEventType =
   | 'USER_UNBANNED'
   | 'SECURITY_PASSWORD_CHANGED'
   | 'SECURITY_PASSWORD_ADDED'
+  | 'SECURITY_NEW_DEVICE_LOGIN'
   | 'SECURITY_ACCOUNT_DELETED'
   // Modération des contributions
   | 'CONTRIBUTION_SUBMITTED'
@@ -80,6 +81,15 @@ export interface SecurityPasswordAddedEvent extends BaseEventPayload {
   type: 'SECURITY_PASSWORD_ADDED';
 }
 
+export interface SecurityNewDeviceLoginEvent extends BaseEventPayload {
+  type: 'SECURITY_NEW_DEVICE_LOGIN';
+  deviceLabel: string;
+  platform?: string;
+  ipAddress?: string | null;
+  loginDateTime: string;
+  securityUrl?: string;
+}
+
 export interface SecurityAccountDeletedEvent extends BaseEventPayload {
   type: 'SECURITY_ACCOUNT_DELETED';
 }
@@ -137,6 +147,7 @@ export type NotificationEvent =
   | UserUnbannedEvent
   | SecurityPasswordChangedEvent
   | SecurityPasswordAddedEvent
+  | SecurityNewDeviceLoginEvent
   | SecurityAccountDeletedEvent
   | ContributionSubmittedEvent
   | ContributionApprovedEvent

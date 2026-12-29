@@ -11,6 +11,11 @@ import pg from 'pg';
 
 import { ResendService } from '../integrations/resend/resend.service.js';
 import type { PrismaService } from '../infrastructure/database/prisma.service.js';
+import {
+  formatLoginDateTime,
+  maskIpForLog,
+  recordAndCheckNewDevice,
+} from './new-device-login.util.js';
 
 // Instance Prisma dédiée à Better Auth avec pool dimensionné
 const pool = new pg.Pool({
@@ -657,6 +662,163 @@ export const auth = betterAuth({
                 err,
               );
             }
+          }
+        },
+      },
+    },
+    session: {
+      create: {
+        after: async (session, ctx) => {
+          try {
+            const path = ctx?.path || '';
+            const headers = ctx?.headers;
+            const requestUrl =
+              typeof ctx?.request?.url === 'string' ? ctx.request.url : '';
+            const cookieHeader = (headers?.get?.('cookie') || '').toLowerCase();
+
+            // Ignorer l'inscription (première session) et les sessions temporaires du bridge Google OAuth mobile
+            // (l'alerte mobile est déclenchée de façon unique par /oauth/token avec x-device-id).
+            if (
+              path.startsWith('/sign-up') ||
+              path.includes('/oauth/social') ||
+              requestUrl.includes('/oauth/social') ||
+              (path.includes('/callback/') &&
+                cookieHeader.includes('kanto_oauth_csrf='))
+            ) {
+              return;
+            }
+
+            const ipAddress =
+              (session as any).ipAddress ||
+              headers?.get?.('cf-connecting-ip') ||
+              headers?.get?.('x-real-ip') ||
+              headers?.get?.('x-forwarded-for') ||
+              null;
+            const userAgent =
+              (session as any).userAgent ||
+              headers?.get?.('user-agent') ||
+              null;
+            const deviceId = headers?.get?.('x-device-id') || null;
+            const clientPlatform = headers?.get?.('x-client-platform') || null;
+
+            const check = await recordAndCheckNewDevice(prisma, {
+              userId: session.userId,
+              userAgent,
+              ipAddress,
+              deviceId,
+              clientPlatform,
+              currentSessionId: session.id,
+            });
+
+            if (!check.isNewDevice) {
+              return;
+            }
+
+            const user = await prisma.user.findUnique({
+              where: { id: session.userId },
+              select: {
+                id: true,
+                email: true,
+                name: true,
+                role: true,
+                uiLocale: true,
+                pushToken: true,
+              },
+            });
+            if (!user) return;
+
+            const bucket10Min = Math.floor(
+              check.occurredAt.getTime() / (10 * 60 * 1000),
+            );
+            const idempotencyKey = `notif_new_device:${user.id}:${check.fingerprint}:${bucket10Min}`;
+
+            // Déduplication persistante (10 min) via la table `verifications` (pas de colonne idempotencyKey sur Notification)
+            const alreadyAlerted = await prisma.verification.findFirst({
+              where: { identifier: idempotencyKey },
+              select: { id: true },
+            });
+            if (alreadyAlerted) return;
+
+            await prisma.verification.create({
+              data: {
+                identifier: idempotencyKey,
+                value: 'sent',
+                expiresAt: new Date(check.occurredAt.getTime() + 10 * 60 * 1000),
+              },
+            });
+
+            const titleMg =
+              'Fiarovana : fidirana avy amin’ny fitaovana vaovao';
+            const titleFr = 'Sécurité : nouvelle connexion détectée';
+            const messageMg = `Niditra tamin’ny fitaovana vaovao (${check.deviceLabel}) ny kaontinao Kanto. Raha tsy ianao no nanao izany dia ovao haingana ny tenimiafinao.`;
+            const messageFr = `Votre compte Kanto vient d’être connecté depuis un nouvel appareil (${check.deviceLabel}). Si ce n’était pas vous, sécurisez votre compte immédiatement.`;
+
+            await prisma.notification.create({
+              data: {
+                userId: user.id,
+                titleMg,
+                titleFr,
+                messageMg,
+                messageFr,
+                category: 'system',
+                badgeText: 'Fiarovana',
+                badgeType: 'info',
+                iconName: 'shield-checkmark',
+                iconColor: '#C0392B',
+                targetRoute: '/(screens)/profile/securitySettings',
+                isBroadcast: false,
+                isRead: false,
+              },
+            });
+
+            if (user.pushToken && (user.pushToken.startsWith('ExponentPushToken') || user.pushToken.startsWith('ExpoPushToken'))) {
+              const isMg = user.uiLocale === 'mg';
+              void fetch('https://exp.host/--/api/v2/push/send', {
+                method: 'POST',
+                headers: {
+                  Accept: 'application/json',
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  to: user.pushToken,
+                  sound: 'default',
+                  title: isMg ? titleMg : titleFr,
+                  body: isMg ? messageMg : messageFr,
+                  data: {
+                    category: 'system',
+                    targetRoute: '/(screens)/profile/securitySettings',
+                  },
+                }),
+                signal: AbortSignal.timeout(5000),
+              }).catch(() => {});
+            }
+
+            if (user.email) {
+              const securityUrl =
+                user.role === 'ADMIN'
+                  ? `${getConfiguredAdminUrl()}/login`
+                  : getConfiguredAppUrl();
+
+              console.log(
+                `[Better-Auth] 🛡️ Alerte connexion nouvel appareil pour ${user.id} (${check.deviceLabel}, IP ${maskIpForLog(check.ipAddress)})`,
+              );
+
+              await resendService.sendNewDeviceLoginEmail({
+                to: user.email,
+                userName: user.name || undefined,
+                deviceLabel: check.deviceLabel,
+                platform: check.platform,
+                ipAddress: check.ipAddress,
+                loginDateTime: formatLoginDateTime(check.occurredAt),
+                securityUrl,
+                idempotencyKey: `email_${idempotencyKey}`,
+              });
+            }
+          } catch (err: unknown) {
+            console.warn(
+              `[Better-Auth] ⚠️ Échec non bloquant de détection nouvel appareil :`,
+              err instanceof Error ? err.message : String(err),
+            );
           }
         },
       },
