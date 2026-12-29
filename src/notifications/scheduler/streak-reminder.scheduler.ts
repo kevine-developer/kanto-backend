@@ -24,7 +24,7 @@ export class StreakReminderScheduler {
   @Cron('0 17 * * *', { name: 'streak-risk-reminder', timeZone: 'UTC' })
   async handleDailyCron(): Promise<void> {
     const lockKey = 'scheduler_lock:streak_risk_reminder';
-    const acquired = await this.redisService.set(lockKey, 'locked', 1800);
+    const acquired = await this.redisService.setNx(lockKey, 'locked', 1800);
     if (!acquired) {
       return;
     }
@@ -63,62 +63,83 @@ export class StreakReminderScheduler {
     );
     const todayStr = todayUtcStart.toISOString().split('T')[0];
 
-    // Cibler uniquement les séries encore récupérables aujourd'hui (connexion hier mais pas encore aujourd'hui)
-    const atRiskProgress = await this.prisma.userProgress.findMany({
-      where: {
-        streakDays: { gte: 2 },
-        lastLoginDate: {
-          gte: yesterdayUtcStart,
-          lt: todayUtcStart,
-        },
-        user: {
-          pushToken: { not: null },
-          OR: [{ banned: null }, { banned: false }],
-        },
-      },
-      select: {
-        userId: true,
-        streakDays: true,
-      },
-      take: 500,
-    });
-
     let sentCount = 0;
+    const batchSize = 500;
+    let cursorUserId: string | undefined;
+    const templateCache = new Map<
+      number,
+      Awaited<ReturnType<NotificationCatalogService['resolveTemplate']>>
+    >();
 
-    for (const entry of atRiskProgress) {
-      const dedupeKey = `streak_risk_sent:${entry.userId}:${todayStr}`;
-      const alreadySent = await this.redisService.get(dedupeKey);
-      if (alreadySent) continue;
+    // Pagination par curseur pour couvrir tous les utilisateurs à risque (pas de plafond à 500)
+    while (true) {
+      const atRiskProgress = await this.prisma.userProgress.findMany({
+        where: {
+          streakDays: { gte: 2 },
+          lastLoginDate: {
+            gte: yesterdayUtcStart,
+            lt: todayUtcStart,
+          },
+          user: {
+            pushToken: { not: null },
+            OR: [{ banned: null }, { banned: false }],
+          },
+        },
+        select: {
+          userId: true,
+          streakDays: true,
+        },
+        orderBy: { userId: 'asc' },
+        take: batchSize,
+        ...(cursorUserId
+          ? { cursor: { userId: cursorUserId }, skip: 1 }
+          : {}),
+      });
 
-      const copy = await this.notificationCatalogService.resolveTemplate(
-        'STREAK_RISK_REMINDER',
-        { streakDays: entry.streakDays },
-      );
-      if (!copy) break;
+      if (atRiskProgress.length === 0) break;
 
-      try {
-        await this.notificationsService.createNotification({
-          userId: entry.userId,
-          isBroadcast: false,
-          titleMg: copy.titleMg,
-          titleFr: copy.titleFr,
-          messageMg: copy.messageMg,
-          messageFr: copy.messageFr,
-          category: copy.category,
-          badgeText: copy.badgeText,
-          badgeType: copy.badgeType,
-          iconName: copy.iconName,
-          iconColor: copy.iconColor,
-          targetRoute: copy.targetRoute,
-          idempotencyKey: `streak_risk_${entry.userId}_${todayStr}`,
-        });
-        await this.redisService.set(dedupeKey, '1', 86400);
-        sentCount++;
-      } catch (err) {
-        this.logger.warn(
-          `⚠️ [StreakReminder] Échec rappel pour ${entry.userId} : ${err instanceof Error ? err.message : String(err)}`,
-        );
+      for (const entry of atRiskProgress) {
+        const dedupeKey = `streak_risk_sent:${entry.userId}:${todayStr}`;
+        const alreadySent = await this.redisService.get(dedupeKey);
+        if (alreadySent) continue;
+
+        let copy = templateCache.get(entry.streakDays);
+        if (copy === undefined) {
+          copy = await this.notificationCatalogService.resolveTemplate(
+            'STREAK_RISK_REMINDER',
+            { streakDays: entry.streakDays },
+          );
+          templateCache.set(entry.streakDays, copy);
+        }
+        if (!copy) return sentCount;
+
+        try {
+          await this.notificationsService.createNotification({
+            userId: entry.userId,
+            isBroadcast: false,
+            titleMg: copy.titleMg,
+            titleFr: copy.titleFr,
+            messageMg: copy.messageMg,
+            messageFr: copy.messageFr,
+            category: copy.category,
+            badgeText: copy.badgeText,
+            badgeType: copy.badgeType,
+            iconName: copy.iconName,
+            iconColor: copy.iconColor,
+            targetRoute: copy.targetRoute,
+            idempotencyKey: `streak_risk_${entry.userId}_${todayStr}`,
+          });
+          await this.redisService.set(dedupeKey, '1', 86400);
+          sentCount++;
+        } catch (err) {
+          this.logger.warn(
+            `⚠️ [StreakReminder] Échec rappel pour ${entry.userId} : ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       }
+
+      if (atRiskProgress.length < batchSize) break;
+      cursorUserId = atRiskProgress[atRiskProgress.length - 1].userId;
     }
 
     return sentCount;

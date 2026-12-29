@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { calculateLevelFromXp } from '../progression/progression.constants.js';
 import { OFFICIAL_BADGES, BadgeDefinition } from './badges.constants.js';
 import { UserBadgeProgressDto, CheckBadgesResultDto } from './dto/badge.dto.js';
 
@@ -177,7 +178,7 @@ export class BadgesService {
                 },
               });
 
-              await tx.userProgress.upsert({
+              const upserted = await tx.userProgress.upsert({
                 where: { userId },
                 update: {
                   totalXp: { increment: badge.xpReward },
@@ -185,11 +186,21 @@ export class BadgesService {
                 create: {
                   userId,
                   totalXp: badge.xpReward,
-                  level: 1,
+                  level: calculateLevelFromXp(badge.xpReward),
                   coins: 0,
                   streakDays: 0,
                 },
               });
+
+              const newLevel = calculateLevelFromXp(
+                Math.ceil(Number(upserted?.totalXp ?? badge.xpReward)),
+              );
+              if (upserted && newLevel !== upserted.level) {
+                await tx.userProgress.update({
+                  where: { userId },
+                  data: { level: newLevel },
+                });
+              }
 
               earnedBonusXp += badge.xpReward;
             }
@@ -252,7 +263,7 @@ export class BadgesService {
           },
         });
 
-        await tx.userProgress.upsert({
+        const upserted = await tx.userProgress.upsert({
           where: { userId },
           update: {
             totalXp: { increment: badgeDef.xpReward },
@@ -260,11 +271,21 @@ export class BadgesService {
           create: {
             userId,
             totalXp: badgeDef.xpReward,
-            level: 1,
+            level: calculateLevelFromXp(badgeDef.xpReward),
             coins: 0,
             streakDays: 0,
           },
         });
+
+        const newLevel = calculateLevelFromXp(
+          Math.ceil(Number(upserted?.totalXp ?? badgeDef.xpReward)),
+        );
+        if (upserted && newLevel !== upserted.level) {
+          await tx.userProgress.update({
+            where: { userId },
+            data: { level: newLevel },
+          });
+        }
       }
     });
 

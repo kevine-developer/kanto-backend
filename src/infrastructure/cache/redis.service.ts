@@ -20,6 +20,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     Set<(data: any) => void>
   >();
   private readonly localSets = new Map<string, Set<string>>();
+  private readonly localLocks = new Map<string, number>();
 
   async onModuleInit() {
     const redisUrl = process.env.REDIS_URL?.trim();
@@ -186,7 +187,70 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Acquisition atomique d'un verrou (SET key value EX ttlSeconds NX).
+   * Retourne true uniquement si la clé n'existait pas encore.
+   */
+  async setNx(
+    key: string,
+    value: any,
+    ttlSeconds: number,
+  ): Promise<boolean> {
+    const safeTtl = Math.max(1, Math.floor(ttlSeconds));
+    if (this.isAvailable() && this.client) {
+      try {
+        const serialized = JSON.stringify(value);
+        const result = await this.client.set(
+          key,
+          serialized,
+          'EX',
+          safeTtl,
+          'NX',
+        );
+        return result === 'OK';
+      } catch {
+        return false;
+      }
+    }
+
+    const now = Date.now();
+    const expiresAt = this.localLocks.get(key);
+    if (expiresAt && expiresAt > now) {
+      return false;
+    }
+    this.localLocks.set(key, now + safeTtl * 1000);
+    return true;
+  }
+
+  async expire(key: string, ttlSeconds: number): Promise<boolean> {
+    const safeTtl = Math.max(1, Math.floor(ttlSeconds));
+    if (!this.isAvailable() || !this.client) return false;
+    try {
+      const result = await this.client.expire(key, safeTtl);
+      return result === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  async incrByFloat(key: string, delta: number): Promise<number | null> {
+    if (!Number.isFinite(delta)) return null;
+    if (!this.isAvailable() || !this.client) return null;
+    try {
+      const result = await this.client.incrbyfloat(key, delta);
+      const parsed = Number.parseFloat(String(result));
+      return Number.isFinite(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
   async del(key: string | string[]): Promise<boolean> {
+    if (Array.isArray(key)) {
+      key.forEach((k) => this.localLocks.delete(k));
+    } else {
+      this.localLocks.delete(key);
+    }
     if (!this.isAvailable() || !this.client) return false;
     try {
       if (Array.isArray(key)) {

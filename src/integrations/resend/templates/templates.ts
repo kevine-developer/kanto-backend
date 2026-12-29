@@ -137,7 +137,7 @@ Kanto Administration — Gestion & Gouvernance`.trim();
 
   const contentHtml = `
     <h1 class="k-text-primary" style="${H1_STYLE}">
-      Accès administrateur
+      Accès Administrateur
     </h1>
 
     <p class="k-text-secondary" style="${P_BODY_STYLE}">

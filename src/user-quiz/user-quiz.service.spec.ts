@@ -114,7 +114,10 @@ describe('UserQuizService', () => {
         return Promise.resolve(s ? Array.from(s) : []);
       }),
       incr: jest.fn(() => Promise.resolve(1)),
+      decr: jest.fn(() => Promise.resolve(0)),
+      expire: jest.fn(() => Promise.resolve(true)),
       incrByFloat: jest.fn(() => Promise.resolve(1)),
+      publish: jest.fn(() => Promise.resolve()),
     };
 
     notificationsMock = {
@@ -357,11 +360,25 @@ describe('UserQuizService', () => {
         id: 'deck-1',
         title: 'Mon Super Deck',
         authorId: mockUser1,
+        questions: validQuestions,
       });
 
       (prismaMock.userQuizSet.update as jest.Mock).mockResolvedValue({
         id: 'deck-1',
         playsCount: 1,
+      });
+      (prismaMock.xpTransaction.findFirst as jest.Mock).mockResolvedValue(null);
+      (prismaMock.userProgress.findUnique as jest.Mock).mockResolvedValue(null);
+      (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({
+        userId: mockUser1,
+        totalXp: 50,
+        level: 0,
+        coins: 0,
+        streakDays: 0,
+      });
+      (prismaMock.user.findUnique as jest.Mock).mockResolvedValue({
+        name: 'Auteur',
+        image: null,
       });
 
       (prismaMock.$transaction as jest.Mock).mockImplementation(
@@ -381,6 +398,71 @@ describe('UserQuizService', () => {
       );
       expect(redisMock.incr).toHaveBeenCalledWith(
         'ugc:deck_completed_count:deck-1',
+      );
+    });
+
+    it('ne devrait accorder aucune royalty pour un deck incomplet (< 5 questions valides)', async () => {
+      (prismaMock.userQuizSet.findUnique as jest.Mock).mockResolvedValue({
+        id: 'deck-incomplete',
+        title: 'Brouillon',
+        authorId: mockUser1,
+        questions: validQuestions.slice(0, 2),
+      });
+      (prismaMock.userQuizSet.update as jest.Mock).mockResolvedValue({
+        id: 'deck-incomplete',
+        playsCount: 1,
+      });
+
+      const res = await service.recordPlay('deck-incomplete', mockUser2, {
+        completed: true,
+      });
+
+      expect(res.royaltyGranted).toBe(false);
+      expect(res.xpAwarded).toBe(0);
+      expect(res.reason).toBe('DECK_INCOMPLETE_NO_REWARD');
+      expect(prismaMock.userProgress.upsert).not.toHaveBeenCalled();
+    });
+
+    it('devrait préserver un niveau créateur supérieur à 10 lors d’une royalty', async () => {
+      (prismaMock.userQuizSet.findUnique as jest.Mock).mockResolvedValue({
+        id: 'deck-high',
+        title: 'Deck Expert',
+        authorId: mockUser1,
+        questions: validQuestions,
+      });
+      (prismaMock.userQuizSet.update as jest.Mock).mockResolvedValue({
+        id: 'deck-high',
+        playsCount: 1,
+      });
+      (prismaMock.xpTransaction.findFirst as jest.Mock).mockResolvedValue(null);
+      (prismaMock.userProgress.findUnique as jest.Mock).mockResolvedValue({
+        userId: mockUser1,
+        totalXp: 32000,
+        level: 11,
+        coins: 20,
+        streakDays: 5,
+      });
+      (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({
+        userId: mockUser1,
+        totalXp: 32050,
+        level: 11,
+        coins: 20,
+        streakDays: 5,
+      });
+      (prismaMock.user.findUnique as jest.Mock).mockResolvedValue({
+        name: 'Expert',
+        image: null,
+      });
+
+      const res = await service.recordPlay('deck-high', mockUser2, {
+        completed: true,
+      });
+
+      expect(res.royaltyGranted).toBe(true);
+      expect(prismaMock.userProgress.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ level: 10 }),
+        }),
       );
     });
   });
