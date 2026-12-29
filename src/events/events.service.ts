@@ -15,6 +15,7 @@ import {
   buildPublicMemberUserWhere,
   formatMaskedName,
 } from '../common/utils/user-visibility.util.js';
+import { isPrismaUniqueError } from '../common/utils/prisma-error.util.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
@@ -900,8 +901,8 @@ export class EventsService {
 
           return { participation: p, waitlistPosition };
         });
-      } catch (err: any) {
-        if (err?.code === 'P2002') {
+      } catch (err: unknown) {
+        if (isPrismaUniqueError(err)) {
           const found = await this.prisma.eventParticipation.findUnique({
             where: { eventId_userId: { eventId, userId } },
           });
@@ -978,8 +979,8 @@ export class EventsService {
 
         return p;
       });
-    } catch (err: any) {
-      if (err?.code === 'P2002') {
+    } catch (err: unknown) {
+      if (isPrismaUniqueError(err)) {
         const found = await this.prisma.eventParticipation.findUnique({
           where: { eventId_userId: { eventId, userId } },
         });

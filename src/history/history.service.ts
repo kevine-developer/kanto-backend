@@ -9,7 +9,10 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service.js';
 import { CloudinarySyncService } from '../integrations/cloudinary/cloudinary-sync.service.js';
-import { CACHE_KEYS } from '../common/constants/cache.constant.js';
+import {
+  CACHE_KEYS,
+  CACHE_TTL,
+} from '../common/constants/cache.constant.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -55,8 +58,8 @@ import {
   UNKNOWN_PERIOD_ID,
 } from './utils/chronology.util.js';
 
-const CACHE_KEY_TIMELINE_CONFIG = 'kanto:history:timeline-config';
-const CACHE_TTL_TIMELINE_CONFIG = 300;
+const CACHE_KEY_TIMELINE_CONFIG = CACHE_KEYS.HISTORY_TIMELINE_CONFIG;
+const CACHE_TTL_TIMELINE_CONFIG = CACHE_TTL.SHORT;
 
 @Injectable()
 export class HistoryService implements OnModuleInit {

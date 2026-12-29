@@ -169,7 +169,7 @@ describe('LocksService — Gestion des langues d’application', () => {
       expect(res.enabledUiLocales).toEqual(['fr']);
       expect(res.defaultUiLocale).toBe('fr');
       expect(prismaMock.moduleLock.upsert).toHaveBeenCalledTimes(2);
-      expect(redisMock.del).toHaveBeenCalledWith('module_locks:public');
+      expect(redisMock.del).toHaveBeenCalledWith('kanto:locks:public');
       expect(redisMock.del).toHaveBeenCalledWith('ui_languages:config');
     });
 
@@ -333,7 +333,7 @@ describe('LocksService — Gestion des langues d’application', () => {
         where: { id: 'default' },
         data: { placements: { proverbe: true } },
       });
-      expect(redisMock.del).toHaveBeenCalledWith('module_locks:public');
+      expect(redisMock.del).toHaveBeenCalledWith('kanto:locks:public');
       expect(redisMock.del).toHaveBeenCalledWith('info_banners:config');
     });
   });

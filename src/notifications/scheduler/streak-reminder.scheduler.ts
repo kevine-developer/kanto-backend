@@ -2,6 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { CACHE_TTL } from '../../common/constants/cache.constant.js';
+import { NOT_BANNED_USER_WHERE } from '../../common/utils/user-visibility.util.js';
+import { startOfUtcDay, toUtcDateKey } from '../../common/utils/date.util.js';
 import { NotificationsService } from '../notifications.service.js';
 import { NotificationCatalogService } from '../notification-catalog.service.js';
 
@@ -24,7 +27,11 @@ export class StreakReminderScheduler {
   @Cron('0 17 * * *', { name: 'streak-risk-reminder', timeZone: 'UTC' })
   async handleDailyCron(): Promise<void> {
     const lockKey = 'scheduler_lock:streak_risk_reminder';
-    const acquired = await this.redisService.setNx(lockKey, 'locked', 1800);
+    const acquired = await this.redisService.setNx(
+      lockKey,
+      'locked',
+      CACHE_TTL.MEDIUM,
+    );
     if (!acquired) {
       return;
     }
@@ -55,13 +62,11 @@ export class StreakReminderScheduler {
     }
 
     const now = new Date();
-    const todayUtcStart = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    );
+    const todayUtcStart = startOfUtcDay(now);
     const yesterdayUtcStart = new Date(
       todayUtcStart.getTime() - 24 * 60 * 60 * 1000,
     );
-    const todayStr = todayUtcStart.toISOString().split('T')[0];
+    const todayStr = toUtcDateKey(todayUtcStart);
 
     let sentCount = 0;
     const batchSize = 500;
@@ -82,7 +87,7 @@ export class StreakReminderScheduler {
           },
           user: {
             pushToken: { not: null },
-            OR: [{ banned: null }, { banned: false }],
+            ...NOT_BANNED_USER_WHERE,
           },
         },
         select: {

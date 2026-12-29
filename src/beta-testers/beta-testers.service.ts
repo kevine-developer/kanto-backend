@@ -33,6 +33,7 @@ import {
   generateSecureToken,
 } from './utils/beta-crypto.util.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
+import { isPrismaUniqueError } from '../common/utils/prisma-error.util.js';
 import { ResendService } from '../integrations/resend/resend.service.js';
 
 @Injectable()
@@ -434,10 +435,7 @@ export class BetaTestersService {
           'Votre inscription au programme bêta a été confirmée avec succès ! Un e-mail de confirmation vous a été envoyé.',
       };
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (isPrismaUniqueError(error)) {
         return {
           success: false,
           alreadyRegistered: true,
@@ -1446,7 +1444,7 @@ export class BetaTestersService {
         notifiedCount++;
       } catch (e) {
         this.logger.error(
-          `Erreur notification version à ${tester.email}: ${e}`,
+          `Erreur notification version à ${maskEmail(tester.email)}: ${e}`,
         );
       }
     }
@@ -2078,7 +2076,9 @@ export class BetaTestersService {
         }
       } catch (e) {
         failedCount++;
-        this.logger.error(`Erreur action groupée sur ${tester.email}: ${e}`);
+        this.logger.error(
+          `Erreur action groupée sur ${maskEmail(tester.email)}: ${e}`,
+        );
       }
     }
 

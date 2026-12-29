@@ -6,6 +6,10 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
+import {
+  CACHE_KEYS,
+  CACHE_TTL,
+} from '../common/constants/cache.constant.js';
 import { NotificationsService } from './notifications.service.js';
 import {
   DEFAULT_NOTIFICATION_CATALOG,
@@ -53,8 +57,8 @@ export interface ResolvedNotificationCopy {
   targetRoute: string;
 }
 
-const CACHE_KEY_CATALOG_OVERRIDES = 'notifications:catalog_overrides_v1';
-const CACHE_TTL_SECONDS = 300;
+const CACHE_KEY_CATALOG_OVERRIDES = CACHE_KEYS.NOTIFICATIONS_CATALOG_OVERRIDES;
+const CACHE_TTL_SECONDS = CACHE_TTL.SHORT;
 
 @Injectable()
 export class NotificationCatalogService implements OnModuleInit {

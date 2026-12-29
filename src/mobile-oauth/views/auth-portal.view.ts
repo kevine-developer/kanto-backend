@@ -1,4 +1,5 @@
 import type { OAuthScreenMode } from '../mobile-oauth.types.js';
+import { escapeHtml } from '../../common/utils/html.util.js';
 
 export interface AuthPortalRenderParams {
   txToken: string;
@@ -13,15 +14,6 @@ export interface AuthPortalRenderParams {
 export interface MobileCallbackRenderParams {
   appDeepLinkUrl: string;
   errorMessage?: string;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function safeJsonForScript(obj: unknown): string {

@@ -26,10 +26,15 @@ import {
   getDefaultPlacementsMap,
 } from './constants/info-banner-placements.constant.js';
 
-const CACHE_KEY_PUBLIC_LOCKS = 'module_locks:public';
-const CACHE_KEY_UI_LANGUAGES = 'ui_languages:config';
-const CACHE_KEY_INFO_BANNERS = 'info_banners:config';
-const CACHE_TTL_SECONDS = 300; // 5 minutes
+import {
+  CACHE_KEYS,
+  CACHE_TTL,
+} from '../common/constants/cache.constant.js';
+
+const CACHE_KEY_PUBLIC_LOCKS = CACHE_KEYS.LOCKS_PUBLIC;
+const CACHE_KEY_UI_LANGUAGES = CACHE_KEYS.LOCKS_UI_LANGUAGES;
+const CACHE_KEY_INFO_BANNERS = CACHE_KEYS.LOCKS_INFO_BANNERS;
+const CACHE_TTL_SECONDS = CACHE_TTL.SHORT; // 5 minutes
 
 @Injectable()
 export class LocksService implements OnModuleInit {

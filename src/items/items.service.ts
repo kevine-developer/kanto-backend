@@ -15,6 +15,7 @@ import {
   formatPaginatedResponse,
 } from '../common/utils/pagination.util.js';
 import { CACHE_KEYS } from '../common/constants/cache.constant.js';
+import { sanitizeCsvCell } from '../common/utils/csv.util.js';
 import {
   ContentAccessControlService,
   UserSubscriptionContext,
@@ -880,12 +881,6 @@ export class ItemsService {
       },
     });
 
-    const escapeCsv = (val?: string | null): string => {
-      if (!val) return '""';
-      const clean = val.replace(/"/g, '""');
-      return `"${clean}"`;
-    };
-
     const headers = [
       'Malagasy',
       'Traduction Francaise',
@@ -903,14 +898,14 @@ export class ItemsService {
       const dialect = item.dialectVariants?.[0]?.dialectName || '';
       const dialectText = item.dialectVariants?.[0]?.text || '';
       const row = [
-        escapeCsv(item.malagasy),
-        escapeCsv(item.french),
-        escapeCsv(item.meaning),
-        escapeCsv(item.example),
-        escapeCsv(item.category),
-        escapeCsv(item.difficulty),
-        escapeCsv(dialect),
-        escapeCsv(dialectText),
+        sanitizeCsvCell(item.malagasy),
+        sanitizeCsvCell(item.french),
+        sanitizeCsvCell(item.meaning),
+        sanitizeCsvCell(item.example),
+        sanitizeCsvCell(item.category),
+        sanitizeCsvCell(item.difficulty),
+        sanitizeCsvCell(dialect),
+        sanitizeCsvCell(dialectText),
       ];
       lines.push(row.join(','));
     }

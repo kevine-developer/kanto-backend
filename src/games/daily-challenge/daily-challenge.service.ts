@@ -29,6 +29,7 @@ import {
   getLocalDateKey,
   normalizeTimezone,
 } from '../challenges/challenge-time.util.js';
+import { isPrismaUniqueError } from '../../common/utils/prisma-error.util.js';
 
 interface DailySecretMeta {
   type: DailyChallengeType;
@@ -71,15 +72,6 @@ export class DailyChallengeService {
       hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
     }
     return hash;
-  }
-
-  private isPrismaUniqueError(err: unknown): boolean {
-    return (
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      (err as { code?: string }).code === 'P2002'
-    );
   }
 
   private assertValidDateKey(dateStr: string): void {
@@ -568,7 +560,7 @@ export class DailyChallengeService {
 
       return this.mapUserDailyToPublicDto(created);
     } catch (err) {
-      if (this.isPrismaUniqueError(err)) {
+      if (isPrismaUniqueError(err)) {
         const concurrentRecord = await this.prisma.userDailyChallenge.findUnique({
           where: { userId_dateKey: { userId, dateKey: dateStr } },
         });

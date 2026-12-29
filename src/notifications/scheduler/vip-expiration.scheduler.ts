@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { CACHE_TTL } from '../../common/constants/cache.constant.js';
 import { EventNotificationService } from '../event-notification.service.js';
 
 @Injectable()
@@ -22,7 +23,11 @@ export class VipExpirationScheduler {
   @Cron('0 2 * * *', { name: 'vip-expiration-check', timeZone: 'UTC' })
   async handleDailyCron(): Promise<void> {
     const lockKey = 'scheduler_lock:vip_expiration';
-    const acquired = await this.redisService.set(lockKey, 'locked', 1800); // 30 minutes de verrou
+    const acquired = await this.redisService.setNx(
+      lockKey,
+      'locked',
+      CACHE_TTL.MEDIUM,
+    ); // 30 minutes de verrou
     if (!acquired) {
       this.logger.log(
         '⏳ [VipScheduler] Un autre nœud exécute déjà le contrôle d’expiration VIP.',
