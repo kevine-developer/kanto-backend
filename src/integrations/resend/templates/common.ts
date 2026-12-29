@@ -1,51 +1,86 @@
 /**
  * Kanto — Design Tokens & Helpers pour les emails transactionnels.
- * Respect strict de la charte Kanto (Vert Tanimbary, Ocre Doré, Terracotta, Fond parchemin),
- * typographie Plus Jakarta Sans, aucune dépendance d'emoji, compatibilité clients email.
+ * Alignés strictement sur la charte actuelle de l'application (kanto-app/constants/Colors.ts) :
+ * - Surfaces claires blanches/ivoire (#FFFFFF / #F5F4F0), bordures neutres (#D4D4D0 / #E6E6E3)
+ * - Vert Tanimbary (#4A6741), Bronze/Ocre (#8C6D46), Rouge sobre (#9E2A2B)
+ * - Typographie Plus Jakarta Sans (avec replis natifs email), dark mode et zéro emoji.
  */
 
 export const KANTO_COLORS = {
-  // Vert Tanimbary (Unique couleur signature de Kanto MG)
+  // Marque (Monogramme K / Ravinala)
+  brandForest: '#143A22',
+  brandIvory: '#F5F2EA',
+  brandGold: '#CE9643',
+
+  // Vert Tanimbary (Accent principal de Kanto MG)
   tanimbary: '#4A6741',
-  tanimbaryHover: '#385131',
-  tanimbaryLight: '#F4F6F3',
-  tanimbaryBorder: '#E2E6DF',
-  tanimbaryText: '#354930',
+  tanimbaryHover: '#3A5333',
+  tanimbaryLight: '#EEF3EC',
+  tanimbaryBorder: '#C8D8C3',
+  tanimbaryText: '#33482E',
 
-  // Accents secondaires atténués (sobriété éditoriale)
-  ambre: '#7A6340',
-  ambreHover: '#614E32',
-  ambreLight: '#F8F7F3',
-  ambreBorder: '#E8E5DE',
-  ambreText: '#574832',
+  // Bronze / Ocre (Accent secondaire issu de Colors.ts)
+  ambre: '#8C6D46',
+  ambreHover: '#6B5030',
+  ambreLight: '#F7F2EA',
+  ambreBorder: '#E6DAC8',
+  ambreText: '#6B5030',
 
-  // Terracotta / Alerte critique sobre (texte uniquement, sans fond criard)
-  terracotta: '#8B2519',
-  terracottaHover: '#701B12',
-  terracottaLight: '#F9F6F5',
-  terracottaBorder: '#EAE2E0',
-  terracottaText: '#7A2319',
+  // Terracotta / Alerte critique sobre
+  terracotta: '#9E2A2B',
+  terracottaHover: '#7D1E1F',
+  terracottaLight: '#FDF0F0',
+  terracottaBorder: '#EBCACA',
+  terracottaText: '#7D1E1F',
+
+  // Succès / Avertissement sémantiques
+  success: '#2E6F40',
+  successLight: '#EEF6F0',
+  warning: '#B26A1A',
+  warningLight: '#FDF4E7',
 
   // Teintes neutres
   dark: '#181816',
   darkHover: '#2C2C29',
 
-  // Structure & surfaces (Papier chaud minimaliste)
-  bodyBg: '#F6F5F1',
+  // Structure & surfaces (Mode clair actuel de l'application)
+  bodyBg: '#F5F4F0',
   cardBg: '#FFFFFF',
-  cardSubtleBg: '#F9F8F5',
-  cardBorder: '#E7E4DC',
-  divider: '#EFECE6',
+  cardSubtleBg: '#F7F7F5',
+  cardBorder: '#D4D4D0',
+  divider: '#E6E6E3',
 
-  // Typographie & texte
-  textPrimary: '#161614',
-  textSecondary: '#4A4945',
-  textMuted: '#75726B',
-  textFootnote: '#928F87',
+  // Typographie & texte (contraste WCAG AA/AAA sur fond blanc)
+  textPrimary: '#181816',
+  textSecondary: '#5A5954',
+  textMuted: '#6E6C66',
+  textFootnote: '#75726B',
+
+  // Palette Mode Sombre (alignée sur COLORS.dark)
+  darkBodyBg: '#111110',
+  darkCardBg: '#1A1A18',
+  darkCardSubtleBg: '#22221F',
+  darkCardBorder: '#2A2926',
+  darkDivider: '#262522',
+  darkTextPrimary: '#F2EFE9',
+  darkTextSecondary: '#B5B2AA',
+  darkTextMuted: '#8D8A82',
+  darkTint: '#82B378',
+  darkSecondary: '#C4A476',
+  darkDangerBg: '#2A1919',
+  darkDangerBorder: '#472727',
+  darkDangerText: '#F2A0A0',
+  darkSuccessBg: '#18291D',
+  darkSuccessBorder: '#2E432B',
+  darkWarningBg: '#2B1F12',
+  darkWarningBorder: '#473620',
 } as const;
 
 export const FONT_STACK =
-  "-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+  "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+export const MONO_FONT_STACK =
+  "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
 
 /**
  * Échappe les caractères HTML spéciaux pour prévenir toute injection XSS dans les modèles d'e-mails.
@@ -58,6 +93,18 @@ export function escapeHtml(str: string | null | undefined): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * Valide et échappe une URL destinée à un attribut href email (http, https ou mailto uniquement).
+ */
+export function sanitizeEmailUrl(url: string | null | undefined): string {
+  if (!url) return '#';
+  const trimmed = String(url).trim();
+  if (/^(https?:\/\/|mailto:|kantomg:\/\/)/i.test(trimmed)) {
+    return escapeHtml(trimmed);
+  }
+  return '#';
 }
 
 /**
@@ -102,7 +149,7 @@ export function getVectorIcon(
     | 'info'
     | 'terminal'
     | 'chat',
-  color = KANTO_COLORS.tanimbary,
+  color: string = KANTO_COLORS.tanimbary,
   size = 18,
 ): string {
   switch (name) {
