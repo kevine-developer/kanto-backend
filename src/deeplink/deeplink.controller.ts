@@ -16,6 +16,9 @@ import {
   DeeplinkGatewayOptions,
 } from './views/deeplink-gateway.view.js';
 import { getPublicPortalBaseUrl } from '../common/web/seo-meta.util.js';
+import {
+  NON_ADMIN_USER_WHERE,
+} from '../common/utils/user-visibility.util.js';
 
 /**
  * DeeplinkController — Passerelle universelle de consultation et de deep linking Kanto MG
@@ -829,7 +832,8 @@ export class DeeplinkController {
         const user = await this.prisma.user.findFirst({
           where: {
             OR: [{ id }, { username: id }],
-            role: { not: 'ADMIN' },
+            ...NON_ADMIN_USER_WHERE,
+            isProfileDiscoverable: true,
             NOT: { banned: true },
           },
           select: {

@@ -12,6 +12,7 @@ import {
 import { UsersService } from './users.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { UpdateLanguagePreferencesDto } from './dto/update-language-preferences.dto.js';
+import { UpdatePrivacySettingsDto } from './dto/update-privacy-settings.dto.js';
 import { UploadAvatarDto } from './dto/upload-avatar.dto.js';
 import { AddPasswordDto } from './dto/add-password.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
@@ -76,6 +77,27 @@ export class UsersController {
     @Session() session: UserSession,
   ) {
     return this.usersService.updateMyLanguagePreferences(session.user.id, body);
+  }
+
+  /**
+   * Récupère les réglages de confidentialité et de visibilité de l'utilisateur connecté.
+   */
+  @Get('me/privacy')
+  @UseGuards(AuthGuard)
+  getMyPrivacy(@Session() session: UserSession) {
+    return this.usersService.getMyPrivacySettings(session.user.id);
+  }
+
+  /**
+   * Met à jour les réglages de confidentialité et invalide le cache classement si nécessaire.
+   */
+  @Patch('me/privacy')
+  @UseGuards(AuthGuard)
+  updateMyPrivacy(
+    @Body() body: UpdatePrivacySettingsDto,
+    @Session() session: UserSession,
+  ) {
+    return this.usersService.updateMyPrivacySettings(session.user.id, body);
   }
 
   @Post('me/avatar')

@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { NON_ADMIN_USER_WHERE } from '../common/utils/user-visibility.util.js';
 import { RedisService } from '../redis/redis.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
@@ -233,7 +234,7 @@ export class UserQuizService {
     const where: any = {
       OR: [{ visibility: DeckVisibility.PUBLIC }, { isPublic: true }],
       // Confidentialité : les comptes administrateurs ne doivent jamais apparaître dans l'app mobile
-      author: { role: { not: 'ADMIN' } },
+      author: NON_ADMIN_USER_WHERE,
     };
 
     // Règle d'intégrité Kanto : un auteur ne voit pas ses propres decks dans le flux public

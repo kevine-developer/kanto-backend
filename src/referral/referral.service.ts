@@ -9,6 +9,8 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { formatMaskedName } from '../common/utils/user-visibility.util.js';
+import { isPrismaUniqueError } from '../common/utils/prisma-error.util.js';
 import { ReferralStatus } from '../../generated/prisma/client.js';
 import {
   calculateLevelFromXp,
@@ -108,29 +110,6 @@ export class ReferralService {
   ) {}
 
   /**
-   * Masque l'identité du filleul pour respecter la vie privée (RGPD).
-   * Ex: "Jean Dupont" -> "Jean D.", "@jeandupont" -> "@jean***"
-   */
-  private formatMaskedName(
-    name?: string | null,
-    username?: string | null,
-  ): string {
-    if (username && username.trim()) {
-      const u = username.trim().replace(/^@/, '');
-      if (u.length <= 3) return `@${u}`;
-      return `@${u.slice(0, 3)}***`;
-    }
-    if (name && name.trim()) {
-      const parts = name.trim().split(/\s+/);
-      if (parts.length === 1) return parts[0];
-      const firstName = parts[0];
-      const lastInitial = parts[parts.length - 1].charAt(0).toUpperCase();
-      return `${firstName} ${lastInitial}.`;
-    }
-    return 'Membre Kanto';
-  }
-
-  /**
    * Génère un code de parrainage aléatoire cryptographiquement sûr et mnémonique.
    */
   private generateRandomCode(prefix = 'KANTO'): string {
@@ -214,7 +193,7 @@ export class ReferralService {
           streakDays = typeof created.streakDays === 'number' ? created.streakDays : 0;
         }
       } catch (err: any) {
-        if (err?.code !== 'P2002') throw err;
+        if (!isPrismaUniqueError(err)) throw err;
         const concurrent = await tx.userProgress.findUnique({
           where: { userId: params.userId },
         });
@@ -431,7 +410,7 @@ export class ReferralService {
         });
         return { code: created.code, clicksCount: created.clicksCount || 0 };
       } catch (err: any) {
-        if (err?.code === 'P2002') {
+        if (isPrismaUniqueError(err)) {
           const concurrent = await this.prisma.referralCode.findUnique({
             where: { userId },
           });
@@ -569,7 +548,7 @@ export class ReferralService {
       },
       referrals: referralsRecord.map((r) => ({
         id: r.id,
-        refereeName: this.formatMaskedName(
+        refereeName: formatMaskedName(
           r.referee?.name,
           r.referee?.username,
         ),
@@ -583,7 +562,7 @@ export class ReferralService {
       myReferral: myReferralRecord
         ? {
             id: myReferralRecord.id,
-            referrerName: this.formatMaskedName(
+            referrerName: formatMaskedName(
               myReferralRecord.referrer?.name,
               myReferralRecord.referrer?.username,
             ),
@@ -942,7 +921,7 @@ export class ReferralService {
               return {
                 success: true,
                 status: ReferralStatus.COMPLETED,
-                referrerName: this.formatMaskedName(
+                referrerName: formatMaskedName(
                   existingReferral.referrer?.name,
                   existingReferral.referrer?.username,
                 ),
@@ -970,7 +949,7 @@ export class ReferralService {
               return {
                 success: true,
                 status: ReferralStatus.COMPLETED,
-                referrerName: this.formatMaskedName(
+                referrerName: formatMaskedName(
                   existingReferral.referrer?.name,
                   existingReferral.referrer?.username,
                 ),
@@ -986,7 +965,7 @@ export class ReferralService {
             return {
               success: true,
               status: ReferralStatus.PENDING,
-              referrerName: this.formatMaskedName(
+              referrerName: formatMaskedName(
                 existingReferral.referrer?.name,
                 existingReferral.referrer?.username,
               ),
@@ -1087,7 +1066,7 @@ export class ReferralService {
           return {
             success: true,
             status: ReferralStatus.COMPLETED,
-            referrerName: this.formatMaskedName(
+            referrerName: formatMaskedName(
               referralCode.user.name,
               referralCode.user.username,
             ),
@@ -1142,7 +1121,7 @@ export class ReferralService {
         return {
           success: true,
           status: ReferralStatus.PENDING,
-          referrerName: this.formatMaskedName(
+          referrerName: formatMaskedName(
             referralCode.user.name,
             referralCode.user.username,
           ),
@@ -1171,7 +1150,7 @@ export class ReferralService {
         ...(claimResult.progress ? { progress: claimResult.progress } : {}),
       };
     } catch (error: any) {
-      if (error?.code === 'P2002') {
+      if (isPrismaUniqueError(error)) {
         throw new ConflictException(
           'Ce compte a déjà bénéficié d’un code de parrainage.',
         );

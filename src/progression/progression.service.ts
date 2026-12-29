@@ -5,6 +5,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isPrismaUniqueError } from '../common/utils/prisma-error.util.js';
 import { RedisService } from '../redis/redis.service.js';
 import {
   REALTIME_CHANNELS,
@@ -995,12 +996,7 @@ export class ProgressionService {
   }
 
   private isPrismaUniqueError(err: unknown): boolean {
-    return (
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      (err as { code?: string }).code === 'P2002'
-    );
+    return isPrismaUniqueError(err);
   }
 
   /** Vérifie si deux dates correspondent au même jour UTC */

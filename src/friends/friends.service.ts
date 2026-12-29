@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -12,6 +13,10 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
 import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { FriendshipStatus } from '../../generated/prisma/client.js';
+import {
+  formatPublicHandle,
+  NON_ADMIN_USER_WHERE,
+} from '../common/utils/user-visibility.util.js';
 
 export interface FriendItem {
   userId: string;
@@ -58,8 +63,8 @@ export class FriendsService {
       where: {
         OR: [{ senderId: userId }, { receiverId: userId }],
         status: FriendshipStatus.ACCEPTED,
-        sender: { role: { not: 'ADMIN' } },
-        receiver: { role: { not: 'ADMIN' } },
+        sender: NON_ADMIN_USER_WHERE,
+        receiver: NON_ADMIN_USER_WHERE,
       },
       include: {
         sender: {
@@ -106,7 +111,7 @@ export class FriendsService {
       return {
         userId: friend.id,
         name: friend.name,
-        username: `@${friend.name.toLowerCase().replace(/\s+/g, '_')}`,
+        username: formatPublicHandle(friend.name),
         avatar: friend.image,
         level: progress?.level || 1,
         totalXp: Math.ceil(Number(progress?.totalXp || 0)),
@@ -126,7 +131,7 @@ export class FriendsService {
       where: {
         receiverId: userId,
         status: FriendshipStatus.PENDING,
-        sender: { role: { not: 'ADMIN' } },
+        sender: NON_ADMIN_USER_WHERE,
       },
       include: {
         sender: {
@@ -145,7 +150,7 @@ export class FriendsService {
       where: {
         senderId: userId,
         status: FriendshipStatus.PENDING,
-        receiver: { role: { not: 'ADMIN' } },
+        receiver: NON_ADMIN_USER_WHERE,
       },
       include: {
         receiver: {
@@ -165,7 +170,7 @@ export class FriendsService {
         id: r.id,
         senderId: r.sender.id,
         name: r.sender.name,
-        username: `@${r.sender.name.toLowerCase().replace(/\s+/g, '_')}`,
+        username: formatPublicHandle(r.sender.name),
         avatar: r.sender.image,
         level: r.sender.progress?.level || 1,
         totalXp: Math.ceil(Number(r.sender.progress?.totalXp || 0)),
@@ -175,7 +180,7 @@ export class FriendsService {
         id: s.id,
         receiverId: s.receiver.id,
         name: s.receiver.name,
-        username: `@${s.receiver.name.toLowerCase().replace(/\s+/g, '_')}`,
+        username: formatPublicHandle(s.receiver.name),
         avatar: s.receiver.image,
         level: s.receiver.progress?.level || 1,
         totalXp: Math.ceil(Number(s.receiver.progress?.totalXp || 0)),
@@ -257,12 +262,28 @@ export class FriendsService {
       }),
       this.prisma.user.findUnique({
         where: { id: targetUserId },
-        select: { id: true, name: true, role: true },
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          isProfileDiscoverable: true,
+          allowFriendRequests: true,
+        },
       }),
     ]);
 
-    if (!targetUser || targetUser.role === 'ADMIN') {
+    if (
+      !targetUser ||
+      targetUser.role === 'ADMIN' ||
+      targetUser.isProfileDiscoverable === false
+    ) {
       throw new NotFoundException('Utilisateur introuvable.');
+    }
+
+    if (targetUser.allowFriendRequests === false) {
+      throw new ForbiddenException(
+        "Cet utilisateur n'accepte pas les nouvelles demandes d'ami.",
+      );
     }
 
     const existing = await this.prisma.friendship.findFirst({
@@ -504,8 +525,9 @@ export class FriendsService {
     const users = await this.prisma.user.findMany({
       where: {
         id: { not: userId },
-        // 🔒 Sécurité & Confidentialité : Les comptes administrateurs ne peuvent jamais être recherchés en ami
-        role: { not: 'ADMIN' },
+        // 🔒 Sécurité & Confidentialité : exclure les administrateurs et les profils non découvrables
+        ...NON_ADMIN_USER_WHERE,
+        isProfileDiscoverable: true,
         OR: [
           { name: { contains: cleanQuery, mode: 'insensitive' } },
           { username: { contains: cleanQuery, mode: 'insensitive' } },
@@ -557,7 +579,7 @@ export class FriendsService {
       return {
         userId: u.id,
         name: u.name,
-        username: `@${u.name.toLowerCase().replace(/\s+/g, '_')}`,
+        username: formatPublicHandle(u.name),
         avatar: u.image,
         level: u.progress?.level || 1,
         totalXp: Math.ceil(Number(u.progress?.totalXp || 0)),
