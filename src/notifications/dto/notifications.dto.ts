@@ -19,7 +19,7 @@ export class CreateNotificationDto {
 
   @IsString()
   @IsOptional()
-  category?: string; // 'culture' | 'game' | 'civic' | 'community' | 'system'
+  category?: string; // 'culture' | 'game' | 'civic' | 'community' | 'system' | 'reward' | 'duel'
 
   @IsString()
   @IsOptional()
@@ -27,7 +27,7 @@ export class CreateNotificationDto {
 
   @IsString()
   @IsOptional()
-  badgeType?: string; // 'new' | 'streak' | 'reward' | 'civic' | 'info'
+  badgeType?: string; // 'new' | 'update' | 'streak' | 'reward' | 'duel' | 'civic' | 'info'
 
   @IsString()
   @IsOptional()

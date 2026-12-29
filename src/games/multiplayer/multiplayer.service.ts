@@ -1008,8 +1008,8 @@ export class MultiplayerService {
           .createNotification({
             userId: session.player1Id,
             isBroadcast: false,
-            titleMg: 'Fanamby tsy voaray ⚔️',
-            titleFr: 'Défi décliné ⚔️',
+            titleMg: 'Fanamby tsy voaray',
+            titleFr: 'Défi décliné',
             messageMg: `Tsy afaka nandray ny fanambinao tamin'ity indray mitoraka ity i ${opponentDisplayName}. Manasà namana hafa !`,
             messageFr: `${opponentDisplayName} n'est pas disponible pour relever votre défi pour le moment. Lancez un défi à un autre ami !`,
             category: 'duel',

@@ -85,8 +85,9 @@ export class StreakReminderScheduler {
             gte: yesterdayUtcStart,
             lt: todayUtcStart,
           },
+          // Inclut aussi les comptes sans pushToken pour garantir la notification in-app (cloche) ;
+          // NotificationsService.createNotification n'envoie le push Expo que si pushToken est présent.
           user: {
-            pushToken: { not: null },
             ...NOT_BANNED_USER_WHERE,
           },
         },

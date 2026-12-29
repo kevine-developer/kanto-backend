@@ -22,6 +22,10 @@ export class UpdateContributionDto {
   @IsOptional()
   region?: string;
 
+  @IsString()
+  @IsOptional()
+  dialectName?: string;
+
   @IsBoolean()
   @IsOptional()
   submit?: boolean;

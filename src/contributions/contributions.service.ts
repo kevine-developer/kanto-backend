@@ -2384,7 +2384,7 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
           iconColor: '#2563EB',
           isBroadcast: false,
           userId: contribution.userId,
-          targetRoute: '/(tabs)/communaute',
+          targetRoute: `/(screens)/contributionDetail/${contribution.id}`,
         });
       } catch (notifErr) {
         this.logger.error(
@@ -2414,7 +2414,7 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
           iconColor: '#2563EB',
           isBroadcast: false,
           userId: parentCommentAuthorId,
-          targetRoute: '/(tabs)/communaute',
+          targetRoute: `/(screens)/contributionDetail/${contribution.id}`,
         });
       } catch (replyNotifErr) {
         this.logger.warn(

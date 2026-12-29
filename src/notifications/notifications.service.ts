@@ -115,6 +115,64 @@ function localizeNotificationBadge(rawBadge?: string | null, isMg = false) {
   } else if (lower === 'fankaherezana' || lower === 'encouragement') {
     badgeFr = 'Encouragement';
     badgeMg = 'Fankaherezana';
+  } else if (lower === 'ohabolana' || lower === 'proverbe') {
+    badgeFr = 'Proverbe';
+    badgeMg = 'Ohabolana';
+  } else if (lower === 'famerenana' || lower === 'révision' || lower === 'revision') {
+    badgeFr = 'Révision';
+    badgeMg = 'Famerenana';
+  } else if (lower === 'angano' || lower === 'conte') {
+    badgeFr = 'Conte';
+    badgeMg = 'Angano';
+  } else if (lower === 'rahampitso' || lower === 'demain') {
+    badgeFr = 'Demain';
+    badgeMg = 'Rahampitso';
+  } else if (lower === 'nanomboka' || lower === 'en cours') {
+    badgeFr = 'En cours';
+    badgeMg = 'Nanomboka';
+  } else if (lower === 'voamarina' || lower === 'confirmé' || lower === 'confirme' || lower === 'vérifié' || lower === 'verifie') {
+    badgeFr = 'Confirmé';
+    badgeMg = 'Voamarina';
+  } else if (lower === 'fanitsiana' || lower === 'modifications' || lower === 'à corriger' || lower === 'a corriger') {
+    badgeFr = 'À corriger';
+    badgeMg = 'Fanitsiana';
+  } else if (lower === 'dika mitovy' || lower === 'doublon') {
+    badgeFr = 'Doublon';
+    badgeMg = 'Dika mitovy';
+  } else if (lower === 'fanasana' || lower === 'parrainage') {
+    badgeFr = 'Parrainage';
+    badgeMg = 'Fanasana';
+  } else if (lower === 'fihavanana') {
+    badgeFr = 'Fihavanana';
+    badgeMg = 'Fihavanana';
+  } else if (lower === 'fiandrasana' || lower === "liste d'attente" || lower === 'attente') {
+    badgeFr = "Liste d'attente";
+    badgeMg = 'Fiandrasana';
+  } else if (lower === 'hetsika' || lower === 'événement' || lower === 'evenement') {
+    badgeFr = 'Événement';
+    badgeMg = 'Hetsika';
+  } else if (lower === 'fampahafantarana' || lower === 'information' || lower === 'info') {
+    badgeFr = 'Information';
+    badgeMg = 'Fampahafantarana';
+  } else if (lower === 'kaonty' || lower === 'compte') {
+    badgeFr = 'Compte';
+    badgeMg = 'Kaonty';
+  } else if (lower === 'fiarovana' || lower === 'sécurité' || lower === 'securite') {
+    badgeFr = 'Sécurité';
+    badgeMg = 'Fiarovana';
+  } else if (lower === 'quiz' || lower === 'fanontaniana') {
+    badgeFr = 'Quiz';
+    badgeMg = 'Fanontaniana';
+  } else if (lower === 'tantara' || lower === 'patrimoine') {
+    badgeFr = 'Patrimoine';
+    badgeMg = 'Tantara';
+  } else if (lower === 'standard' || lower === 'vip') {
+    badgeFr = lower === 'vip' ? 'VIP' : 'Standard';
+    badgeMg = badgeFr;
+  } else if (/^palier\s+(\d+)$/i.test(trimmed)) {
+    const levelNum = trimmed.match(/^palier\s+(\d+)$/i)?.[1];
+    badgeFr = `Palier ${levelNum}`;
+    badgeMg = `Ambaratonga ${levelNum}`;
   }
 
   return {
@@ -136,6 +194,7 @@ export interface UserNotificationPreferences {
   revision: boolean;
   newStory: boolean;
   weeklyChallenge: boolean;
+  heritageDiscovery: boolean;
   customHours: Record<
     string,
     { hour: number; minute: number; weekday?: number }
@@ -156,6 +215,7 @@ export const DEFAULT_USER_NOTIFICATION_PREFERENCES: UserNotificationPreferences 
     revision: true,
     newStory: true,
     weeklyChallenge: true,
+    heritageDiscovery: true,
     customHours: {
       dailyContent: { hour: 8, minute: 30 },
       dailyQuiz: { hour: 12, minute: 30 },
@@ -795,7 +855,23 @@ export class NotificationsService {
           }
 
           // Filtrage intelligent selon les préférences granulaires
+          const isContributionNotif =
+            created.category === 'contribution' ||
+            created.category === 'moderation' ||
+            (created.category === 'community' &&
+              (created.targetRoute?.includes('contribution') ||
+                created.badgeText?.toLowerCase().includes('fandraisana') ||
+                created.badgeText?.toLowerCase().includes('fanitsiana') ||
+                created.badgeText?.toLowerCase().includes('dika mitovy')));
+
+          if (isContributionNotif && prefs.contributions === false) {
+            this.logger.log(
+              `ℹ️ [Push] Préférence contributions désactivée pour ${created.userId}`,
+            );
+            return;
+          }
           if (
+            !isContributionNotif &&
             (created.category === 'community' ||
               created.category === 'social') &&
             prefs.socialActivity === false
@@ -814,16 +890,6 @@ export class NotificationsService {
           if (created.category === 'game' && prefs.gameResults === false) {
             this.logger.log(
               `ℹ️ [Push] Préférence résultats parties désactivée pour ${created.userId}`,
-            );
-            return;
-          }
-          if (
-            (created.category === 'contribution' ||
-              created.category === 'moderation') &&
-            prefs.contributions === false
-          ) {
-            this.logger.log(
-              `ℹ️ [Push] Préférence contributions désactivée pour ${created.userId}`,
             );
             return;
           }
@@ -920,6 +986,11 @@ export class NotificationsService {
       throw new ForbiddenException('Accès refusé à cette notification');
     }
 
+    // Ne jamais muter isRead globalement sur une diffusion broadcast partagée (géré côté client par utilisateur)
+    if (notif.isBroadcast && !notif.userId) {
+      return { ...notif, isRead: true, success: true };
+    }
+
     return this.prisma.notification.update({
       where: { id },
       data: { isRead: true },
@@ -927,17 +998,18 @@ export class NotificationsService {
   }
 
   /**
-   * Marque toutes les notifications comme lues pour l'utilisateur connecté.
+   * Marque toutes les notifications privées comme lues pour l'utilisateur connecté
+   * (sans modifier les diffusions broadcast globales partagées entre tous les comptes).
    */
   async markAllAsRead(userId?: string) {
     const whereClause: {
       isRead: boolean;
-      OR?: Array<{ userId?: string; isBroadcast?: boolean }>;
+      userId?: string;
     } = {
       isRead: false,
     };
     if (userId) {
-      whereClause.OR = [{ userId }, { isBroadcast: true }];
+      whereClause.userId = userId;
     }
 
     const result = await this.prisma.notification.updateMany({
@@ -962,7 +1034,11 @@ export class NotificationsService {
     }
 
     const isAdmin = role?.toUpperCase() === 'ADMIN';
-    if (!isAdmin && userId && notif.userId && notif.userId !== userId) {
+    // Sécurité : un utilisateur non-admin ne peut supprimer ni la notification d'un tiers ni un broadcast global
+    if (
+      !isAdmin &&
+      (notif.isBroadcast || !notif.userId || (userId && notif.userId !== userId))
+    ) {
       throw new ForbiddenException(
         'Vous ne pouvez supprimer que vos propres notifications',
       );
