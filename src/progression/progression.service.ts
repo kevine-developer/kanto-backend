@@ -910,6 +910,40 @@ export class ProgressionService {
   // ─────────────────────────────────────────────
 
   /**
+   * Publie les effets de bord post-commit (classement temps réel & notification de niveau)
+   * lorsqu'un autre service (ex. parrainage) crédite XP/niveau/pièces dans sa propre transaction.
+   */
+  async notifyProgressionAwarded(params: {
+    userId: string;
+    totalXp: number;
+    level: number;
+    previousLevel: number;
+    xpDelta: number;
+    streakDays?: number;
+    additionalCoins?: number;
+    source: string;
+  }): Promise<void> {
+    if (params.xpDelta > 0) {
+      await this.publishLeaderboardUpdate(
+        params.userId,
+        params.totalXp,
+        params.level,
+        params.xpDelta,
+        params.streakDays,
+        params.source,
+      );
+    }
+
+    if (params.level > params.previousLevel && params.level >= 1) {
+      void this.sendLevelUpNotification(
+        params.userId,
+        params.level,
+        params.additionalCoins ?? 0,
+      );
+    }
+  }
+
+  /**
    * Publie un événement de mise à jour du classement sur Redis Pub/Sub.
    */
   private async publishLeaderboardUpdate(

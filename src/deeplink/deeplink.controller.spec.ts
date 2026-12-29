@@ -202,6 +202,14 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
       mockReq.url = '/u/usr_soa_456';
       await controller.handleUserProfile('usr_soa_456', mockReq, mockRes);
 
+      expect(prismaMock.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            role: { not: 'ADMIN' },
+          }),
+        }),
+      );
+
       const sentHtml = mockRes.send.mock.calls[0][0];
       expect(sentHtml).toContain('Soa Malagasy');
       expect(sentHtml).toContain('@soa_kanto');

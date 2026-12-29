@@ -1,3 +1,4 @@
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsNotEmpty,
@@ -6,10 +7,14 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
 export class ClaimReferralDto {
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
   @IsNotEmpty({ message: 'Le code de parrainage est obligatoire' })
   @IsString({ message: 'Le code doit être une chaîne de caractères' })
   @Matches(/^[A-Za-z0-9_-]{3,20}$/, {
@@ -59,20 +64,24 @@ export class UpdateReferralConfigDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   welcomeMessageMg?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   welcomeMessageFr?: string;
 }
 
 export class AdminReferralQueryDto {
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(1)
   page?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(1)
   @Max(100)

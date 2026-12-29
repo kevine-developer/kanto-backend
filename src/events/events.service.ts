@@ -1516,7 +1516,13 @@ export class EventsService {
    */
   async getEventLeaderboard(eventId: string, limit = 50) {
     const entries = await this.prisma.eventLeaderboardEntry.findMany({
-      where: { eventId },
+      where: {
+        eventId,
+        user: {
+          role: { not: 'ADMIN' },
+          OR: [{ banned: null }, { banned: false }],
+        },
+      },
       include: {
         user: {
           select: {
@@ -2123,7 +2129,13 @@ export class EventsService {
     if (!event) throw new NotFoundException('Événement introuvable.');
 
     const leaderboard = await this.prisma.eventLeaderboardEntry.findMany({
-      where: { eventId },
+      where: {
+        eventId,
+        user: {
+          role: { not: 'ADMIN' },
+          OR: [{ banned: null }, { banned: false }],
+        },
+      },
       orderBy: [
         { score: 'desc' },
         { timeTakenSeconds: 'asc' },

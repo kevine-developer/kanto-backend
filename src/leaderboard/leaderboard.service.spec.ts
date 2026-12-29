@@ -98,9 +98,19 @@ describe('LeaderboardService', () => {
 
       // Vérifier la mise en cache Redis (60s)
       expect(redisMock.set).toHaveBeenCalledWith(
-        expect.stringContaining('leaderboard:cache:alltime:10:0:all'),
+        expect.stringContaining('leaderboard:cache:v2:alltime:10:0:all'),
         expect.objectContaining({ totalPlayers: 3 }),
         60,
+      );
+      expect(prismaMock.userProgress.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            user: {
+              role: { not: 'ADMIN' },
+              OR: [{ banned: null }, { banned: false }],
+            },
+          }),
+        }),
       );
     });
 
@@ -299,6 +309,30 @@ describe('LeaderboardService', () => {
       expect(result.entries[0]).not.toHaveProperty('pushToken');
       expect(result.entries[0]).not.toHaveProperty('password');
       expect(result.entries[0]).not.toHaveProperty('banReason');
+    });
+
+    it('exclut strictement un compte ADMIN du classement et de son rang personnel', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'admin-1',
+        role: 'ADMIN',
+      });
+      prismaMock.userProgress.findMany.mockResolvedValueOnce([]);
+      prismaMock.userProgress.count.mockResolvedValueOnce(0);
+      prismaMock.userProgress.findUnique.mockResolvedValueOnce({
+        userId: 'admin-1',
+        totalXp: 99999,
+        level: 10,
+        streakDays: 30,
+        updatedAt: new Date(),
+        user: { id: 'admin-1', name: 'Admin', image: null, role: 'ADMIN' },
+      });
+
+      const result = await service.getLeaderboard('admin-1', {
+        period: 'alltime',
+      });
+
+      expect(prismaMock.userProgress.create).not.toHaveBeenCalled();
+      expect(result.currentUserRank).toBeNull();
     });
 
     it('accepte level = 0 dans LeaderboardQueryDto pour les utilisateurs débutants', async () => {

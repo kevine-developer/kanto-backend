@@ -829,6 +829,7 @@ export class DeeplinkController {
         const user = await this.prisma.user.findFirst({
           where: {
             OR: [{ id }, { username: id }],
+            role: { not: 'ADMIN' },
             NOT: { banned: true },
           },
           select: {

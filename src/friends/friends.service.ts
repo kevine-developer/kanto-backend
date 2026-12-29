@@ -58,6 +58,8 @@ export class FriendsService {
       where: {
         OR: [{ senderId: userId }, { receiverId: userId }],
         status: FriendshipStatus.ACCEPTED,
+        sender: { role: { not: 'ADMIN' } },
+        receiver: { role: { not: 'ADMIN' } },
       },
       include: {
         sender: {
@@ -124,6 +126,7 @@ export class FriendsService {
       where: {
         receiverId: userId,
         status: FriendshipStatus.PENDING,
+        sender: { role: { not: 'ADMIN' } },
       },
       include: {
         sender: {
@@ -142,6 +145,7 @@ export class FriendsService {
       where: {
         senderId: userId,
         status: FriendshipStatus.PENDING,
+        receiver: { role: { not: 'ADMIN' } },
       },
       include: {
         receiver: {
@@ -192,6 +196,14 @@ export class FriendsService {
     friendshipId?: string;
   }> {
     if (userId === targetUserId) {
+      return { status: 'NONE' };
+    }
+
+    const targetUser = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true },
+    });
+    if (!targetUser || targetUser.role === 'ADMIN') {
       return { status: 'NONE' };
     }
 

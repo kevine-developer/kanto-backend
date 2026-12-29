@@ -552,13 +552,13 @@ export class MobileOAuthService {
     };
   }
 
-  // ─── Parcours 2 : Inscription + CGU + Parrainage + Email Vérification ──────
+  // ─── Parcours 2 : Inscription + CGU + Email Vérification ──────────────────
 
   async registerWithEmail(
     dto: MobileOAuthRegisterDto,
     csrfCookie: string | undefined,
     ip: string,
-    userAgent?: string,
+    _userAgent?: string,
   ): Promise<{ redirectUrl: string }> {
     const tx = this.verifyTransactionAndCsrf(dto.txToken, csrfCookie);
 
@@ -570,9 +570,6 @@ export class MobileOAuthService {
 
     const cleanName = dto.name.trim();
     const cleanEmail = dto.email.trim().toLowerCase();
-    const cleanReferral = (dto.referralCode || tx.referralCode || '')
-      .trim()
-      .toUpperCase();
 
     const { releaseLock } = await this.rateLimiter.enforceCooldownAndQuota({
       action: 'oauth_register',
@@ -634,23 +631,7 @@ export class MobileOAuthService {
         return user;
       });
 
-      // Association parrainage non bloquante (conserve le comportement métier Kanto)
-      if (cleanReferral && this.referralService) {
-        try {
-          await this.referralService.claimReferral(
-            createdUser.id,
-            cleanReferral,
-            ip || '127.0.0.1',
-            userAgent,
-          );
-        } catch (refErr) {
-          this.logger.warn(
-            `[MobileOAuth] Parrainage différé ou ignoré lors de l'inscription (${createdUser.id}) : ${
-              refErr instanceof Error ? refErr.message : String(refErr)
-            }`,
-          );
-        }
-      }
+      // Le code de parrainage est désormais saisi exclusivement dans Paramètres -> Parrainage (espace filleul).
 
       // Déclenchement de l'e-mail de confirmation officiel Better-Auth (pointe vers auth-kanto/confirmation)
       try {
@@ -667,11 +648,7 @@ export class MobileOAuthService {
         );
       }
 
-      const code = await this.issueAuthorizationCode(
-        createdUser.id,
-        tx,
-        cleanReferral || undefined,
-      );
+      const code = await this.issueAuthorizationCode(createdUser.id, tx);
 
       return {
         redirectUrl: this.buildCallbackUrl(tx.redirectUri, {
@@ -986,19 +963,7 @@ export class MobileOAuthService {
         .catch(() => {});
     }
 
-    // Parrainage si transmis à l'initialisation
-    if (tx.referralCode && this.referralService) {
-      try {
-        await this.referralService.claimReferral(
-          dbUser.id,
-          tx.referralCode,
-          ip || '127.0.0.1',
-          userAgent,
-        );
-      } catch {
-        // Non bloquant si l'utilisateur a déjà un parrain ou une ancienneté
-      }
-    }
+    // Le code de parrainage est désormais saisi exclusivement dans Paramètres -> Parrainage (espace filleul).
 
     const code = await this.issueAuthorizationCode(dbUser.id, tx);
     return {

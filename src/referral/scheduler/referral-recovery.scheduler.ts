@@ -24,7 +24,7 @@ export class ReferralRecoveryScheduler {
   @Cron('*/10 * * * *', { name: 'referral-recovery-scan', timeZone: 'UTC' })
   async handleRecoveryCron(): Promise<void> {
     const lockKey = 'scheduler_lock:referral_recovery';
-    const acquired = await this.redisService.set(lockKey, 'locked', 300); // 5 minutes de verrou
+    const acquired = await this.redisService.setNx(lockKey, 'locked', 300); // Verrou distribué atomique (5 min)
     if (!acquired) {
       this.logger.debug(
         '⏳ [ReferralRecovery] Un autre worker exécute déjà la récupération des parrainages.',

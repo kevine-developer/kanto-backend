@@ -46,7 +46,7 @@ export class BadgesController {
    */
   @Get('user/:userId')
   async getUserBadges(@Param('userId') userId: string) {
-    return this.badgesService.getUserBadges(userId);
+    return this.badgesService.getUserBadges(userId, true);
   }
 
   /**

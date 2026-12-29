@@ -71,7 +71,28 @@ describe('ReferralService', () => {
         ),
       },
       userProgress: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockImplementation(({ data }: { data: any }) =>
+          Promise.resolve({
+            id: `prog_${data.userId}`,
+            streakDays: 0,
+            ...data,
+          }),
+        ),
+        update: jest.fn().mockImplementation(({ where, data }: { where: any; data: any }) =>
+          Promise.resolve({
+            id: `prog_${where.userId}`,
+            userId: where.userId,
+            totalXp: data.totalXp?.increment ?? data.totalXp ?? 0,
+            level: data.level ?? 0,
+            coins: data.coins?.increment ?? data.coins ?? 0,
+            streakDays: 0,
+          }),
+        ),
         upsert: jest.fn(),
+      },
+      xpTransaction: {
+        create: jest.fn().mockResolvedValue({ id: 'xptx_1' }),
       },
       notification: {
         count: jest.fn().mockResolvedValue(8),
@@ -87,6 +108,17 @@ describe('ReferralService', () => {
       awardXp: jest
         .fn()
         .mockResolvedValue({ totalXp: 500, level: 2, streakDays: 1 }),
+      getCoinsEconomyConfig: jest.fn().mockResolvedValue({
+        enabled: true,
+        levelUpCoinsMultiplier: 1,
+        streakBonus7: 1,
+        streakBonus14: 2,
+        streakBonus30: 5,
+        xpPerCoinRatio: 1000,
+        ugcDailyCoinsCap: 3,
+        ugcPlaysPerCoin: 5,
+      }),
+      notifyProgressionAwarded: jest.fn().mockResolvedValue(undefined),
     };
 
     notificationsService = {
@@ -192,12 +224,38 @@ describe('ReferralService', () => {
           }),
         }),
       );
-      expect(progressionService.awardXp).toHaveBeenCalledWith(
-        'user_b',
-        100,
-        'welcome_referral_reward',
-        expect.any(String),
+      expect(prisma.userProgress.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'user_b',
+            totalXp: 100,
+            level: 0,
+            coins: 20,
+          }),
+        }),
       );
+      expect(prisma.xpTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'user_b',
+            amount: 100,
+            source: 'welcome_referral_reward:ref_a_b',
+          }),
+        }),
+      );
+      expect(progressionService.awardXp).not.toHaveBeenCalled();
+      expect(progressionService.notifyProgressionAwarded).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user_b',
+          totalXp: 100,
+          xpDelta: 100,
+        }),
+      );
+      expect(res.progress).toEqual({
+        totalXp: 100,
+        level: 0,
+        coins: 20,
+      });
     });
 
     it('Cas 2 : B tente ensuite de parrainer A — parrainage croisé direct formellement refusé', async () => {
@@ -385,6 +443,97 @@ describe('ReferralService', () => {
       expect(prisma.userProgress.upsert).not.toHaveBeenCalled();
     });
 
+    it('gère une course concurrente P2002 sur getOrCreateUserCode sans erreur 500', async () => {
+      const p2002: any = new Error('Unique constraint on userId');
+      p2002.code = 'P2002';
+
+      prisma.referralCode.findUnique
+        .mockResolvedValueOnce(null) // recherche initiale
+        .mockResolvedValueOnce(null) // check unicité code
+        .mockResolvedValueOnce({
+          id: 'refc_concurrent',
+          userId: 'user_race',
+          code: 'KANTO-RACE1',
+          clicksCount: 0,
+        });
+      prisma.user.findUnique.mockResolvedValueOnce({
+        name: 'Race',
+        username: 'race',
+      });
+      prisma.referralCode.create.mockRejectedValueOnce(p2002);
+
+      const code = await service.getOrCreateUserCode('user_race');
+      expect(code).toBe('KANTO-RACE1');
+    });
+
+    it('rejette silencieusement les codes au format invalide dans trackClick', async () => {
+      const res = await service.trackClick('bad code !@#');
+      expect(res).toEqual({ success: false, clicksCount: 0 });
+      expect(prisma.referralCode.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('empêche tout double crédit XP en retry lorsque refereeCoins vaut 0', async () => {
+      prisma.referralConfig.findUnique.mockResolvedValueOnce({
+        ...mockConfig,
+        refereeCoins: 0,
+      });
+      prisma.referralCode.findUnique.mockResolvedValueOnce({
+        id: 'refc_ok',
+        userId: 'user_a',
+        code: 'KANTO-NOCOINS',
+        isActive: true,
+        user: { id: 'user_a', name: 'Parrain A', banned: false },
+      });
+      prisma.referral.findUnique.mockResolvedValueOnce({
+        id: 'ref_retry',
+        referrerId: 'user_a',
+        refereeId: 'user_b',
+        code: 'KANTO-NOCOINS',
+        status: ReferralStatus.PENDING,
+        refereeXpAwarded: 0,
+        refereeCoinsAwarded: 0,
+        referrer: { id: 'user_a', name: 'Parrain A' },
+      });
+      prisma.referral.update.mockResolvedValueOnce({
+        id: 'ref_retry',
+        refereeXpAwarded: 100,
+        refereeCoinsAwarded: 0,
+      });
+
+      const res = await service.claimReferral('user_b', 'KANTO-NOCOINS');
+      expect(res.refereeXpAwarded).toBe(100);
+      expect(res.refereeCoinsAwarded).toBe(0);
+      expect(prisma.referral.update).toHaveBeenCalledWith({
+        where: { id: 'ref_retry' },
+        data: {
+          refereeXpAwarded: 100,
+          refereeCoinsAwarded: 0,
+        },
+      });
+    });
+
+    it('refuse le claim pour un compte filleul déjà rejeté ou expiré', async () => {
+      prisma.referralCode.findUnique.mockResolvedValueOnce({
+        id: 'refc_ok',
+        userId: 'user_a',
+        code: 'KANTO-VALID',
+        isActive: true,
+        user: { id: 'user_a', name: 'Parrain A', banned: false },
+      });
+      prisma.referral.findUnique.mockResolvedValueOnce({
+        id: 'ref_rej',
+        referrerId: 'user_a',
+        refereeId: 'user_b',
+        code: 'KANTO-VALID',
+        status: ReferralStatus.REJECTED,
+      });
+
+      await expect(
+        service.claimReferral('user_b', 'KANTO-VALID'),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.userProgress.create).not.toHaveBeenCalled();
+    });
+
     it('interdit d’associer un code inexistant ou inactif', async () => {
       prisma.referralCode.findUnique.mockResolvedValueOnce(null);
 
@@ -421,32 +570,48 @@ describe('ReferralService', () => {
       expect(result.refereeXp).toBe(100);
       expect(result.refereeCoins).toBe(20);
 
-      // Vérifie l'attribution d'XP
-      expect(progressionService.awardXp).toHaveBeenCalledWith(
-        'user_parrain',
-        250,
-        'referral_reward',
-        expect.any(String),
-      );
-      expect(progressionService.awardXp).toHaveBeenCalledWith(
-        'user_filleul',
-        100,
-        'welcome_referral_reward',
-        expect.any(String),
-      );
-
-      // Vérifie l'incrément des pièces
-      expect(prisma.userProgress.upsert).toHaveBeenCalledWith(
+      // Vérifie l'attribution atomique d'XP, niveau, Vola et historique dans tx (sans awardXp externe)
+      expect(progressionService.awardXp).not.toHaveBeenCalled();
+      expect(prisma.userProgress.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { userId: 'user_parrain' },
-          update: { coins: { increment: 50 } },
+          data: expect.objectContaining({
+            userId: 'user_parrain',
+            totalXp: 250,
+            level: 1,
+            coins: 51, // 50 Vola parrainage + 1 Vola passage niveau 1
+          }),
         }),
       );
-      expect(prisma.userProgress.upsert).toHaveBeenCalledWith(
+      expect(prisma.userProgress.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { userId: 'user_filleul' },
-          update: { coins: { increment: 20 } },
+          data: expect.objectContaining({
+            userId: 'user_filleul',
+            totalXp: 100,
+            level: 0,
+            coins: 20,
+          }),
         }),
+      );
+      expect(prisma.xpTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'user_parrain',
+            amount: 250,
+            source: 'referral_reward:ref_pending',
+          }),
+        }),
+      );
+      expect(prisma.xpTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'user_filleul',
+            amount: 100,
+            source: 'welcome_referral_reward:ref_pending',
+          }),
+        }),
+      );
+      expect(progressionService.notifyProgressionAwarded).toHaveBeenCalledTimes(
+        2,
       );
 
       // Vérifie l'envoi de notification au parrain

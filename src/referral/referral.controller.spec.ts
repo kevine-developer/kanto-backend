@@ -86,9 +86,12 @@ describe('ReferralController', () => {
     expect(res).toEqual({ metrics: {} });
   });
 
-  it('getAdminReferralNotifications appelle service.getAdminReferralNotifications avec la limite', async () => {
-    const res = await controller.getAdminReferralNotifications(25);
+  it('getAdminReferralNotifications appelle service.getAdminReferralNotifications avec la limite bornée', async () => {
+    const res = await controller.getAdminReferralNotifications('25');
     expect(service.getAdminReferralNotifications).toHaveBeenCalledWith(25);
     expect(res).toEqual({ total: 1, items: [] });
+
+    await controller.getAdminReferralNotifications('999');
+    expect(service.getAdminReferralNotifications).toHaveBeenCalledWith(100);
   });
 });

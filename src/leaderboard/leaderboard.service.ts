@@ -36,6 +36,7 @@ interface CachedLeaderboardSlice {
 }
 
 const LEADERBOARD_CACHE_TTL = 60; // 60 secondes de TTL pour soulager la base sous fort trafic
+const LEADERBOARD_CACHE_PREFIX = 'leaderboard:cache:v2:';
 
 @Injectable()
 export class LeaderboardService implements OnModuleInit {
@@ -111,9 +112,9 @@ export class LeaderboardService implements OnModuleInit {
     try {
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true },
+        select: { id: true, role: true },
       });
-      if (!user) return;
+      if (!user || user.role === 'ADMIN') return;
 
       const progress = await this.prisma.userProgress.findUnique({
         where: { userId },
@@ -148,7 +149,7 @@ export class LeaderboardService implements OnModuleInit {
     offset = 0,
     level?: number,
   ): Promise<LeaderboardResponseDto> {
-    const cacheKey = `leaderboard:cache:alltime:${limit}:${offset}:${level ?? 'all'}`;
+    const cacheKey = `${LEADERBOARD_CACHE_PREFIX}alltime:${limit}:${offset}:${level ?? 'all'}`;
 
     // 1. Consultation du cache Redis
     const cached =
@@ -255,7 +256,7 @@ export class LeaderboardService implements OnModuleInit {
     period: LeaderboardPeriod = 'week',
   ): Promise<LeaderboardResponseDto> {
     const since = this.getPeriodStart(period);
-    const cacheKey = `leaderboard:cache:${period}:${limit}:${offset}:${since.getTime()}`;
+    const cacheKey = `${LEADERBOARD_CACHE_PREFIX}${period}:${limit}:${offset}:${since.getTime()}`;
 
     // 1. Consultation du cache Redis
     const cached =
@@ -271,10 +272,10 @@ export class LeaderboardService implements OnModuleInit {
       totalPlayers = cached.totalPlayers;
       updatedAt = cached.updatedAt;
     } else {
-      // Filtrer par date et utilisateurs actifs (non bannis)
+      // Filtrer par date et utilisateurs joueurs actifs (ni bannis, ni administrateurs)
       const transactionWhere: any = {
         createdAt: { gte: since },
-        user: { OR: [{ banned: null }, { banned: false }] },
+        ...this.buildNotBannedWhere(),
       };
 
       // Agréger les transactions XP de la période avec pagination Prisma
@@ -393,12 +394,12 @@ export class LeaderboardService implements OnModuleInit {
     const myProgress = await this.prisma.userProgress.findUnique({
       where: { userId: currentUserId },
       include: {
-        // Confidentialité stricte : projection minimale
-        user: { select: { id: true, name: true, image: true } },
+        // Confidentialité stricte : projection minimale (role vérifié en interne uniquement)
+        user: { select: { id: true, name: true, image: true, role: true } },
       },
     });
 
-    if (!myProgress) return null;
+    if (!myProgress || myProgress.user?.role === 'ADMIN') return null;
 
     if (level !== undefined && level !== null && myProgress.level !== level) {
       return null;
@@ -497,23 +498,22 @@ export class LeaderboardService implements OnModuleInit {
 
     const myXpInPeriod = Math.ceil(Number(myAgg._sum.amount) || 0);
 
-    // Récupérer le profil et progression
+    // Récupérer le profil et progression (role vérifié en interne uniquement)
     const myProgress = await this.prisma.userProgress.findUnique({
       where: { userId: currentUserId },
       include: {
-        // Confidentialité stricte : projection minimale
-        user: { select: { id: true, name: true, image: true } },
+        user: { select: { id: true, name: true, image: true, role: true } },
       },
     });
 
-    if (!myProgress) return null;
+    if (!myProgress || myProgress.user?.role === 'ADMIN') return null;
 
-    // Décompte des utilisateurs ayant un score supérieur dans la période
+    // Décompte des utilisateurs joueurs ayant un score supérieur dans la période
     const betterUsers = await this.prisma.xpTransaction.groupBy({
       by: ['userId'],
       where: {
         createdAt: { gte: since },
-        user: { OR: [{ banned: null }, { banned: false }] },
+        ...this.buildNotBannedWhere(),
       },
       _sum: { amount: true },
       having: {
@@ -532,7 +532,7 @@ export class LeaderboardService implements OnModuleInit {
         by: ['userId'],
         where: {
           createdAt: { gte: since },
-          user: { OR: [{ banned: null }, { banned: false }] },
+          ...this.buildNotBannedWhere(),
         },
         _sum: { amount: true },
         having: {
@@ -605,7 +605,10 @@ export class LeaderboardService implements OnModuleInit {
 
   private buildNotBannedWhere() {
     return {
-      user: { OR: [{ banned: null }, { banned: false }] },
+      user: {
+        role: { not: 'ADMIN' as const },
+        OR: [{ banned: null }, { banned: false }],
+      },
     };
   }
 }

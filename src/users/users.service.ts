@@ -233,7 +233,7 @@ export class UsersService {
       }),
     ]);
 
-    if (!user) {
+    if (!user || user.role === 'ADMIN') {
       throw new NotFoundException('Utilisateur non trouvé');
     }
 
@@ -252,10 +252,16 @@ export class UsersService {
 
     const totalXp = Math.ceil(Number(progress?.totalXp || 0));
 
-    // Calcul du rang mondial all-time
+    // Calcul du rang mondial all-time (hors comptes administrateurs et bannis)
     const rank =
       (await this.prisma.userProgress.count({
-        where: { totalXp: { gt: totalXp } },
+        where: {
+          totalXp: { gt: totalXp },
+          user: {
+            role: { not: 'ADMIN' },
+            OR: [{ banned: null }, { banned: false }],
+          },
+        },
       })) + 1;
 
     // Statut d'amitié & encouragement si currentUserId est fourni
