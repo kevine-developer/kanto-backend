@@ -180,20 +180,30 @@ describe('ProgressionService', () => {
       yesterday.setUTCDate(yesterday.getUTCDate() - 1);
       yesterday.setUTCHours(0, 0, 0, 0);
 
-      prismaMock.userProgress.findUnique.mockResolvedValue(
-        buildUserProgress(userId, {
-          streakDays: 2,
-          totalXp: 30,
-          level: 1,
-          coins: 0,
-          lastLoginDate: yesterday,
-        }),
-      );
+      prismaMock.userProgress.findUnique
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 2,
+            totalXp: 30,
+            level: 1,
+            coins: 0,
+            lastLoginDate: yesterday,
+          }),
+        )
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 3,
+            totalXp: 45,
+            level: 0,
+            coins: 0,
+          }),
+        );
+      prismaMock.userProgress.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.userProgress.update.mockResolvedValue(
         buildUserProgress(userId, {
           streakDays: 3,
           totalXp: 45,
-          level: 1,
+          level: 0,
           coins: 0,
         }),
       );
@@ -215,15 +225,25 @@ describe('ProgressionService', () => {
       threeDaysAgo.setUTCDate(threeDaysAgo.getUTCDate() - 3);
       threeDaysAgo.setUTCHours(0, 0, 0, 0);
 
-      prismaMock.userProgress.findUnique.mockResolvedValue(
-        buildUserProgress(userId, {
-          streakDays: 5,
-          totalXp: 100,
-          level: 3,
-          coins: 75,
-          lastLoginDate: threeDaysAgo,
-        }),
-      );
+      prismaMock.userProgress.findUnique
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 5,
+            totalXp: 100,
+            level: 3,
+            coins: 75,
+            lastLoginDate: threeDaysAgo,
+          }),
+        )
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 1,
+            totalXp: 105,
+            level: 0,
+            coins: 75,
+          }),
+        );
+      prismaMock.userProgress.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.userProgress.update.mockResolvedValue(
         buildUserProgress(userId, {
           streakDays: 1,
@@ -250,15 +270,25 @@ describe('ProgressionService', () => {
       yesterday.setUTCDate(yesterday.getUTCDate() - 1);
       yesterday.setUTCHours(0, 0, 0, 0);
 
-      prismaMock.userProgress.findUnique.mockResolvedValue(
-        buildUserProgress(userId, {
-          streakDays: 10, // déjà à 10
-          totalXp: 500,
-          level: 5,
-          coins: 125,
-          lastLoginDate: yesterday,
-        }),
-      );
+      prismaMock.userProgress.findUnique
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 10, // déjà à 10
+            totalXp: 500,
+            level: 5,
+            coins: 125,
+            lastLoginDate: yesterday,
+          }),
+        )
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 11,
+            totalXp: 535,
+            level: 2,
+            coins: 125,
+          }),
+        );
+      prismaMock.userProgress.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.userProgress.update.mockResolvedValue(
         buildUserProgress(userId, {
           streakDays: 11,
@@ -306,16 +336,26 @@ describe('ProgressionService', () => {
       yesterday.setUTCDate(yesterday.getUTCDate() - 1);
       yesterday.setUTCHours(0, 0, 0, 0);
 
-      // XP juste avant le seuil de niveau 2 (50)
-      prismaMock.userProgress.findUnique.mockResolvedValue(
-        buildUserProgress(userId, {
-          streakDays: 1,
-          totalXp: 490, // +10 XP (jour 2) → 500 → passage niveau 2
-          level: 1,
-          coins: 0,
-          lastLoginDate: yesterday,
-        }),
-      );
+      // XP juste avant le seuil de niveau 2 (500)
+      prismaMock.userProgress.findUnique
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 1,
+            totalXp: 490, // +10 XP (jour 2) → 500 → passage niveau 2
+            level: 1,
+            coins: 0,
+            lastLoginDate: yesterday,
+          }),
+        )
+        .mockResolvedValueOnce(
+          buildUserProgress(userId, {
+            streakDays: 2,
+            totalXp: 500,
+            level: 2,
+            coins: 2, // 2 pièces pour niveau 2
+          }),
+        );
+      prismaMock.userProgress.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.userProgress.update.mockResolvedValue(
         buildUserProgress(userId, {
           streakDays: 2,
@@ -352,7 +392,13 @@ describe('ProgressionService', () => {
 
       const result = await service.getProgression(userId);
 
-      expect(result.progress).toEqual(progress);
+      expect(result.progress).toEqual(
+        expect.objectContaining({
+          ...progress,
+          effectiveStreakDays: 0,
+          streakActive: false,
+        }),
+      );
       expect(result.games).toEqual(games);
     });
 
@@ -371,7 +417,13 @@ describe('ProgressionService', () => {
           data: expect.objectContaining({ userId, totalXp: 0, level: 0 }),
         }),
       );
-      expect(result.progress).toEqual(newProgress);
+      expect(result.progress).toEqual(
+        expect.objectContaining({
+          ...newProgress,
+          effectiveStreakDays: 0,
+          streakActive: false,
+        }),
+      );
     });
   });
 
@@ -480,6 +532,112 @@ describe('ProgressionService', () => {
 
       // Les deux doivent être créées (pas de dédup pour les sources non reading_time)
       expect(prismaMock.xpTransaction.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('should cap suspicious single transaction XP amount and ignore NaN', async () => {
+      const progress = buildUserProgress(userId, { totalXp: 0, level: 0 });
+      prismaMock.userProgress.findUnique.mockResolvedValue(progress);
+      prismaMock.userProgress.update.mockResolvedValue({
+        ...progress,
+        totalXp: 500,
+        level: 2,
+      });
+      prismaMock.xpTransaction.create.mockResolvedValue({});
+      prismaMock.gameProgression.findMany.mockResolvedValue([]);
+      prismaMock.user.findUnique.mockResolvedValue({
+        name: 'Test',
+        image: null,
+      });
+
+      await service.syncProgression(userId, {
+        xpTransactions: [
+          { amount: 999999, source: 'GAME_RIDDLE', description: 'Exploit' },
+          { amount: Number.NaN, source: 'GAME_RIDDLE', description: 'NaN' },
+        ],
+        games: [],
+      });
+
+      expect(prismaMock.xpTransaction.create).toHaveBeenCalledTimes(1);
+      expect(prismaMock.xpTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ amount: 500 }),
+        }),
+      );
+    });
+
+    it('should respect disabled coins economy config on syncProgression', async () => {
+      redisMock.get.mockResolvedValueOnce({ enabled: false });
+      const progress = buildUserProgress(userId, {
+        totalXp: 490,
+        level: 1,
+        coins: 0,
+      });
+      prismaMock.userProgress.findUnique.mockResolvedValue(progress);
+      prismaMock.userProgress.update
+        .mockResolvedValueOnce({
+          ...progress,
+          totalXp: 520,
+          level: 1, // Niveau encore à 1 juste après l'incrément atomique
+          coins: 0,
+        })
+        .mockResolvedValueOnce({
+          ...progress,
+          totalXp: 520,
+          level: 2,
+          coins: 0,
+        });
+      prismaMock.xpTransaction.create.mockResolvedValue({});
+      prismaMock.gameProgression.findMany.mockResolvedValue([]);
+      prismaMock.user.findUnique.mockResolvedValue({
+        name: 'Test',
+        image: null,
+      });
+
+      await service.syncProgression(userId, {
+        xpTransactions: [
+          { amount: 30, source: 'GAME_RIDDLE', description: 'Level up paused' },
+        ],
+        games: [],
+      });
+
+      expect(prismaMock.userProgress.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: { level: 2 },
+        }),
+      );
+    });
+  });
+
+  describe('recordDailyLogin (concurrence)', () => {
+    it('should return already_recorded when concurrent updateMany claims 0 rows', async () => {
+      const yesterday = new Date();
+      yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+      yesterday.setUTCHours(0, 0, 0, 0);
+
+      prismaMock.userProgress.findUnique
+        .mockResolvedValueOnce(
+          buildUserProgress('user-race', {
+            streakDays: 4,
+            totalXp: 100,
+            level: 0,
+            coins: 0,
+            lastLoginDate: yesterday,
+          }),
+        )
+        .mockResolvedValueOnce(
+          buildUserProgress('user-race', {
+            streakDays: 5,
+            totalXp: 125,
+            level: 0,
+            coins: 0,
+          }),
+        );
+      prismaMock.userProgress.updateMany.mockResolvedValue({ count: 0 });
+
+      const result = await service.recordDailyLogin('user-race');
+      expect(result.streakStatus).toBe('already_recorded');
+      expect(result.xpBonus).toBe(0);
+      expect(prismaMock.xpTransaction.create).not.toHaveBeenCalled();
     });
   });
 

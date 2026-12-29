@@ -1,6 +1,20 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { REALTIME_CHANNELS } from '../../realtime/realtime.constants.js';
+import {
+  CoinsEconomyConfig,
+  DEFAULT_COINS_ECONOMY_CONFIG,
+  REDIS_COINS_CONFIG_KEY,
+  calculateLevelFromXp,
+  calculateLevelTransitionCoins,
+} from '../../progression/progression.constants.js';
+import { isAnswerMatching } from '../riddle/riddle-validator.util.js';
 import {
   DailyChallengeType,
   DailyChallengePublicDto,
@@ -66,6 +80,84 @@ export class DailyChallengeService {
       'code' in err &&
       (err as { code?: string }).code === 'P2002'
     );
+  }
+
+  private assertValidDateKey(dateStr: string): void {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      throw new BadRequestException('Format de date invalide (attendu YYYY-MM-DD).');
+    }
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const probe = new Date(Date.UTC(y, m - 1, d));
+    if (
+      probe.getUTCFullYear() !== y ||
+      probe.getUTCMonth() !== m - 1 ||
+      probe.getUTCDate() !== d
+    ) {
+      throw new BadRequestException('Date invalide.');
+    }
+  }
+
+  /**
+   * Empêche la création/soumission de défis pour des dates arbitraires passées ou futures.
+   * Tolère uniquement la date locale du jour et la veille (pour absorber le passage de minuit).
+   */
+  private assertAllowedDailyDate(dateStr: string, timeZone: string): void {
+    this.assertValidDateKey(dateStr);
+    const now = new Date();
+    const todayKey = this.getTodayDateString(now, timeZone);
+    const yesterdayKey = this.getTodayDateString(
+      new Date(now.getTime() - 24 * 60 * 60 * 1000),
+      timeZone,
+    );
+    if (dateStr !== todayKey && dateStr !== yesterdayKey) {
+      throw new BadRequestException(
+        'Le défi demandé ne correspond pas à la journée en cours.',
+      );
+    }
+  }
+
+  private async getCoinsEconomyConfig(): Promise<CoinsEconomyConfig> {
+    try {
+      const cached = await this.redis.get<CoinsEconomyConfig>(
+        REDIS_COINS_CONFIG_KEY,
+      );
+      if (cached && typeof cached === 'object') {
+        return { ...DEFAULT_COINS_ECONOMY_CONFIG, ...cached };
+      }
+    } catch {
+      // Fallback par défaut si Redis indisponible
+    }
+    return DEFAULT_COINS_ECONOMY_CONFIG;
+  }
+
+  private async publishLeaderboardUpdate(
+    userId: string,
+    totalXp: number,
+    level: number,
+    xpDelta: number,
+    streakDays: number,
+  ): Promise<void> {
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, image: true },
+      });
+      await this.redis.publish(REALTIME_CHANNELS.LEADERBOARD, {
+        userId,
+        totalXp,
+        level,
+        streakDays,
+        name: user?.name || 'Utilisateur',
+        image: user?.image || null,
+        xpDelta,
+        source: 'GAME_DAILY_CHALLENGE',
+        timestamp: Date.now(),
+      });
+    } catch (err) {
+      this.logger.warn(
+        `[DailyChallenge] Impossible de publier la mise à jour leaderboard pour ${userId}: ${String(err)}`,
+      );
+    }
   }
 
   /**
@@ -342,8 +434,10 @@ export class DailyChallengeService {
   ): Promise<DailyChallengePublicDto> {
     const safeTz = normalizeTimezone(timezone);
     const dateStr = targetDateStr || this.getTodayDateString(new Date(), safeTz);
+    this.assertValidDateKey(dateStr);
 
     if (userId) {
+      this.assertAllowedDailyDate(dateStr, safeTz);
       return this.getOrAssignUserDailyChallenge(userId, dateStr, safeTz);
     }
 
@@ -623,9 +717,11 @@ export class DailyChallengeService {
     const dateStr = dto.date || this.getTodayDateString(new Date(), safeTz);
 
     if (userId) {
+      this.assertAllowedDailyDate(dateStr, safeTz);
       return this.submitAuthenticatedAnswer(userId, dto, dateStr, safeTz);
     }
 
+    this.assertValidDateKey(dateStr);
     return this.submitGuestAnswer(dto, dateStr);
   }
 
@@ -666,11 +762,7 @@ export class DailyChallengeService {
       );
     }
 
-    return (
-      cleanUserAnswer.length > 0 &&
-      (cleanUserAnswer === cleanExpected ||
-        cleanExpected.includes(cleanUserAnswer))
-    );
+    return isAnswerMatching(userAnswerRaw, expectedText);
   }
 
   private async submitAuthenticatedAnswer(
@@ -680,8 +772,9 @@ export class DailyChallengeService {
     timeZone: string,
   ): Promise<DailyChallengeAnswerResultDto> {
     await this.getOrAssignUserDailyChallenge(userId, dateStr, timeZone);
+    const coinsConfig = await this.getCoinsEconomyConfig();
 
-    return this.prisma.$transaction(async (tx) => {
+    const txResult = await this.prisma.$transaction(async (tx) => {
       const record = await tx.userDailyChallenge.findUnique({
         where: { userId_dateKey: { userId, dateKey: dateStr } },
       });
@@ -690,25 +783,39 @@ export class DailyChallengeService {
         throw new NotFoundException('Défi du jour introuvable.');
       }
 
+      if (dto.questionId && record.questionId !== dto.questionId) {
+        throw new BadRequestException(
+          'La question soumise ne correspond pas au défi du jour attribué.',
+        );
+      }
+
       if (
         record.status === 'COMPLETED' ||
         record.status === 'FAILED' ||
         record.status === 'EXPIRED'
       ) {
         return {
-          isCorrect: Boolean(record.isCorrect),
-          correctAnswer: record.correctAnswer,
-          correctAnswerIndex: record.correctAnswerIndex ?? undefined,
-          explanationMg: record.explanationMg,
-          explanationFr: record.explanationFr,
-          clue: record.clue,
-          xpAwarded: 0,
-          status: record.status as ChallengeStatusValue,
-          attemptsCount: record.attemptsCount,
-          maxAttempts: record.maxAttempts,
-          completedAt: record.completedAt
-            ? record.completedAt.toISOString()
-            : null,
+          response: {
+            isCorrect: Boolean(record.isCorrect),
+            correctAnswer: record.correctAnswer,
+            correctAnswerIndex: record.correctAnswerIndex ?? undefined,
+            explanationMg: record.explanationMg,
+            explanationFr: record.explanationFr,
+            clue: record.clue,
+            xpAwarded: 0,
+            status: record.status as ChallengeStatusValue,
+            attemptsCount: record.attemptsCount,
+            maxAttempts: record.maxAttempts,
+            completedAt: record.completedAt
+              ? record.completedAt.toISOString()
+              : null,
+          },
+          leaderboardUpdate: null as null | {
+            totalXp: number;
+            level: number;
+            streakDays: number;
+            xpDelta: number;
+          },
         };
       }
 
@@ -719,17 +826,20 @@ export class DailyChallengeService {
           data: { status: 'EXPIRED' },
         });
         return {
-          isCorrect: false,
-          correctAnswer: expired.correctAnswer,
-          correctAnswerIndex: expired.correctAnswerIndex ?? undefined,
-          explanationMg: expired.explanationMg,
-          explanationFr: expired.explanationFr,
-          clue: expired.clue,
-          xpAwarded: 0,
-          status: 'EXPIRED',
-          attemptsCount: expired.attemptsCount,
-          maxAttempts: expired.maxAttempts,
-          completedAt: null,
+          response: {
+            isCorrect: false,
+            correctAnswer: expired.correctAnswer,
+            correctAnswerIndex: expired.correctAnswerIndex ?? undefined,
+            explanationMg: expired.explanationMg,
+            explanationFr: expired.explanationFr,
+            clue: expired.clue,
+            xpAwarded: 0,
+            status: 'EXPIRED' as const,
+            attemptsCount: expired.attemptsCount,
+            maxAttempts: expired.maxAttempts,
+            completedAt: null,
+          },
+          leaderboardUpdate: null,
         };
       }
 
@@ -754,8 +864,13 @@ export class DailyChallengeService {
         completedAt = now;
       }
 
-      await tx.userDailyChallenge.update({
-        where: { id: record.id },
+      // Mise à jour atomique conditionnelle : empêche double récompense ou dépassement de maxAttempts
+      const updateResult = await tx.userDailyChallenge.updateMany({
+        where: {
+          id: record.id,
+          status: { in: ['AVAILABLE', 'IN_PROGRESS'] },
+          attemptsCount: record.attemptsCount,
+        },
         data: {
           attemptsCount: nextAttempts,
           userAnswer: dto.userAnswer,
@@ -766,41 +881,138 @@ export class DailyChallengeService {
         },
       });
 
+      if (updateResult.count === 0) {
+        const latest = await tx.userDailyChallenge.findUnique({
+          where: { id: record.id },
+        });
+        return {
+          response: {
+            isCorrect: Boolean(latest?.isCorrect),
+            correctAnswer:
+              latest?.status === 'COMPLETED' || latest?.status === 'FAILED'
+                ? latest.correctAnswer
+                : '',
+            correctAnswerIndex:
+              latest?.status === 'COMPLETED' || latest?.status === 'FAILED'
+                ? (latest.correctAnswerIndex ?? undefined)
+                : undefined,
+            explanationMg:
+              latest?.status === 'COMPLETED' || latest?.status === 'FAILED'
+                ? latest.explanationMg
+                : null,
+            explanationFr:
+              latest?.status === 'COMPLETED' || latest?.status === 'FAILED'
+                ? latest.explanationFr
+                : null,
+            clue: latest?.clue ?? record.clue,
+            xpAwarded: 0,
+            status: (latest?.status ?? record.status) as ChallengeStatusValue,
+            attemptsCount: latest?.attemptsCount ?? record.attemptsCount,
+            maxAttempts: latest?.maxAttempts ?? record.maxAttempts,
+            completedAt: latest?.completedAt
+              ? latest.completedAt.toISOString()
+              : null,
+          },
+          leaderboardUpdate: null,
+        };
+      }
+
+      let leaderboardUpdate: null | {
+        totalXp: number;
+        level: number;
+        streakDays: number;
+        xpDelta: number;
+      } = null;
+
       if (xpAwarded > 0) {
-        await tx.userProgress.upsert({
+        const currentProgress = await tx.userProgress.findUnique({
+          where: { userId },
+        });
+        const previousLevel = currentProgress?.level ?? 0;
+
+        const upserted = await tx.userProgress.upsert({
           where: { userId },
           update: { totalXp: { increment: xpAwarded } },
-          create: { userId, totalXp: xpAwarded },
+          create: {
+            userId,
+            totalXp: xpAwarded,
+            level: calculateLevelFromXp(xpAwarded),
+            coins: 0,
+          },
         });
+
+        const newTotalXp = Math.ceil(
+          Number(upserted?.totalXp ?? (currentProgress?.totalXp ?? 0) + xpAwarded),
+        );
+        const newLevel = calculateLevelFromXp(newTotalXp);
+        const levelUpCoins = calculateLevelTransitionCoins(
+          previousLevel,
+          newLevel,
+          coinsConfig,
+        );
+
+        if (upserted && (newLevel !== upserted.level || levelUpCoins > 0)) {
+          await tx.userProgress.update({
+            where: { userId },
+            data: {
+              level: newLevel,
+              ...(levelUpCoins > 0
+                ? { coins: { increment: levelUpCoins } }
+                : {}),
+            },
+          });
+        }
 
         await tx.xpTransaction.create({
           data: {
             userId,
             amount: xpAwarded,
-            source: 'GAME_DAILY_CHALLENGE',
+            source: `GAME_DAILY_CHALLENGE:${dateStr}`,
             description: `Fanamby anio (${dateStr}) relevé avec succès (+${xpAwarded} XP)`,
           },
         });
+
+        leaderboardUpdate = {
+          totalXp: newTotalXp,
+          level: newLevel,
+          streakDays: upserted?.streakDays ?? currentProgress?.streakDays ?? 0,
+          xpDelta: xpAwarded,
+        };
       }
 
       const revealAnswer = nextStatus === 'COMPLETED' || nextStatus === 'FAILED';
 
       return {
-        isCorrect,
-        correctAnswer: revealAnswer ? record.correctAnswer : '',
-        correctAnswerIndex: revealAnswer
-          ? (record.correctAnswerIndex ?? undefined)
-          : undefined,
-        explanationMg: revealAnswer ? record.explanationMg : null,
-        explanationFr: revealAnswer ? record.explanationFr : null,
-        clue: record.clue,
-        xpAwarded,
-        status: nextStatus,
-        attemptsCount: nextAttempts,
-        maxAttempts: record.maxAttempts,
-        completedAt: completedAt ? completedAt.toISOString() : null,
+        response: {
+          isCorrect,
+          correctAnswer: revealAnswer ? record.correctAnswer : '',
+          correctAnswerIndex: revealAnswer
+            ? (record.correctAnswerIndex ?? undefined)
+            : undefined,
+          explanationMg: revealAnswer ? record.explanationMg : null,
+          explanationFr: revealAnswer ? record.explanationFr : null,
+          clue: record.clue,
+          xpAwarded,
+          status: nextStatus,
+          attemptsCount: nextAttempts,
+          maxAttempts: record.maxAttempts,
+          completedAt: completedAt ? completedAt.toISOString() : null,
+        },
+        leaderboardUpdate,
       };
     });
+
+    if (txResult.leaderboardUpdate) {
+      await this.publishLeaderboardUpdate(
+        userId,
+        txResult.leaderboardUpdate.totalXp,
+        txResult.leaderboardUpdate.level,
+        txResult.leaderboardUpdate.xpDelta,
+        txResult.leaderboardUpdate.streakDays,
+      );
+    }
+
+    return txResult.response;
   }
 
   private async submitGuestAnswer(

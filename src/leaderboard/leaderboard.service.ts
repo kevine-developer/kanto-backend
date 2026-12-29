@@ -126,7 +126,7 @@ export class LeaderboardService implements OnModuleInit {
             userId,
             totalXp: 0,
             level: 0,
-            streakDays: 1,
+            streakDays: 0,
             coins: 0,
           },
         });

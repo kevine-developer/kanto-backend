@@ -7,7 +7,9 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -266,14 +268,20 @@ export class VerifyDeckDto {
 export class RecordPlayDto {
   @IsOptional()
   @IsInt()
+  @Min(0)
+  @Max(1000)
   correctCount?: number;
 
   @IsOptional()
   @IsInt()
+  @Min(1)
+  @Max(1000)
   totalQuestions?: number;
 
   @IsOptional()
   @IsInt()
+  @Min(0)
+  @Max(86400)
   durationSeconds?: number;
 
   @IsOptional()

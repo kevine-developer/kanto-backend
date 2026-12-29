@@ -68,9 +68,14 @@ export class UserQuizController {
     @Query('sort') sort?: 'recent' | 'popular',
     @Query('category') category?: string,
   ) {
+    const safeSkip = Math.max(0, parseInt(skip || '0', 10) || 0);
+    const safeTake = Math.min(
+      50,
+      Math.max(1, parseInt(take || '20', 10) || 20),
+    );
     return this.userQuizService.getPublicQuizSets(
-      skip ? parseInt(skip, 10) : 0,
-      take ? parseInt(take, 10) : 20,
+      safeSkip,
+      safeTake,
       search,
       sort,
       category,

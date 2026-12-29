@@ -135,11 +135,15 @@ describe('DailyChallengeService', () => {
   });
 
   describe('Validation des réponses et attribution XP sécurisée (PostgreSQL)', () => {
+    const getTodayKey = () =>
+      service.getTodayDateString(new Date(), 'Indian/Antananarivo');
+
     it('devrait attribuer 15 XP exactement une fois et bloquer la double récompense', async () => {
+      const todayKey = getTodayKey();
       const baseRecord = {
         id: 'udc_1',
         userId: 'usr_test',
-        dateKey: '2026-10-30',
+        dateKey: todayKey,
         timezone: 'Indian/Antananarivo',
         challengeType: DailyChallengeType.TRUE_FALSE,
         questionId: 'q_tf_123',
@@ -168,9 +172,10 @@ describe('DailyChallengeService', () => {
         completedAt: null,
       };
 
-      (prismaMock.userDailyChallenge.updateMany as jest.Mock).mockResolvedValue({
-        count: 0,
-      });
+      (prismaMock.userDailyChallenge.updateMany as jest.Mock)
+        .mockResolvedValueOnce({ count: 0 }) // expireOutdated
+        .mockResolvedValueOnce({ count: 1 }) // atomic answer update
+        .mockResolvedValueOnce({ count: 0 }); // second call expireOutdated
       (prismaMock.userDailyChallenge.findUnique as jest.Mock)
         .mockResolvedValueOnce(baseRecord)
         .mockResolvedValueOnce(baseRecord)
@@ -195,13 +200,30 @@ describe('DailyChallengeService', () => {
         ...baseRecord,
         status: 'COMPLETED',
       });
-      (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({});
+      (prismaMock.userProgress.findUnique as jest.Mock).mockResolvedValue({
+        userId: 'usr_test',
+        totalXp: 0,
+        level: 0,
+        coins: 0,
+        streakDays: 0,
+      });
+      (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({
+        userId: 'usr_test',
+        totalXp: 15,
+        level: 0,
+        coins: 0,
+        streakDays: 0,
+      });
       (prismaMock.xpTransaction.create as jest.Mock).mockResolvedValue({});
+      (prismaMock.user.findUnique as jest.Mock).mockResolvedValue({
+        name: 'Test',
+        image: null,
+      });
 
       const result1 = await service.submitAnswer('usr_test', {
         questionId: 'q_tf_123',
         userAnswer: 'Marina',
-        date: '2026-10-30',
+        date: todayKey,
       });
 
       expect(result1.isCorrect).toBe(true);
@@ -212,7 +234,7 @@ describe('DailyChallengeService', () => {
       const result2 = await service.submitAnswer('usr_test', {
         questionId: 'q_tf_123',
         userAnswer: 'Marina',
-        date: '2026-10-30',
+        date: todayKey,
       });
 
       expect(result2.isCorrect).toBe(true);
@@ -273,8 +295,12 @@ describe('DailyChallengeService', () => {
           }),
       );
 
+      const todayKey = service.getTodayDateString(
+        new Date(),
+        'Indian/Antananarivo',
+      );
       const res = await service.getDailyChallenge(
-        '2026-12-09',
+        todayKey,
         'usr_1',
         'Indian/Antananarivo',
       );
@@ -297,8 +323,12 @@ describe('DailyChallengeService', () => {
       (prismaMock.trueFalseQuestion.count as jest.Mock).mockResolvedValue(0);
       (prismaMock.riddleQuestion.count as jest.Mock).mockResolvedValue(0);
 
+      const todayKey = service.getTodayDateString(
+        new Date(),
+        'Indian/Antananarivo',
+      );
       const res = await service.getDailyChallenge(
-        '2026-12-09',
+        todayKey,
         'usr_1',
         'Indian/Antananarivo',
       );
@@ -375,7 +405,11 @@ describe('DailyChallengeService', () => {
         code: 'P2002',
       });
 
-      const res = await service.getDailyChallenge('2026-12-09', 'usr_1');
+      const todayKey = service.getTodayDateString(
+        new Date(),
+        'Indian/Antananarivo',
+      );
+      const res = await service.getDailyChallenge(todayKey, 'usr_1');
       expect(res.assignmentId).toBe('udc_winner');
     });
 
@@ -422,6 +456,36 @@ describe('DailyChallengeService', () => {
 
       const endOfDay = getEndOfLocalDay('2026-12-10', 'Indian/Antananarivo');
       expect(endOfDay.toISOString()).toBe('2026-12-10T20:59:59.999Z');
+    });
+
+    it('devrait rejeter une date future ou ancienne pour un utilisateur connecté', async () => {
+      await expect(
+        service.getDailyChallenge('2099-01-01', 'usr_1', 'Indian/Antananarivo'),
+      ).rejects.toThrow();
+
+      await expect(
+        service.submitAnswer(
+          'usr_1',
+          { questionId: 'q_1', userAnswer: 'Marina', date: '2020-01-01' },
+          'Indian/Antananarivo',
+        ),
+      ).rejects.toThrow();
+    });
+
+    it('ne devrait pas valider une réponse triviale d’une lettre sur une devinette', () => {
+      const isMatch = (service as any).isAnswerMatch(
+        DailyChallengeType.RIDDLE,
+        'a',
+        'Fanjaitra',
+      );
+      expect(isMatch).toBe(false);
+
+      const exactMatch = (service as any).isAnswerMatch(
+        DailyChallengeType.RIDDLE,
+        'Ny fanjaitra',
+        'Fanjaitra',
+      );
+      expect(exactMatch).toBe(true);
     });
   });
 });

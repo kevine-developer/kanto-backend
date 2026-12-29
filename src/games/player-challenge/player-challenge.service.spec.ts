@@ -178,23 +178,45 @@ describe('PlayerChallengeService', () => {
     });
     expect(prismaMock.userPlayerChallenge.update).not.toHaveBeenCalled();
 
-    // 2. Accuracy insuffisante -> aucune mise à jour
+    // 2. Accuracy insuffisante -> aucune mise à jour de progression
     await service.reportProgress('user_1', {
       actionType: 'quiz_victory',
       eventId: 'evt_low_acc',
       metadata: { accuracy: 0.3 },
     });
-    expect(prismaMock.userPlayerChallenge.update).not.toHaveBeenCalled();
+    expect(prismaMock.userPlayerChallenge.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          currentProgress: expect.anything(),
+        }),
+      }),
+    );
 
-    // 3. Accuracy valide et nouvel eventId -> passage à COMPLETED
+    // 2bis. Accuracy absente alors que minAccuracy est requis -> aucune mise à jour de progression
+    await service.reportProgress('user_1', {
+      actionType: 'quiz_victory',
+      eventId: 'evt_missing_acc',
+    });
+    expect(prismaMock.userPlayerChallenge.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          currentProgress: expect.anything(),
+        }),
+      }),
+    );
+
+        // 3. Accuracy valide et nouvel eventId -> passage à COMPLETED
+    (prismaMock.userPlayerChallenge.updateMany as jest.Mock).mockResolvedValue({
+      count: 1,
+    });
     await service.reportProgress('user_1', {
       actionType: 'quiz_victory',
       eventId: 'evt_valid',
       metadata: { accuracy: 0.8 },
     });
-    expect(prismaMock.userPlayerChallenge.update).toHaveBeenCalledWith(
+    expect(prismaMock.userPlayerChallenge.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'assign_quiz' },
+        where: expect.objectContaining({ id: 'assign_quiz' }),
         data: expect.objectContaining({
           currentProgress: 1,
           status: 'COMPLETED',
@@ -224,11 +246,23 @@ describe('PlayerChallengeService', () => {
     (prismaMock.userPlayerChallenge.findUnique as jest.Mock).mockResolvedValue(
       completedAssignment,
     );
-    (prismaMock.userPlayerChallenge.update as jest.Mock).mockResolvedValue({
-      ...completedAssignment,
-      rewardClaimed: true,
+    (prismaMock.userPlayerChallenge.updateMany as jest.Mock).mockResolvedValue({
+      count: 1,
     });
-    (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({});
+    (prismaMock.userProgress.findUnique as jest.Mock).mockResolvedValue({
+      userId: 'user_1',
+      totalXp: 0,
+      level: 0,
+      coins: 0,
+      streakDays: 0,
+    });
+    (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({
+      userId: 'user_1',
+      totalXp: 30,
+      level: 0,
+      coins: 5,
+      streakDays: 0,
+    });
     (prismaMock.xpTransaction.create as jest.Mock).mockResolvedValue({});
 
     const res = await service.claimReward('user_1', 'assign_1');

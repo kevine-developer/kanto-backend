@@ -7,6 +7,7 @@ import {
   renderStepCard,
   renderMetadataTable,
   renderQuoteCard,
+  renderDirectLink,
 } from './components.js';
 
 export interface EmailRenderOutput {
@@ -14,6 +15,19 @@ export interface EmailRenderOutput {
   html: string;
   text: string;
 }
+
+const CATEGORY_LABELS: Record<string, string> = {
+  PROVERBE: 'Ohabolana (Proverbe)',
+  EXPRESSION: 'Oha-pitenenana (Expression)',
+  DICTON: 'Fomba fiteny (Dicton)',
+  CITATION: 'Tenin’olon-kendry (Citation)',
+  CONTE: 'Angano (Conte traditionnel)',
+  KABARY: 'Kabary & Rasavolagna (Art oratoire)',
+};
+
+const H1_STYLE = `font-size: 20px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 14px 0; line-height: 27px; letter-spacing: -0.35px;`;
+const P_BODY_STYLE = `font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 14px 0;`;
+const P_MUTED_STYLE = `font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textMuted}; margin: 0 0 16px 0;`;
 
 /**
  * 1. Email de réinitialisation de mot de passe.
@@ -60,15 +74,15 @@ Kanto MG — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 14px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Réinitialisation de votre mot de passe
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 12px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml}
     </p>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 20px 0;">
+    <p class="k-text-secondary" style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 22px 0;">
       Nous avons reçu une demande pour modifier le mot de passe de votre compte sur l'application mobile <strong>Kanto MG</strong>.
     </p>
 
@@ -79,13 +93,11 @@ https://app-kanto.gastsar.fr`.trim();
       margin: '0 0 22px 0',
     })}
 
-    <p style="font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textMuted}; margin: 0 0 18px 0;">
+    <p class="k-text-muted" style="${P_MUTED_STYLE}">
       Ce lien est à <strong>usage unique</strong> et expire dans <strong>1 heure</strong>. Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer ce message : votre compte demeure protégé.
     </p>
 
-    <p style="font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote}; margin: 0; word-break: break-all; border-top: 1px solid ${KANTO_COLORS.divider}; padding-top: 14px;">
-      Lien direct : <a href="${data.resetUrl}" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">${data.resetUrl}</a>
-    </p>
+    ${renderDirectLink(data.resetUrl)}
   `;
 
   const html = renderEmailLayout({
@@ -124,16 +136,16 @@ Ce lien à usage unique est valable pendant 1 heure. Si vous n'êtes pas à l'or
 Kanto Administration — Gestion & Gouvernance`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 14px 0; line-height: 25px;">
-      Accès Administrateur — Réinitialisation de mot de passe
+    <h1 class="k-text-primary" style="${H1_STYLE}">
+      Accès Administrateur
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 12px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml}
     </p>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 20px 0;">
-      Une demande de réinitialisation a été enregistrée pour votre compte d'administration <strong>Kanto MG</strong>.
+    <p class="k-text-secondary" style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 22px 0;">
+      Une demande de réinitialisation de mot de passe a été enregistrée pour votre compte d'administration <strong>Kanto MG</strong>.
     </p>
 
     ${renderButton({
@@ -146,19 +158,17 @@ Kanto Administration — Gestion & Gouvernance`.trim();
     ${renderNotice({
       title: "Sécurité de l'administration",
       content:
-        "Lien personnel à <strong>usage unique</strong>, valable <strong>1 heure</strong>. L'accès administrateur permettant de gérer les données sensibles de la plateforme, signalez immédiatement cette demande si vous n'en êtes pas l'auteur.",
+        "Ce compte protège des données sensibles. Lien personnel à <strong>usage unique</strong>, valable <strong>1 heure</strong>. Signalez immédiatement cette demande si vous n'en êtes pas l'auteur.",
       variant: 'security',
     })}
 
-    <p style="font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote}; margin: 0; word-break: break-all;">
-      Lien direct : <a href="${data.resetUrl}" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">${data.resetUrl}</a>
-    </p>
+    ${renderDirectLink(data.resetUrl)}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: "Lien de sécurité pour l'interface d'administration Kanto MG",
-    headerBadge: { label: 'Administration Kanto MG', variant: 'neutral' },
+    headerBadge: { label: 'Administration Kanto MG', variant: 'terracotta' },
     contentHtml,
     showFooterLinks: false,
   });
@@ -197,40 +207,49 @@ Bienvenue sur Kanto, la plateforme dédiée au patrimoine, aux contes, à l'hist
 
 Votre compte vous donne accès à :
 - Angano : Contes traditionnels narrés et immersifs
-- Kabary : Art oratoire et rituels traditionnels
+- Kabary & Rasavolagna : Art oratoire et rituels des régions
 - Tantara : Repères historiques et figures illustres
 - Lalao : Jeux de réflexion et défis culturels
 
-Ouvrez l'application mobile Kanto pour débuter votre parcours.
+Ouvrez l'application mobile Kanto pour débuter votre parcours :
+https://app-kanto.gastsar.fr
 
-Kanto — Lova, Kolontsaina & Tantara Malagasy
-https://app-kanto.gastsar.fr`.trim();
+Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 14px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       ${greetingHtml}
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      Votre compte Kanto est actif. Retrouvez la langue et le patrimoine malgaches directement dans l'application :
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      Votre compte <strong>Kanto MG</strong> est actif. Retrouvez la langue, la mémoire et le patrimoine malgaches directement dans l'application :
     </p>
 
     ${renderMetadataTable([
       { label: 'Angano', value: 'Contes traditionnels narrés' },
-      { label: 'Kabary', value: 'Art oratoire et rituels' },
+      { label: 'Kabary & Rasavolagna', value: 'Art oratoire et rituels des régions' },
       { label: 'Tantara', value: 'Repères historiques de Madagascar' },
       { label: 'Lalao', value: 'Défis linguistiques et jeux culturels' },
     ])}
 
-    <p style="font-size: 13px; font-style: italic; color: ${KANTO_COLORS.textMuted}; margin: 20px 0 0 0;">
-      « Ny fahaizana no lova tsara indrindra. »
-    </p>
+    ${renderButton({
+      text: "Ouvrir l'application Kanto",
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'primary',
+      margin: '20px 0 4px 0',
+    })}
+
+    ${renderQuoteCard({
+      label: 'Ohabolana',
+      contentHtml: '« Ny fahaizana no lova tsara indrindra. »',
+      italic: true,
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Bienvenue sur Kanto, la mémoire et la culture de Madagascar',
-    headerBadge: { label: 'Bienvenue', variant: 'neutral' },
+    headerBadge: { label: 'Bienvenue', variant: 'tanimbary' },
     contentHtml,
   });
 
@@ -270,38 +289,36 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 14px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Confirmation de votre adresse e-mail
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 12px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml}
     </p>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 20px 0;">
-      Merci de rejoindre Kanto. Confirmez votre adresse e-mail pour finaliser l'activation de votre compte :
+    <p class="k-text-secondary" style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 22px 0;">
+      Merci de rejoindre <strong>Kanto MG</strong>. Confirmez votre adresse e-mail pour finaliser l'activation de votre compte :
     </p>
 
     ${renderButton({
       text: 'Confirmer mon adresse email',
       url: data.verifyUrl,
       variant: 'primary',
-      margin: '0 0 20px 0',
+      margin: '0 0 22px 0',
     })}
 
-    <p style="font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textMuted}; margin: 0 0 18px 0;">
+    <p class="k-text-muted" style="${P_MUTED_STYLE}">
       Ce lien est valable pendant <strong>24 heures</strong>. Si vous n'êtes pas à l'origine de cette inscription, ignorez simplement ce message.
     </p>
 
-    <p style="font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote}; margin: 0; word-break: break-all; border-top: 1px solid ${KANTO_COLORS.divider}; padding-top: 14px;">
-      Lien direct : <a href="${data.verifyUrl}" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">${data.verifyUrl}</a>
-    </p>
+    ${renderDirectLink(data.verifyUrl)}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Confirmez votre adresse email pour activer votre compte Kanto',
-    headerBadge: { label: 'Vérification', variant: 'neutral' },
+    headerBadge: { label: 'Vérification', variant: 'tanimbary' },
     contentHtml,
   });
 
@@ -357,22 +374,24 @@ https://kanto.mg`.trim();
       state: 'pending',
     })}
 
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre candidature a bien été enregistrée
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      Bonjour <strong>${safeName}</strong>, votre demande pour tester <strong>Kanto</strong> sur Android est prise en compte.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      Bonjour <strong>${safeName}</strong>, votre demande pour tester <strong>Kanto MG</strong> sur Android est prise en compte.
     </p>
 
     ${renderMetadataTable(metadataItems)}
 
-    <p style="font-size: 13.5px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 18px 0 0 0;">
-      Dès que votre compte Google (<code>${escapeHtml(data.to)}</code>) aura été ajouté sur la Google Play Console, vous recevrez un e-mail avec les liens d'activation et d'installation.
-    </p>
+    ${renderNotice({
+      title: 'Prochaine étape',
+      content: `Dès que votre compte Google (<code>${escapeHtml(data.to)}</code>) aura été ajouté sur la Google Play Console, vous recevrez un e-mail avec les liens d'activation et d'installation.`,
+      variant: 'info',
+    })}
 
-    <p style="font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textMuted}; margin: 20px 0 0 0;">
-      Misaotra amin'ny fandraisana anjara — L'équipe Kanto
+    <p class="k-text-muted" style="font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textMuted}; margin: 18px 0 0 0;">
+      Misaotra amin'ny fandraisana anjara — L'équipe Kanto MG
     </p>
   `;
 
@@ -380,7 +399,7 @@ https://kanto.mg`.trim();
     title: subject,
     preheader:
       'Confirmation de votre candidature au test fermé Kanto sur Google Play',
-    headerBadge: { label: 'Bêta Google Play', variant: 'neutral' },
+    headerBadge: { label: 'Bêta Google Play', variant: 'ambre' },
     contentHtml,
   });
 
@@ -441,12 +460,12 @@ https://kanto.mg`.trim();
       state: 'active',
     })}
 
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre invitation Google Play est disponible
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 20px 0;">
-      Bonjour <strong>${safeName}</strong>, votre adresse <strong>${safeEmail}</strong> est autorisée pour le test privé de Kanto. Suivez ces deux étapes dans l'ordre :
+    <p class="k-text-secondary" style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 20px 0;">
+      Bonjour <strong>${safeName}</strong>, votre adresse <strong>${safeEmail}</strong> est autorisée pour le test privé de <strong>Kanto MG</strong>. Suivez ces deux étapes dans l'ordre :
     </p>
 
     ${renderStepCard({
@@ -468,16 +487,18 @@ https://kanto.mg`.trim();
       buttonVariant: 'outline',
     })}
 
-    <p style="font-size: 12.5px; line-height: 19px; color: ${KANTO_COLORS.textMuted}; margin: 8px 0 0 0;">
-      Si Google Play indique « Application non disponible », vérifiez le compte actif (<code>${safeEmail}</code>) et patientez 5 à 10 minutes.
-    </p>
+    ${renderNotice({
+      title: 'Si l’application apparaît indisponible',
+      content: `Vérifiez que le compte actif dans Google Play est bien <code>${safeEmail}</code>, puis patientez 5 à 10 minutes après l’étape 01.`,
+      variant: 'warning',
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader:
       'Vos liens d’accès Google Play pour installer la version Bêta de Kanto',
-    headerBadge: { label: 'Bêta Android', variant: 'neutral' },
+    headerBadge: { label: 'Bêta Android', variant: 'tanimbary' },
     contentHtml,
   });
 
@@ -527,7 +548,7 @@ export function buildFeedbackAdminEmail(
   const moderationNoticeHtml = isAppReview
     ? renderNotice({
         title: 'Publication sur app-kanto.gastsar.fr',
-        content: `Cet avis est enregistré en statut <strong>En attente de validation</strong> (<code>PENDING</code>). Il n’apparaîtra sur <strong>app-kanto.gastsar.fr</strong> qu’après approbation manuelle dans <a href="${escapeHtml(adminBaseUrl)}/reviews" target="_blank" rel="noopener noreferrer" style="color: ${KANTO_COLORS.tanimbary}; font-weight: 600; text-decoration: underline;">Kanto Admin → Avis &amp; Témoignages</a>.`,
+        content: `Cet avis est enregistré en statut <strong>En attente de validation</strong> (<code>PENDING</code>). Il n’apparaîtra sur <strong>app-kanto.gastsar.fr</strong> qu’après approbation dans <a class="k-link" href="${escapeHtml(adminBaseUrl)}/reviews" target="_blank" rel="noopener noreferrer" style="color: ${KANTO_COLORS.tanimbary}; font-weight: 600; text-decoration: underline;">Kanto Admin &rarr; Avis &amp; Témoignages</a>.`,
         variant: 'info',
       })
     : '';
@@ -547,16 +568,8 @@ ${data.message.trim()}${moderationNoticeText}`.trim();
     { label: 'Date de réception', value: dateFormatted },
   ];
 
-  const sanitizedMessage = data.message
-    .trim()
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 16px 0; line-height: 24px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Nouveau message reçu depuis l'application
     </h1>
 
@@ -564,13 +577,13 @@ ${data.message.trim()}${moderationNoticeText}`.trim();
 
     ${renderQuoteCard({
       label: "Message de l'utilisateur",
-      contentHtml: sanitizedMessage,
+      contentHtml: escapeHtml(data.message.trim()),
       preserveWhitespace: true,
     })}
 
     ${moderationNoticeHtml}
 
-    <p style="font-size: 12px; color: ${KANTO_COLORS.textFootnote}; margin: 0;">
+    <p class="k-text-muted" style="font-size: 12.5px; line-height: 19px; color: ${KANTO_COLORS.textFootnote}; margin: 0;">
       Pour répondre à cet utilisateur, utilisez directement la fonction de réponse de votre logiciel de messagerie.
     </p>
   `;
@@ -619,21 +632,27 @@ https://app-kanto.gastsar.fr`.trim();
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
-      Test de messagerie transactionnelle réussi
+    <h1 class="k-text-primary" style="${H1_STYLE}">
+      Messagerie transactionnelle opérationnelle
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      Le service Resend est connecté et opérationnel pour l'envoi des e-mails transactionnels Kanto.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      La liaison entre le backend <strong>Kanto MG</strong> et le service <strong>Resend</strong> est active et fonctionnelle.
     </p>
 
     ${renderMetadataTable(metadataItems)}
+
+    ${renderNotice({
+      title: 'Diagnostic validé',
+      content: 'Les e-mails transactionnels, alertes de sécurité et notifications bêta peuvent être expédiés normalement.',
+      variant: 'success',
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Test de configuration du service de messagerie Kanto',
-    headerBadge: { label: 'Supervision système', variant: 'neutral' },
+    headerBadge: { label: 'Supervision système', variant: 'tanimbary' },
     contentHtml,
     showFooterLinks: false,
   });
@@ -662,16 +681,7 @@ export function buildContributionApprovedEmail(
     : 'Manao ahoana,';
   const subject = 'Félicitations ! Votre contribution a été publiée sur Kanto';
   const xpReward = data.xpReward ?? 50;
-
-  const categoryLabels: Record<string, string> = {
-    PROVERBE: 'Ohabolana (Proverbe)',
-    EXPRESSION: 'Oha-pitenenana (Expression)',
-    DICTON: 'Fomba fiteny (Dicton)',
-    CITATION: 'Fitenenana malaza (Citation)',
-    CONTE: 'Angano (Conte traditionnel)',
-    KABARY: 'Kabary (Art oratoire)',
-  };
-  const categoryLabel = categoryLabels[data.category] || data.category;
+  const categoryLabel = CATEGORY_LABELS[data.category] || data.category;
 
   const text = `${greetingText}
 
@@ -682,7 +692,7 @@ Elle est désormais consultable par toute la communauté sur l'application Kanto
 Pour saluer votre précieux engagement envers la transmission et la préservation de la culture et de la langue malgache, vous recevez une récompense de +${xpReward} XP !
 
 Retrouvez votre contribution et suivez vos interactions au sein de la communauté directement dans l'application :
-https://kanto.mg
+https://app-kanto.gastsar.fr
 
 Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
 
@@ -694,15 +704,21 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre contribution est en ligne
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      ${greetingHtml} votre contribution a été validée par notre équipe et ajoutée au patrimoine partagé de Kanto (<strong>+${xpReward} XP</strong> crédités).
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} votre proposition a été validée par notre équipe et ajoutée au patrimoine partagé de <strong>Kanto MG</strong>.
     </p>
 
     ${renderMetadataTable(metadataItems)}
+
+    ${renderNotice({
+      title: `Misaotra betsaka — +${xpReward} XP crédités`,
+      content: 'Votre contribution est désormais accessible à l’ensemble de la communauté dans l’application.',
+      variant: 'success',
+    })}
 
     ${renderButton({
       text: "Découvrir dans l'application",
@@ -715,7 +731,7 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Votre contribution culturelle a été approuvée sur Kanto',
-    headerBadge: { label: 'Communauté', variant: 'neutral' },
+    headerBadge: { label: 'Communauté', variant: 'tanimbary' },
     contentHtml,
   });
 
@@ -759,7 +775,7 @@ ${data.adminReviewUrl}
 
   const metadataItems = [
     { label: 'Titre / Intitulé', value: data.contributionTitle },
-    { label: 'Identifiant', value: data.contributionId },
+    { label: 'Identifiant', value: data.contributionId, mono: true },
     {
       label: 'Contributeur',
       value: `${data.contributorName} (${data.contributorId})`,
@@ -775,11 +791,11 @@ ${data.adminReviewUrl}
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Vérification de modération requise
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       Une contribution a été placée en attente (<code>PENDING_REVIEW</code>) et nécessite un examen humain avant toute publication.
     </p>
 
@@ -789,12 +805,10 @@ ${data.adminReviewUrl}
       text: "Examiner dans l'administration",
       url: data.adminReviewUrl,
       variant: 'dark',
-      margin: '20px 0 16px 0',
+      margin: '20px 0 0 0',
     })}
 
-    <p style="font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote}; margin: 0; word-break: break-all;">
-      Lien direct : <a href="${data.adminReviewUrl}" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">${data.adminReviewUrl}</a>
-    </p>
+    ${renderDirectLink(data.adminReviewUrl)}
   `;
 
   const html = renderEmailLayout({
@@ -838,16 +852,7 @@ export function buildContributionSubmittedEmail(
     ? `Manao ahoana ${data.userName.trim()},`
     : 'Manao ahoana,';
   const subject = "Votre proposition a bien été transmise à l'équipe — Kanto";
-
-  const categoryLabels: Record<string, string> = {
-    PROVERBE: 'Ohabolana (Proverbe)',
-    EXPRESSION: 'Oha-pitenenana (Expression)',
-    DICTON: 'Fomba fiteny (Dicton)',
-    CITATION: 'Fitenenana malaza (Citation)',
-    CONTE: 'Angano (Conte traditionnel)',
-    KABARY: 'Kabary (Art oratoire)',
-  };
-  const categoryLabel = categoryLabels[data.category] || data.category;
+  const categoryLabel = CATEGORY_LABELS[data.category] || data.category;
   const safeTitle = escapeHtml(data.contributionTitle);
 
   const text = `${greetingText}
@@ -867,11 +872,11 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Proposition bien reçue
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml} misaotra betsaka. Votre contribution (« <strong>${safeTitle}</strong> ») a été transmise à notre équipe éditoriale pour examen (délai indicatif : 24 à 48 h).
     </p>
 
@@ -887,7 +892,7 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy`.trim();
 
   const html = renderEmailLayout({
     title: subject,
-    preheader: `Votre proposition « ${safeTitle} » a bien été reçue par l'équipe Kanto.`,
+    preheader: `Votre proposition « ${data.contributionTitle} » a bien été reçue par l'équipe Kanto.`,
     headerBadge: { label: 'Contribution', variant: 'neutral' },
     contentHtml,
   });
@@ -906,13 +911,13 @@ export function buildContributionStatusUpdateEmail(
 
   const isChangesRequested = data.status === 'CHANGES_REQUESTED';
   const subject = isChangesRequested
-    ? `Ajustements demandés pour votre contribution — Kanto`
-    : `Mise à jour concernant votre contribution — Kanto`;
+    ? 'Ajustements demandés pour votre contribution — Kanto'
+    : 'Mise à jour concernant votre contribution — Kanto';
 
   const safeTitle = escapeHtml(data.contributionTitle);
   const actionTextHtml = isChangesRequested
-    ? `notre équipe de modération a examiné votre proposition (« ${safeTitle} ») et vous invite à apporter quelques ajustements pour qu'elle puisse être publiée.`
-    : `votre proposition (« ${safeTitle} ») n'a malheureusement pas pu être retenue pour intégrer le catalogue officiel Kanto.`;
+    ? `notre équipe de modération a examiné votre proposition (« <strong>${safeTitle}</strong> ») et vous invite à apporter quelques ajustements pour qu'elle puisse être publiée.`
+    : `votre proposition (« <strong>${safeTitle}</strong> ») n'a malheureusement pas pu être retenue pour intégrer le catalogue officiel Kanto.`;
 
   const actionText = isChangesRequested
     ? `notre équipe de modération a examiné votre proposition (« ${data.contributionTitle} ») et vous invite à apporter quelques ajustements pour qu'elle puisse être publiée.`
@@ -932,11 +937,11 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       ${isChangesRequested ? 'Modifications demandées' : 'Contribution non retenue'}
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml} ${actionTextHtml}
     </p>
 
@@ -954,7 +959,7 @@ https://app-kanto.gastsar.fr`.trim();
     ${renderButton({
       text: 'Consulter mes contributions',
       url: 'https://app-kanto.gastsar.fr',
-      variant: 'primary',
+      variant: isChangesRequested ? 'primary' : 'outline',
       margin: '20px 0 0 0',
     })}
   `;
@@ -964,7 +969,7 @@ https://app-kanto.gastsar.fr`.trim();
     preheader: `Statut de votre contribution "${data.contributionTitle}"`,
     headerBadge: {
       label: isChangesRequested ? 'Ajustements requis' : 'Modération',
-      variant: 'neutral',
+      variant: isChangesRequested ? 'ambre' : 'neutral',
     },
     contentHtml,
   });
@@ -974,7 +979,6 @@ https://app-kanto.gastsar.fr`.trim();
 
 /**
  * 9. Email de notification de sécurité lors d'un changement ou d'un ajout de mot de passe.
- *    Envoyé systématiquement pour alerter l'utilisateur d'une modification sensible.
  */
 export interface SecurityChangeEmailData {
   to: string;
@@ -1013,22 +1017,22 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       ${isAdded ? 'Mot de passe ajouté à votre compte' : 'Mot de passe modifié'}
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 12px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml}
     </p>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${actionDescription}
     </p>
 
     ${renderNotice({
       title: "Ce n'était pas vous ?",
       content:
-        "Sécurisez immédiatement votre compte en réinitialisant votre mot de passe depuis l'application Kanto.",
+        "Sécurisez immédiatement votre compte en réinitialisant votre mot de passe depuis l'application Kanto MG.",
       variant: 'security',
     })}
   `;
@@ -1047,7 +1051,6 @@ https://app-kanto.gastsar.fr`.trim();
 
 /**
  * 10. Email de confirmation de suppression définitive de compte (RGPD).
- *     Envoyé immédiatement après l'exécution de la suppression du compte.
  */
 export interface AccountDeletionEmailData {
   to: string;
@@ -1089,12 +1092,12 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre compte Kanto a été supprimé
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      ${greetingHtml} votre compte Kanto et vos données personnelles associées ont été définitivement supprimés le <strong>${dateStr}</strong>.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} votre compte <strong>Kanto MG</strong> et vos données personnelles associées ont été définitivement supprimés le <strong>${dateStr}</strong>.
     </p>
 
     ${renderMetadataTable([
@@ -1104,8 +1107,8 @@ https://app-kanto.gastsar.fr`.trim();
       { label: 'Contributions publiques', value: 'Anonymisées' },
     ])}
 
-    <p style="font-size: 12.5px; line-height: 19px; color: ${KANTO_COLORS.textFootnote}; margin: 18px 0 0 0;">
-      Confirmation au titre du droit à l'effacement (RGPD). Vous pouvez créer un nouveau compte à tout moment.
+    <p class="k-text-muted" style="font-size: 12.5px; line-height: 19px; color: ${KANTO_COLORS.textFootnote}; margin: 18px 0 0 0;">
+      Confirmation au titre du droit à l'effacement (RGPD). Pour toute question : <a class="k-link" href="mailto:contact@kanto.mg" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">contact@kanto.mg</a>.
     </p>
   `;
 
@@ -1164,25 +1167,31 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Demande de suppression enregistrée
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      ${greetingHtml} votre compte est désactivé et placé en période de rétractation de 30 jours. La suppression définitive aura lieu le <strong>${dateStr}</strong>.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} votre compte est désactivé et placé en période de rétractation de 30 jours.
     </p>
+
+    ${renderMetadataTable([
+      { label: 'Statut actuel', value: 'Désactivé (rétractation)' },
+      { label: 'Suppression définitive', value: dateStr },
+      { label: 'Délai de conservation', value: '30 jours' },
+    ])}
 
     ${renderNotice({
       title: 'Annuler la suppression',
       content: `Reconnectez-vous simplement à l'application Kanto avant le <strong>${dateStr}</strong> et sélectionnez <strong>« Réactiver mon compte »</strong>.`,
-      variant: 'info',
+      variant: 'warning',
     })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Votre compte Kanto sera définitivement supprimé dans 30 jours',
-    headerBadge: { label: 'Délai de rétractation', variant: 'neutral' },
+    headerBadge: { label: 'Délai de rétractation', variant: 'ambre' },
     contentHtml,
   });
 
@@ -1221,23 +1230,33 @@ Kanto — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Compte réactivé
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 16px 0;">
-      ${greetingHtml} votre demande de suppression a été annulée. Votre compte et toute votre progression (badges, favoris, amitiés) sont intacts.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} votre demande de suppression a été annulée. Votre compte et toute votre progression (points, favoris, amitiés) sont intacts.
     </p>
 
-    <p style="font-size: 12.5px; line-height: 19px; color: ${KANTO_COLORS.textMuted}; margin: 0;">
-      Si vous n'êtes pas à l'origine de cette réactivation, modifiez immédiatement votre mot de passe dans l'application.
-    </p>
+    ${renderNotice({
+      title: 'Sécurité',
+      content:
+        "Si vous n'êtes pas à l'origine de cette réactivation, modifiez immédiatement votre mot de passe dans l'application Kanto MG.",
+      variant: 'info',
+    })}
+
+    ${renderButton({
+      text: "Ouvrir l'application Kanto",
+      url: 'https://app-kanto.gastsar.fr',
+      variant: 'primary',
+      margin: '20px 0 0 0',
+    })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Votre compte Kanto est à nouveau pleinement actif',
-    headerBadge: { label: 'Compte actif', variant: 'neutral' },
+    headerBadge: { label: 'Compte actif', variant: 'tanimbary' },
     contentHtml,
   });
 
@@ -1263,7 +1282,6 @@ export function buildBetaTesterAdminAlertEmail(
   data: BetaTesterAdminAlertEmailData,
 ): EmailRenderOutput {
   const displayName = data.fullName?.trim() || 'Non renseigné';
-  const safeAdminUrl = escapeHtml(data.adminBetaUrl);
   const eventLabel = data.isReactivated
     ? 'Réinscription bêta'
     : 'Nouvelle inscription bêta';
@@ -1285,23 +1303,22 @@ Pour des raisons de confidentialité, l'adresse complète chiffrée n'est pas tr
 Consulter et gérer la fiche dans l'administration :
 ${data.adminBetaUrl}`.trim();
 
-  // renderMetadataTable échappe déjà les labels et valeurs via escapeHtml.
   const metadataItems = [
     { label: 'Événement', value: eventLabel },
     { label: 'Nom', value: displayName },
-    { label: 'E-mail (masqué)', value: data.maskedEmail },
+    { label: 'E-mail (masqué)', value: data.maskedEmail, mono: true },
     { label: 'Plateforme(s)', value: data.platformLabel },
     { label: 'Statut initial', value: data.status },
-    { label: 'Identifiant', value: data.testerId },
+    { label: 'Identifiant', value: data.testerId, mono: true },
     { label: 'Date', value: data.registeredAt },
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       ${eventLabel}
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       Un participant vient de ${data.isReactivated ? 'se réinscrire' : "s'inscrire"} au programme bêta depuis <strong>app-kanto</strong>. Par mesure de confidentialité, son adresse complète reste chiffrée dans l'administration.
     </p>
 
@@ -1309,14 +1326,12 @@ ${data.adminBetaUrl}`.trim();
 
     ${renderButton({
       text: "Ouvrir dans l'administration",
-      url: safeAdminUrl,
+      url: data.adminBetaUrl,
       variant: 'dark',
-      margin: '20px 0 16px 0',
+      margin: '20px 0 0 0',
     })}
 
-    <p style="font-size: 12px; line-height: 18px; color: ${KANTO_COLORS.textFootnote}; margin: 0; word-break: break-all;">
-      Lien direct : <a href="${safeAdminUrl}" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">${safeAdminUrl}</a>
-    </p>
+    ${renderDirectLink(data.adminBetaUrl)}
   `;
 
   const html = renderEmailLayout({

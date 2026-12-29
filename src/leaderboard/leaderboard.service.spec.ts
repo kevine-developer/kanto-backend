@@ -265,7 +265,7 @@ describe('LeaderboardService', () => {
           userId: 'user-new',
           totalXp: 0,
           level: 0,
-          streakDays: 1,
+          streakDays: 0,
           coins: 0,
         },
       });

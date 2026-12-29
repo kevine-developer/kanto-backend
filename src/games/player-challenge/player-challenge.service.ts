@@ -3,9 +3,19 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { RedisService } from '../../redis/redis.service.js';
+import { REALTIME_CHANNELS } from '../../realtime/realtime.constants.js';
+import {
+  CoinsEconomyConfig,
+  DEFAULT_COINS_ECONOMY_CONFIG,
+  REDIS_COINS_CONFIG_KEY,
+  calculateLevelFromXp,
+  calculateLevelTransitionCoins,
+} from '../../progression/progression.constants.js';
 import {
   getLocalDateKey,
   normalizeTimezone,
@@ -28,9 +38,61 @@ import type { ChallengeStatusValue } from '../daily-challenge/dto/daily-challeng
 export class PlayerChallengeService {
   private readonly logger = new Logger(PlayerChallengeService.name);
   private readonly MAX_ACTIVE_CHALLENGES = 3;
+  private readonly MAX_PROCESSED_EVENTS = 200;
+  private readonly MAX_EVENT_AMOUNT = 10;
   private catalogSeeded = false;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redisService?: RedisService,
+  ) {}
+
+  private async getCoinsEconomyConfig(): Promise<CoinsEconomyConfig> {
+    if (!this.redisService) return DEFAULT_COINS_ECONOMY_CONFIG;
+    try {
+      const cached = await this.redisService.get<CoinsEconomyConfig>(
+        REDIS_COINS_CONFIG_KEY,
+      );
+      if (cached && typeof cached === 'object') {
+        return { ...DEFAULT_COINS_ECONOMY_CONFIG, ...cached };
+      }
+    } catch {
+      // Fallback par défaut si Redis indisponible
+    }
+    return DEFAULT_COINS_ECONOMY_CONFIG;
+  }
+
+  private async publishLeaderboardUpdate(
+    userId: string,
+    totalXp: number,
+    level: number,
+    xpDelta: number,
+    streakDays: number,
+    source: string,
+  ): Promise<void> {
+    if (!this.redisService) return;
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, image: true },
+      });
+      await this.redisService.publish(REALTIME_CHANNELS.LEADERBOARD, {
+        userId,
+        totalXp,
+        level,
+        streakDays,
+        name: user?.name || 'Utilisateur',
+        image: user?.image || null,
+        xpDelta,
+        source,
+        timestamp: Date.now(),
+      });
+    } catch (err) {
+      this.logger.warn(
+        `[PlayerChallenge] Impossible de publier la mise à jour leaderboard pour ${userId}: ${String(err)}`,
+      );
+    }
+  }
 
   /**
    * Synchronise de manière strictement idempotente le catalogue des défis sans jamais
@@ -42,21 +104,8 @@ export class PlayerChallengeService {
       for (const item of PLAYER_CHALLENGE_CATALOG) {
         await this.prisma.challengeCatalog.upsert({
           where: { id: item.id },
-          update: {
-            code: item.code,
-            titleFr: item.titleFr,
-            titleMg: item.titleMg,
-            descriptionFr: item.descriptionFr,
-            descriptionMg: item.descriptionMg,
-            category: item.category,
-            actionType: item.actionType,
-            validationRule: item.validationRule,
-            targetCount: item.targetCount,
-            xpReward: item.xpReward,
-            coinsReward: item.coinsReward,
-            durationHours: item.durationHours,
-            sortOrder: item.sortOrder,
-          },
+          // Préserver les réglages/modifications administratives sur les défis existants
+          update: {},
           create: {
             id: item.id,
             code: item.code,
@@ -286,9 +335,16 @@ export class PlayerChallengeService {
     }
 
     const safeTz = normalizeTimezone(dto.timezone);
+    const cleanEventId = String(dto.eventId || '').trim();
+    if (!cleanEventId) {
+      throw new BadRequestException('eventId requis.');
+    }
     await this.expireOutdatedAssignments(userId);
 
-    const amount = Math.max(1, dto.amount ?? 1);
+    const amount = Math.min(
+      this.MAX_EVENT_AMOUNT,
+      Math.max(1, Math.floor(Number(dto.amount ?? 1) || 1)),
+    );
     const matchingActionTypes =
       dto.actionType === 'any_game_played'
         ? ['any_game_played']
@@ -309,18 +365,24 @@ export class PlayerChallengeService {
 
       const now = new Date();
       for (const assignment of candidates) {
-        if (assignment.processedEvents.includes(dto.eventId)) {
+        if (assignment.processedEvents.includes(cleanEventId)) {
+          continue;
+        }
+        if (assignment.processedEvents.length >= this.MAX_PROCESSED_EVENTS) {
           continue;
         }
 
         const rule = (assignment.challenge.validationRule ||
           {}) as ChallengeCatalogSeedItem['validationRule'];
-        if (
-          typeof rule.minAccuracy === 'number' &&
-          typeof dto.metadata?.accuracy === 'number' &&
-          dto.metadata.accuracy < rule.minAccuracy
-        ) {
-          continue;
+        if (typeof rule.minAccuracy === 'number') {
+          const providedAccuracy = dto.metadata?.accuracy;
+          if (
+            typeof providedAccuracy !== 'number' ||
+            !Number.isFinite(providedAccuracy) ||
+            providedAccuracy < rule.minAccuracy
+          ) {
+            continue;
+          }
         }
 
         const nextProgress = Math.min(
@@ -329,14 +391,21 @@ export class PlayerChallengeService {
         );
         const isNowCompleted = nextProgress >= assignment.targetCount;
 
-        await tx.userPlayerChallenge.update({
-          where: { id: assignment.id },
+        // Mise à jour atomique conditionnelle : garantit l'idempotence en cas d'appels parallèles
+        await tx.userPlayerChallenge.updateMany({
+          where: {
+            id: assignment.id,
+            status: { in: ['AVAILABLE', 'IN_PROGRESS'] },
+            NOT: {
+              processedEvents: { has: cleanEventId },
+            },
+          },
           data: {
             currentProgress: nextProgress,
             status: isNowCompleted ? 'COMPLETED' : 'IN_PROGRESS',
             completedAt: isNowCompleted ? now : null,
             processedEvents: {
-              push: dto.eventId,
+              push: cleanEventId,
             },
           },
         });
@@ -359,7 +428,9 @@ export class PlayerChallengeService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const coinsConfig = await this.getCoinsEconomyConfig();
+
+    const txResult = await this.prisma.$transaction(async (tx) => {
       const assignment = await tx.userPlayerChallenge.findUnique({
         where: { id: assignmentId },
         include: { challenge: true },
@@ -377,50 +448,137 @@ export class PlayerChallengeService {
 
       if (assignment.rewardClaimed) {
         return {
-          success: false,
-          xpAwarded: 0,
-          coinsAwarded: 0,
-          challenge: this.mapAssignmentToDto(assignment),
+          result: {
+            success: false,
+            xpAwarded: 0,
+            coinsAwarded: 0,
+            challenge: this.mapAssignmentToDto(assignment),
+          },
+          leaderboardUpdate: null as null | {
+            totalXp: number;
+            level: number;
+            streakDays: number;
+            xpDelta: number;
+            source: string;
+          },
         };
       }
 
-      const updated = await tx.userPlayerChallenge.update({
-        where: { id: assignment.id },
+      // Verrouillage atomique anti double-réclamation en concurrence
+      const claimGuard = await tx.userPlayerChallenge.updateMany({
+        where: {
+          id: assignment.id,
+          userId,
+          status: 'COMPLETED',
+          rewardClaimed: false,
+        },
         data: { rewardClaimed: true },
-        include: { challenge: true },
       });
 
-      await tx.userProgress.upsert({
+      if (claimGuard.count === 0) {
+        const refreshed = await tx.userPlayerChallenge.findUnique({
+          where: { id: assignment.id },
+          include: { challenge: true },
+        });
+        return {
+          result: {
+            success: false,
+            xpAwarded: 0,
+            coinsAwarded: 0,
+            challenge: this.mapAssignmentToDto(refreshed ?? assignment),
+          },
+          leaderboardUpdate: null,
+        };
+      }
+
+      const updated = { ...assignment, rewardClaimed: true };
+      const rewardCoins = coinsConfig.enabled
+        ? Math.max(0, assignment.coinsReward)
+        : 0;
+      const source = `PLAYER_CHALLENGE_${assignment.challenge.code}`;
+
+      const currentProgress = await tx.userProgress.findUnique({
+        where: { userId },
+      });
+      const previousLevel = currentProgress?.level ?? 0;
+
+      const upserted = await tx.userProgress.upsert({
         where: { userId },
         update: {
           totalXp: { increment: assignment.xpReward },
-          ...(assignment.coinsReward > 0
-            ? { coins: { increment: assignment.coinsReward } }
-            : {}),
+          ...(rewardCoins > 0 ? { coins: { increment: rewardCoins } } : {}),
         },
         create: {
           userId,
           totalXp: assignment.xpReward,
-          coins: assignment.coinsReward,
+          level: calculateLevelFromXp(assignment.xpReward),
+          coins: rewardCoins,
         },
       });
+
+      const newTotalXp = Math.ceil(
+        Number(
+          upserted?.totalXp ??
+            (currentProgress?.totalXp ?? 0) + assignment.xpReward,
+        ),
+      );
+      const newLevel = calculateLevelFromXp(newTotalXp);
+      const levelUpCoins = calculateLevelTransitionCoins(
+        previousLevel,
+        newLevel,
+        coinsConfig,
+      );
+
+      if (upserted && (newLevel !== upserted.level || levelUpCoins > 0)) {
+        await tx.userProgress.update({
+          where: { userId },
+          data: {
+            level: newLevel,
+            ...(levelUpCoins > 0
+              ? { coins: { increment: levelUpCoins } }
+              : {}),
+          },
+        });
+      }
 
       await tx.xpTransaction.create({
         data: {
           userId,
           amount: assignment.xpReward,
-          source: `PLAYER_CHALLENGE_${assignment.challenge.code}`,
+          source,
           description: `Défi « ${assignment.challenge.titleFr} » accompli (+${assignment.xpReward} XP)`,
         },
       });
 
       return {
-        success: true,
-        xpAwarded: assignment.xpReward,
-        coinsAwarded: assignment.coinsReward,
-        challenge: this.mapAssignmentToDto(updated),
+        result: {
+          success: true,
+          xpAwarded: assignment.xpReward,
+          coinsAwarded: rewardCoins + levelUpCoins,
+          challenge: this.mapAssignmentToDto(updated),
+        },
+        leaderboardUpdate: {
+          totalXp: newTotalXp,
+          level: newLevel,
+          streakDays: upserted?.streakDays ?? currentProgress?.streakDays ?? 0,
+          xpDelta: assignment.xpReward,
+          source,
+        },
       };
     });
+
+    if (txResult.leaderboardUpdate) {
+      await this.publishLeaderboardUpdate(
+        userId,
+        txResult.leaderboardUpdate.totalXp,
+        txResult.leaderboardUpdate.level,
+        txResult.leaderboardUpdate.xpDelta,
+        txResult.leaderboardUpdate.streakDays,
+        txResult.leaderboardUpdate.source,
+      );
+    }
+
+    return txResult.result;
   }
 
   /**

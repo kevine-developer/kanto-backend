@@ -5,13 +5,27 @@ import {
   Get,
   Logger,
   NotFoundException,
+  Optional,
   Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
-import { AuthGuard, Roles } from '../auth/index.js';
+import { AuthGuard, Roles, Session, type UserSession } from '../auth/index.js';
+import { AdminAuditService } from './admin-audit.service.js';
 import {
   CoinsEconomyConfig,
   DEFAULT_COINS_ECONOMY_CONFIG,
@@ -19,21 +33,78 @@ import {
 } from '../progression/progression.constants.js';
 
 class UpdateCoinsConfigDto {
+  @IsOptional()
+  @IsBoolean()
   enabled?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(10)
   levelUpCoinsMultiplier?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(500)
   streakBonus7?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(500)
   streakBonus14?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1000)
   streakBonus30?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(100)
+  @Max(100000)
   xpPerCoinRatio?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
   ugcDailyCoinsCap?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1000)
   ugcPlaysPerCoin?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(720)
   ugcCooldownHours?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
   ugcMaxCoinsPerDeck?: number;
 }
 
 class AdjustUserCoinsDto {
+  @IsString()
+  @IsNotEmpty()
   userId!: string;
+
+  @IsInt()
+  @Min(-50000)
+  @Max(50000)
   amount!: number;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
   reason!: string;
 }
 
@@ -46,6 +117,7 @@ export class AdminCoinsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
+    @Optional() private readonly auditService?: AdminAuditService,
   ) {}
 
   /**
@@ -53,7 +125,6 @@ export class AdminCoinsController {
    */
   @Get('economy')
   async getCoinsEconomyOverview() {
-    // 1. Configuration actuelle
     let currentConfig: CoinsEconomyConfig = DEFAULT_COINS_ECONOMY_CONFIG;
     try {
       const cached = await this.redisService.get<CoinsEconomyConfig>(
@@ -66,7 +137,6 @@ export class AdminCoinsController {
       this.logger.warn(`Erreur lors de la lecture du cache Redis : ${err}`);
     }
 
-    // 2. Statistiques en base de données
     const [aggregate, usersCountWithCoins, topHolders] = await Promise.all([
       this.prisma.userProgress.aggregate({
         _sum: { coins: true },
@@ -123,7 +193,10 @@ export class AdminCoinsController {
    * Met à jour les règles économiques d'attribution des pièces en temps réel.
    */
   @Patch('config')
-  async updateCoinsConfig(@Body() body: UpdateCoinsConfigDto) {
+  async updateCoinsConfig(
+    @Body() body: UpdateCoinsConfigDto,
+    @Session() session?: UserSession,
+  ) {
     let currentConfig: CoinsEconomyConfig = DEFAULT_COINS_ECONOMY_CONFIG;
     try {
       const cached = await this.redisService.get<CoinsEconomyConfig>(
@@ -181,10 +254,33 @@ export class AdminCoinsController {
           : currentConfig.ugcMaxCoinsPerDeck,
     };
 
-    await this.redisService.set(REDIS_COINS_CONFIG_KEY, updatedConfig);
+    const saved = await this.redisService.set(
+      REDIS_COINS_CONFIG_KEY,
+      updatedConfig,
+    );
+    if (!saved) {
+      this.logger.warn(
+        '[Admin Coins] Redis indisponible : la configuration économique ne peut pas être persistée.',
+      );
+      throw new BadRequestException(
+        'Le service de configuration temps réel (Redis) est temporairement indisponible.',
+      );
+    }
+
     this.logger.log(
       `⚙️ [Admin] Configuration économique des pièces mise à jour : ${JSON.stringify(updatedConfig)}`,
     );
+
+    if (this.auditService && session?.user?.id) {
+      await this.auditService.logAction({
+        userId: session.user.id,
+        userName: session.user.name,
+        action: 'COINS_CONFIG_UPDATED',
+        targetType: 'system_config',
+        targetId: REDIS_COINS_CONFIG_KEY,
+        details: { previous: currentConfig, next: updatedConfig },
+      });
+    }
 
     return {
       success: true,
@@ -194,10 +290,13 @@ export class AdminCoinsController {
   }
 
   /**
-   * Ajustement manuel de pièces pour un compte joueur (crédit ou débit contrôlé).
+   * Ajustement manuel atomique de pièces pour un compte joueur (crédit ou débit contrôlé).
    */
   @Post('adjust-user')
-  async adjustUserCoins(@Body() body: AdjustUserCoinsDto) {
+  async adjustUserCoins(
+    @Body() body: AdjustUserCoinsDto,
+    @Session() session?: UserSession,
+  ) {
     const { userId, amount, reason } = body;
 
     if (!userId || typeof userId !== 'string') {
@@ -218,36 +317,61 @@ export class AdminCoinsController {
       );
     }
 
-    const existingProgress = await this.prisma.userProgress.findUnique({
-      where: { userId },
-      include: { user: { select: { name: true, email: true } } },
-    });
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existingProgress = await tx.userProgress.findUnique({
+        where: { userId },
+        include: { user: { select: { name: true, email: true } } },
+      });
 
-    if (!existingProgress) {
-      throw new NotFoundException(
-        'Fiche de progression utilisateur introuvable.',
-      );
-    }
+      if (!existingProgress) {
+        throw new NotFoundException(
+          'Fiche de progression utilisateur introuvable.',
+        );
+      }
 
-    const currentCoins = existingProgress.coins || 0;
-    const newCoins = Math.max(0, currentCoins + amount);
+      const previousCoins = existingProgress.coins || 0;
+      const targetCoins = Math.max(0, previousCoins + amount);
 
-    const updated = await this.prisma.userProgress.update({
-      where: { userId },
-      data: { coins: newCoins },
+      const updated = await tx.userProgress.update({
+        where: { userId },
+        data: { coins: targetCoins },
+      });
+
+      return {
+        existingProgress,
+        previousCoins,
+        updated,
+      };
     });
 
     this.logger.warn(
-      `⚖️ [Admin Coins Audit] Solde modifié pour ${existingProgress.user?.name || userId} (${existingProgress.user?.email}) : ` +
-        `${currentCoins} -> ${newCoins} (${amount > 0 ? '+' : ''}${amount} Vola). Motif : ${reason}`,
+      `⚖️ [Admin Coins Audit] Solde modifié pour ${result.existingProgress.user?.name || userId} : ` +
+        `${result.previousCoins} -> ${result.updated.coins} (${amount > 0 ? '+' : ''}${amount} Vola). Motif : ${reason}`,
     );
+
+    if (this.auditService && session?.user?.id) {
+      await this.auditService.logAction({
+        userId: session.user.id,
+        userName: session.user.name,
+        action: 'COINS_USER_ADJUSTED',
+        targetType: 'user_progress',
+        targetId: userId,
+        targetLabel: result.existingProgress.user?.name || userId,
+        reason,
+        details: {
+          previousCoins: result.previousCoins,
+          newCoins: result.updated.coins,
+          difference: amount,
+        },
+      });
+    }
 
     return {
       success: true,
-      message: `Solde de pièces ajusté avec succès : ${newCoins} Vola.`,
+      message: `Solde de pièces ajusté avec succès : ${result.updated.coins} Vola.`,
       userId,
-      previousCoins: currentCoins,
-      newCoins: updated.coins,
+      previousCoins: result.previousCoins,
+      newCoins: result.updated.coins,
       difference: amount,
       reason,
     };

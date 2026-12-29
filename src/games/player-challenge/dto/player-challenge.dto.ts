@@ -1,3 +1,16 @@
+import { Type } from 'class-transformer';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import type { ChallengeStatusValue } from '../../daily-challenge/dto/daily-challenge.dto.js';
 
 export type ChallengeCategoryValue =
@@ -42,14 +55,41 @@ export interface PlayerChallengesOverviewDto {
   requiresAuth?: boolean;
 }
 
+export class PlayerChallengeProgressMetadataDto {
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1)
+  accuracy?: number;
+}
+
 export class ReportPlayerChallengeProgressDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
   actionType!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   eventId!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
   amount?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
   timezone?: string;
-  metadata?: {
-    accuracy?: number;
-  };
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PlayerChallengeProgressMetadataDto)
+  metadata?: PlayerChallengeProgressMetadataDto;
 }
 
 export interface ClaimPlayerChallengeResultDto {

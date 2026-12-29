@@ -23,9 +23,14 @@ export class AdminDecksController {
     @Query('take') take?: string,
     @Query('filter') filter?: 'all' | 'verified' | 'unverified' | 'reported',
   ) {
+    const safeSkip = Math.max(0, parseInt(skip || '0', 10) || 0);
+    const safeTake = Math.min(
+      100,
+      Math.max(1, parseInt(take || '20', 10) || 20),
+    );
     return this.userQuizService.getAdminDecks(
-      skip ? parseInt(skip, 10) : 0,
-      take ? parseInt(take, 10) : 20,
+      safeSkip,
+      safeTake,
       filter || 'all',
     );
   }

@@ -18,7 +18,10 @@ import {
   CoinsEconomyConfig,
   DEFAULT_COINS_ECONOMY_CONFIG,
   REDIS_COINS_CONFIG_KEY,
+  calculateLevelFromXp,
+  calculateLevelTransitionCoins,
 } from '../progression/progression.constants.js';
+import { REALTIME_CHANNELS } from '../realtime/realtime.constants.js';
 import {
   CreateUserQuizSetDto,
   CreateUserQuestionDto,
@@ -31,24 +34,16 @@ import {
 } from './dto/user-quiz.dto.js';
 import { ReportReason } from '../../generated/prisma/client.js';
 
-const LEVEL_THRESHOLDS = [
-  { level: 10, minXp: 23000 },
-  { level: 9, minXp: 16000 },
-  { level: 8, minXp: 11000 },
-  { level: 7, minXp: 7400 },
-  { level: 6, minXp: 4800 },
-  { level: 5, minXp: 3000 },
-  { level: 4, minXp: 1800 },
-  { level: 3, minXp: 1000 },
-  { level: 2, minXp: 500 },
-  { level: 1, minXp: 200 },
-];
-
-function calculateLevelFromXp(xp: number): number {
-  for (const t of LEVEL_THRESHOLDS) {
-    if (xp >= t.minXp) return t.level;
+function sanitizeImageUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/^(https?:\/\/|\/uploads\/)/i.test(trimmed)) {
+    return trimmed;
   }
-  return 0;
+  throw new BadRequestException(
+    'URL d’image invalide (seuls http://, https:// ou /uploads/ sont autorisés).',
+  );
 }
 
 function sanitizeText(value?: string | null): string {
@@ -138,7 +133,7 @@ export class UserQuizService {
       data: {
         title: cleanTitle,
         description: cleanDesc,
-        imageUrl: dto.imageUrl?.trim() || null,
+        imageUrl: sanitizeImageUrl(dto.imageUrl),
         category: cleanCategory,
         visibility,
         isPublic,
@@ -614,10 +609,16 @@ export class UserQuizService {
           ? dto.isPublic
           : undefined;
 
+    const cleanTitleUpdate =
+      dto.title !== undefined ? sanitizeText(dto.title) : undefined;
+    if (cleanTitleUpdate !== undefined && !cleanTitleUpdate) {
+      throw new BadRequestException('Le titre du deck ne peut pas être vide.');
+    }
+
     return this.prisma.userQuizSet.update({
       where: { id: setId },
       data: {
-        ...(dto.title !== undefined ? { title: sanitizeText(dto.title) } : {}),
+        ...(cleanTitleUpdate !== undefined ? { title: cleanTitleUpdate } : {}),
         ...(dto.description !== undefined
           ? {
               description: dto.description
@@ -626,7 +627,7 @@ export class UserQuizService {
             }
           : {}),
         ...(dto.imageUrl !== undefined
-          ? { imageUrl: dto.imageUrl?.trim() || null }
+          ? { imageUrl: sanitizeImageUrl(dto.imageUrl) }
           : {}),
         ...(dto.category !== undefined
           ? { category: sanitizeText(dto.category) || 'culture_generale' }
@@ -862,6 +863,17 @@ export class UserQuizService {
       where: { id: setId },
     });
 
+    // Nettoyage des compteurs Redis associés au deck supprimé
+    await this.redisService
+      .del([
+        `ugc:deck_unique_players:${setId}`,
+        `ugc:deck_completed_count:${setId}`,
+        `ugc:deck_score_sum:${setId}`,
+        `ugc:deck_score_count:${setId}`,
+        `ugc:qualified_plays:${setId}`,
+      ])
+      .catch(() => {});
+
     return { success: true };
   }
 
@@ -877,7 +889,21 @@ export class UserQuizService {
   ) {
     const set = await this.prisma.userQuizSet.findUnique({
       where: { id: setId },
-      select: { id: true, title: true, authorId: true },
+      select: {
+        id: true,
+        title: true,
+        authorId: true,
+        questions: {
+          select: {
+            id: true,
+            gameType: true,
+            questionMg: true,
+            choices: true,
+            answerIndex: true,
+            isTrue: true,
+          },
+        },
+      },
     });
 
     if (!set) {
@@ -892,13 +918,29 @@ export class UserQuizService {
       );
     }
 
+    // Validation des statistiques transmises (protection contre les ratios aberrants)
+    const hasValidScore =
+      stats?.correctCount !== undefined &&
+      stats?.totalQuestions !== undefined &&
+      Number.isInteger(stats.correctCount) &&
+      Number.isInteger(stats.totalQuestions) &&
+      stats.totalQuestions > 0 &&
+      stats.correctCount >= 0 &&
+      stats.correctCount <= stats.totalQuestions;
+
+    const validQuestionsCount = Array.isArray(set.questions)
+      ? set.questions.filter((q) => validateUserQuestion(q).isValid).length
+      : MIN_QUESTIONS_FOR_PUBLICATION;
+    const isDeckEligibleForRewards =
+      validQuestionsCount >= MIN_QUESTIONS_FOR_PUBLICATION;
+
     const updated = await this.prisma.userQuizSet.update({
       where: { id: setId },
       data: { playsCount: { increment: 1 } },
       select: { id: true, playsCount: true },
     });
 
-    // Enregistrement des statistiques avancées dans Redis
+    // Enregistrement atomique des statistiques avancées dans Redis
     try {
       if (currentUserId) {
         await this.redisService.sAdd(
@@ -909,19 +951,11 @@ export class UserQuizService {
       if (stats?.completed) {
         await this.redisService.incr(`ugc:deck_completed_count:${setId}`);
       }
-      if (
-        stats?.correctCount !== undefined &&
-        stats?.totalQuestions &&
-        stats.totalQuestions > 0
-      ) {
-        const ratio = stats.correctCount / stats.totalQuestions;
-        const currentSum =
-          (await this.redisService.get<number>(
-            `ugc:deck_score_sum:${setId}`,
-          )) || 0;
-        await this.redisService.set(
+      if (hasValidScore) {
+        const ratio = stats!.correctCount! / stats!.totalQuestions!;
+        await this.redisService.incrByFloat(
           `ugc:deck_score_sum:${setId}`,
-          currentSum + ratio,
+          ratio,
         );
         await this.redisService.incr(`ugc:deck_score_count:${setId}`);
       }
@@ -929,93 +963,192 @@ export class UserQuizService {
       // Ignorer les erreurs de tracking Redis
     }
 
-    // Vérifier si le joueur a déjà joué à ce deck auparavant
-    const playedDeckKey = currentUserId
-      ? `ugc:user_played_decks:${currentUserId}`
-      : null;
-    const isAlreadyPlayed = playedDeckKey
-      ? await this.redisService.sIsMember(playedDeckKey, setId)
-      : false;
-
-    // Règle économique Kanto : Rejouer à un deck déjà joué n'attribue AUCUN XP au joueur
-    // et ne crédite aucune royalty au créateur
-    if (isAlreadyPlayed) {
+    // Un deck incomplet (< 5 questions valides) ne distribue aucune royalty ni XP
+    if (!isDeckEligibleForRewards) {
       return {
         ...updated,
-        isReplay: true,
+        isReplay: false,
         canEarnXp: false,
         xpAwarded: 0,
         royaltyGranted: false,
-        reason: 'ALREADY_PLAYED_NO_XP',
+        reason: 'DECK_INCOMPLETE_NO_REWARD',
       };
     }
 
-    // Premier jeu valide : enregistrement persistant dans le set des decks joués
+    // Vérification atomique du premier jeu dans Redis (sAdd retourne 0 si déjà présent)
+    const playedDeckKey = currentUserId
+      ? `ugc:user_played_decks:${currentUserId}`
+      : null;
     if (playedDeckKey) {
-      await this.redisService.sAdd(playedDeckKey, setId);
+      const addedCount = await this.redisService.sAdd(playedDeckKey, setId);
+      if (addedCount === 0) {
+        return {
+          ...updated,
+          isReplay: true,
+          canEarnXp: false,
+          xpAwarded: 0,
+          royaltyGranted: false,
+          reason: 'ALREADY_PLAYED_NO_XP',
+        };
+      }
     }
 
-    // Calcul et attribution des royalties économiques
+    // Clé de déduplication persistante PostgreSQL (résiste à un redémarrage ou éviction Redis)
+    const royaltySource = currentUserId
+      ? `ugc_play_royalty:${setId}:${currentUserId}`
+      : 'ugc_deck_play_royalty';
+
+    // Calcul atomique des royalties économiques
     const config = await this.getCoinsEconomyConfig();
     const xpReward = 50;
     let coinsReward = 0;
+    let royaltyGranted = false;
+    let authorLeaderboardPayload: null | {
+      totalXp: number;
+      level: number;
+      streakDays: number;
+      xpDelta: number;
+    } = null;
 
     const todayStr = new Date().toISOString().slice(0, 10);
     const dailyAuthorCoinsKey = `ugc:coins_earned:${set.authorId}:${todayStr}`;
-    const currentDailyCoins =
-      (await this.redisService.get<number>(dailyAuthorCoinsKey)) || 0;
-    const canEarnCoinToday = currentDailyCoins < (config.ugcDailyCoinsCap || 3);
+    const dailyCap = Math.max(0, config.ugcDailyCoinsCap ?? 3);
 
     const qualifiedPlaysKey = `ugc:qualified_plays:${setId}`;
     const qualifiedPlays =
-      ((await this.redisService.get<number>(qualifiedPlaysKey)) || 0) + 1;
-    await this.redisService.set(qualifiedPlaysKey, qualifiedPlays);
+      (await this.redisService.incr(qualifiedPlaysKey)) ?? 0;
 
     const playsPerCoin = Math.max(1, config.ugcPlaysPerCoin || 5);
-    if (qualifiedPlays % playsPerCoin === 0 && canEarnCoinToday) {
-      coinsReward = 1;
-      await this.redisService.set(
-        dailyAuthorCoinsKey,
-        currentDailyCoins + 1,
-        48 * 3600,
-      );
-    }
+    const hitCoinThreshold =
+      config.enabled &&
+      qualifiedPlays > 0 &&
+      qualifiedPlays % playsPerCoin === 0 &&
+      dailyCap > 0;
 
     try {
-      await this.prisma.$transaction(async (tx) => {
+      const txResult = await this.prisma.$transaction(async (tx) => {
+        // Double barrière persistante contre le replay après redémarrage Redis
+        if (currentUserId) {
+          const alreadyCredited = await tx.xpTransaction.findFirst({
+            where: { userId: set.authorId, source: royaltySource },
+            select: { id: true },
+          });
+          if (alreadyCredited) {
+            return { alreadyCredited: true as const };
+          }
+        }
+
+        // Réservation atomique du quota journalier de Vola uniquement si le palier est atteint
+        let reservedCoin = 0;
+        if (hitCoinThreshold) {
+          const nextDailyCount =
+            await this.redisService.incr(dailyAuthorCoinsKey);
+          if (nextDailyCount === 1) {
+            await this.redisService.expire(dailyAuthorCoinsKey, 48 * 3600);
+          }
+          if (nextDailyCount !== null && nextDailyCount <= dailyCap) {
+            reservedCoin = 1;
+          } else if (nextDailyCount !== null) {
+            await this.redisService.decr(dailyAuthorCoinsKey);
+          }
+        }
+
         const currentProgress = await tx.userProgress.findUnique({
           where: { userId: set.authorId },
         });
+        const previousLevel = currentProgress?.level ?? 0;
 
-        const newTotalXp = (currentProgress?.totalXp || 0) + xpReward;
-        const newLevel = calculateLevelFromXp(newTotalXp);
-        const newCoins = (currentProgress?.coins || 0) + coinsReward;
-
-        await tx.userProgress.upsert({
+        const upserted = await tx.userProgress.upsert({
           where: { userId: set.authorId },
           update: {
-            totalXp: newTotalXp,
-            level: newLevel,
-            coins: newCoins,
+            totalXp: { increment: xpReward },
+            ...(reservedCoin > 0 ? { coins: { increment: reservedCoin } } : {}),
           },
           create: {
             userId: set.authorId,
             totalXp: xpReward,
-            level: newLevel,
-            coins: coinsReward,
+            level: calculateLevelFromXp(xpReward),
+            coins: reservedCoin,
             streakDays: 0,
           },
         });
+
+        const newTotalXp = Math.ceil(
+          Number(
+            upserted?.totalXp ?? (currentProgress?.totalXp ?? 0) + xpReward,
+          ),
+        );
+        const newLevel = calculateLevelFromXp(newTotalXp);
+        const levelUpCoins = calculateLevelTransitionCoins(
+          previousLevel,
+          newLevel,
+          config,
+        );
+
+        if (upserted && (newLevel !== upserted.level || levelUpCoins > 0)) {
+          await tx.userProgress.update({
+            where: { userId: set.authorId },
+            data: {
+              level: newLevel,
+              ...(levelUpCoins > 0
+                ? { coins: { increment: levelUpCoins } }
+                : {}),
+            },
+          });
+        }
 
         await tx.xpTransaction.create({
           data: {
             userId: set.authorId,
             amount: xpReward,
-            source: 'ugc_deck_play_royalty',
+            source: royaltySource,
             description: `Partie qualifiée jouée par la communauté sur votre deck "${set.title}"`,
           },
         });
+
+        return {
+          alreadyCredited: false as const,
+          coinsReward: reservedCoin,
+          leaderboard: {
+            totalXp: newTotalXp,
+            level: newLevel,
+            streakDays: upserted?.streakDays ?? currentProgress?.streakDays ?? 0,
+            xpDelta: xpReward,
+          },
+        };
       });
+
+      if (txResult.alreadyCredited) {
+        return {
+          ...updated,
+          isReplay: true,
+          canEarnXp: false,
+          xpAwarded: 0,
+          royaltyGranted: false,
+          reason: 'ALREADY_PLAYED_NO_XP',
+        };
+      }
+
+      coinsReward = txResult.coinsReward;
+      royaltyGranted = true;
+      authorLeaderboardPayload = txResult.leaderboard;
+
+      if (authorLeaderboardPayload) {
+        const authorUser = await this.prisma.user.findUnique({
+          where: { id: set.authorId },
+          select: { name: true, image: true },
+        });
+        await this.redisService
+          .publish(REALTIME_CHANNELS.LEADERBOARD, {
+            userId: set.authorId,
+            ...authorLeaderboardPayload,
+            name: authorUser?.name || 'Utilisateur',
+            image: authorUser?.image || null,
+            source: royaltySource,
+            timestamp: Date.now(),
+          })
+          .catch(() => {});
+      }
 
       if (coinsReward > 0 && this.notificationsService) {
         const tpl = this.notificationCatalogService
@@ -1065,8 +1198,8 @@ export class UserQuizService {
       ...updated,
       isReplay: false,
       canEarnXp: true,
-      royaltyGranted: true,
-      xpAwarded: xpReward,
+      royaltyGranted,
+      xpAwarded: royaltyGranted ? xpReward : 0,
       coinsAwarded: coinsReward,
     };
   }

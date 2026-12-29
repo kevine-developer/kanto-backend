@@ -1,3 +1,11 @@
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+
 export enum DailyChallengeType {
   QUIZ = 'QUIZ',
   TRUE_FALSE = 'TRUE_FALSE',
@@ -42,9 +50,24 @@ export interface DailyChallengePublicDto {
 }
 
 export class SubmitDailyAnswerDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
   questionId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
   userAnswer!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
   timezone?: string;
 }
 

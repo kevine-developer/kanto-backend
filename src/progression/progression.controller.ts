@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ProgressionService } from './progression.service.js';
@@ -84,9 +85,13 @@ export class ProgressionController {
    */
   @Post('daily-login')
   @UseGuards(AuthGuard)
-  async recordDailyLogin(@Session() session: UserSession) {
+  async recordDailyLogin(
+    @Session() session: UserSession,
+    @Query('tz') tz?: string,
+  ) {
     const result = await this.progressionService.recordDailyLogin(
       session.user.id,
+      tz,
     );
     return { success: true, ...result };
   }

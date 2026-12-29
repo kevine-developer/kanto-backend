@@ -1,7 +1,14 @@
 import { KANTO_COLORS, escapeHtml } from './common.js';
 import { renderEmailLayout } from './email-layout.js';
-import { renderButton, renderMetadataTable } from './components.js';
+import {
+  renderButton,
+  renderMetadataTable,
+  renderNotice,
+} from './components.js';
 import type { EmailRenderOutput } from './templates.js';
+
+const H1_STYLE = `font-size: 20px; font-weight: 700; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 14px 0; line-height: 27px; letter-spacing: -0.35px;`;
+const P_BODY_STYLE = `font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 16px 0;`;
 
 function formatDateFr(date: Date): string {
   try {
@@ -63,18 +70,18 @@ https://app-kanto.gastsar.fr`.trim();
     { label: 'Statut du compte', value: 'Membre VIP Privilège' },
     {
       label: 'Publicités AdMob',
-      value: 'Désactivées (Expérience fluide sans pub)',
+      value: 'Désactivées (lecture sans interruption)',
     },
     { label: 'Durée de validité', value: expiryLabel },
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre statut VIP est actif
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      ${greetingHtml} votre compte bénéficie désormais du statut <strong>VIP</strong> sur <strong>Kanto MG</strong> : lecture sans publicité et accès fluide.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} votre compte bénéficie désormais du statut <strong>VIP</strong> sur <strong>Kanto MG</strong> : lecture sans publicité et expérience fluide.
     </p>
 
     ${renderMetadataTable(metadataRows)}
@@ -83,7 +90,7 @@ https://app-kanto.gastsar.fr`.trim();
       text: 'Ouvrir Kanto MG',
       url: 'https://app-kanto.gastsar.fr',
       variant: 'primary',
-      margin: '20px 0 0 0',
+      margin: '22px 0 0 0',
     })}
   `;
 
@@ -91,7 +98,7 @@ https://app-kanto.gastsar.fr`.trim();
     title: subject,
     preheader:
       'Votre statut VIP est activé sur Kanto MG — Lecture sans publicité',
-    headerBadge: { label: 'Statut VIP', variant: 'neutral' },
+    headerBadge: { label: 'Statut VIP', variant: 'ambre' },
     contentHtml,
   });
 
@@ -138,11 +145,11 @@ https://app-kanto.gastsar.fr`.trim();
   ];
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Prolongation de votre statut VIP
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml} votre accès VIP sur <strong>Kanto MG</strong> a été prolongé de <strong>${data.addedDays} jours</strong>.
     </p>
 
@@ -152,14 +159,14 @@ https://app-kanto.gastsar.fr`.trim();
       text: 'Accéder à Kanto MG',
       url: 'https://app-kanto.gastsar.fr',
       variant: 'primary',
-      margin: '20px 0 0 0',
+      margin: '22px 0 0 0',
     })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: `Votre statut VIP est prolongé jusqu'au ${newDateLabel}`,
-    headerBadge: { label: 'VIP prolongé', variant: 'neutral' },
+    headerBadge: { label: 'VIP prolongé', variant: 'ambre' },
     contentHtml,
   });
 
@@ -201,26 +208,39 @@ Kanto MG — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre statut VIP expire le ${expiryDateLabel}
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      ${greetingHtml} votre avantage VIP sur <strong>Kanto MG</strong> arrive à échéance dans environ ${data.daysRemaining} jours. Votre compte, vos données et votre progression restent intacts ; les emplacements publicitaires standards seront simplement réactivés à cette date.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} votre avantage VIP sur <strong>Kanto MG</strong> arrive à échéance dans environ <strong>${data.daysRemaining} jours</strong>.
     </p>
+
+    ${renderMetadataTable([
+      { label: 'Échéance prévue', value: expiryDateLabel },
+      { label: 'Temps restant', value: `${data.daysRemaining} jours` },
+      { label: 'Vos données', value: 'Intégralement conservées' },
+    ])}
+
+    ${renderNotice({
+      title: 'Passage en formule standard',
+      content:
+        'Votre progression, vos favoris et vos contributions restent intacts ; seuls les emplacements publicitaires standards seront réactivés.',
+      variant: 'warning',
+    })}
 
     ${renderButton({
       text: 'Ouvrir Kanto MG',
       url: 'https://app-kanto.gastsar.fr',
       variant: 'outline',
-      margin: '4px 0 0 0',
+      margin: '20px 0 0 0',
     })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: `Votre avantage VIP expire le ${expiryDateLabel}`,
-    headerBadge: { label: 'Échéance VIP', variant: 'neutral' },
+    headerBadge: { label: 'Échéance VIP', variant: 'ambre' },
     contentHtml,
   });
 
@@ -257,19 +277,24 @@ Kanto MG — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre avantage VIP est terminé
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      ${greetingHtml} votre compte fonctionne désormais en formule standard. Votre progression, vos badges et vos contributions restent intégralement conservés.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} votre compte fonctionne désormais en formule standard. Votre progression, vos favoris et vos contributions restent intégralement conservés.
     </p>
+
+    ${renderMetadataTable([
+      { label: 'Nouveau statut', value: 'Compte standard' },
+      { label: 'Accès aux contenus', value: 'Patrimoine culturel complet' },
+    ])}
 
     ${renderButton({
       text: 'Continuer sur Kanto MG',
       url: 'https://app-kanto.gastsar.fr',
       variant: 'outline',
-      margin: '4px 0 0 0',
+      margin: '20px 0 0 0',
     })}
   `;
 
@@ -323,11 +348,11 @@ Pour toute question ou contestation, vous pouvez contacter notre équipe à cont
 L'équipe Kanto MG`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Suspension de votre compte Kanto MG
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
       ${greetingHtml} une mesure administrative de suspension a été appliquée à votre compte pour non-respect des conditions d'utilisation.
     </p>
 
@@ -336,9 +361,11 @@ L'équipe Kanto MG`.trim();
       { label: 'Échéance', value: expiryLabel },
     ])}
 
-    <p style="font-size: 13px; line-height: 20px; color: ${KANTO_COLORS.textMuted}; margin: 18px 0 0 0;">
-      Pour toute précision ou contestation, écrivez à <a href="mailto:contact@gastsar.fr" style="color: ${KANTO_COLORS.tanimbary}; text-decoration: underline;">contact@gastsar.fr</a>.
-    </p>
+    ${renderNotice({
+      title: 'Contestation ou question',
+      content: `Pendant cette période, vos sessions sont révoquées. Vous pouvez contacter notre équipe à <a class="k-link" href="mailto:contact@gastsar.fr" style="color: ${KANTO_COLORS.tanimbary}; font-weight: 600; text-decoration: underline;">contact@gastsar.fr</a>.`,
+      variant: 'security',
+    })}
   `;
 
   const html = renderEmailLayout({
@@ -381,26 +408,26 @@ Kanto MG — Lova, Kolontsaina & Tantara Malagasy
 https://app-kanto.gastsar.fr`.trim();
 
   const contentHtml = `
-    <h1 style="font-size: 18px; font-weight: 600; color: ${KANTO_COLORS.textPrimary}; margin: 0 0 12px 0; line-height: 25px;">
+    <h1 class="k-text-primary" style="${H1_STYLE}">
       Votre compte est de nouveau actif
     </h1>
 
-    <p style="font-size: 14px; line-height: 22px; color: ${KANTO_COLORS.textSecondary}; margin: 0 0 18px 0;">
-      ${greetingHtml} la suspension appliquée à votre compte Kanto MG a été levée. Vous pouvez vous reconnecter normalement.
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml} la suspension appliquée à votre compte <strong>Kanto MG</strong> a été levée. Vous pouvez vous reconnecter normalement.
     </p>
 
     ${renderButton({
       text: 'Se connecter à Kanto MG',
       url: 'https://app-kanto.gastsar.fr',
       variant: 'primary',
-      margin: '4px 0 0 0',
+      margin: '8px 0 0 0',
     })}
   `;
 
   const html = renderEmailLayout({
     title: subject,
     preheader: 'Votre compte Kanto MG est de nouveau accessible',
-    headerBadge: { label: 'Compte réactivé', variant: 'neutral' },
+    headerBadge: { label: 'Compte réactivé', variant: 'tanimbary' },
     contentHtml,
   });
 

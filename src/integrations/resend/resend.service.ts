@@ -23,6 +23,9 @@ import {
   buildVipExpiredEmail,
   buildUserBannedEmail,
   buildUserUnbannedEmail,
+  escapeHtml,
+  renderButton,
+  renderEmailLayout,
   removeNativeEmojis,
 } from './templates/index.js';
 
@@ -664,13 +667,32 @@ export class ResendService {
     }
 
     try {
-      // Re-rendu ou renvoi générique basé sur le type et sujet
+      const safeSubject = escapeHtml(log.subject);
+      const retryHtml = renderEmailLayout({
+        title: log.subject,
+        preheader: `Relance de votre notification Kanto MG : ${log.subject}`,
+        headerBadge: { label: 'Relance', variant: 'neutral' },
+        contentHtml: `
+          <h1 class="k-text-primary" style="font-size: 20px; font-weight: 700; color: #181816; margin: 0 0 14px 0; line-height: 27px; letter-spacing: -0.35px;">
+            Relance de votre message Kanto MG
+          </h1>
+          <p class="k-text-secondary" style="font-size: 14px; line-height: 22px; color: #5A5954; margin: 0 0 18px 0;">
+            Ce message correspond à une relance administrative de votre notification : <strong>${safeSubject}</strong>.
+          </p>
+          ${renderButton({
+            text: "Ouvrir l'application Kanto",
+            url: 'https://app-kanto.gastsar.fr',
+            variant: 'primary',
+            margin: '0',
+          })}
+        `,
+      });
       const response = await this.client.emails.send({
         from: log.from || this.defaultFrom,
         to: [log.recipient],
         subject: log.subject,
-        html: `<p>Relance administrative de votre message Kanto : ${log.subject}</p>`,
-        text: `Relance administrative de votre message Kanto : ${log.subject}`,
+        html: retryHtml,
+        text: `Relance administrative de votre message Kanto MG : ${log.subject}\n\nhttps://app-kanto.gastsar.fr`,
       });
 
       if (response.error) {
