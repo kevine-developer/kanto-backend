@@ -98,7 +98,7 @@ describe('LeaderboardService', () => {
 
       // Vérifier la mise en cache Redis (60s)
       expect(redisMock.set).toHaveBeenCalledWith(
-        expect.stringContaining('leaderboard:cache:v2:alltime:10:0:all'),
+        expect.stringContaining('leaderboard:cache:v3:alltime:10:0:all'),
         expect.objectContaining({ totalPlayers: 3 }),
         60,
       );
@@ -107,6 +107,7 @@ describe('LeaderboardService', () => {
           where: expect.objectContaining({
             user: {
               role: { not: 'ADMIN' },
+              showInLeaderboard: true,
               OR: [{ banned: null }, { banned: false }],
             },
           }),
@@ -333,6 +334,47 @@ describe('LeaderboardService', () => {
 
       expect(prismaMock.userProgress.create).not.toHaveBeenCalled();
       expect(result.currentUserRank).toBeNull();
+    });
+
+    it('masque le joueur du classement et sa série selon ses réglages de confidentialité', async () => {
+      prismaMock.userProgress.findMany.mockResolvedValueOnce([
+        {
+          userId: 'user-hidden-streak',
+          totalXp: 1200,
+          level: 3,
+          streakDays: 15,
+          updatedAt: new Date(),
+          user: {
+            id: 'user-hidden-streak',
+            name: 'Discret',
+            image: null,
+            showStreakPublicly: false,
+          },
+        },
+      ]);
+      prismaMock.userProgress.count.mockResolvedValueOnce(1);
+      prismaMock.userProgress.findUnique.mockResolvedValueOnce({
+        userId: 'user-optout',
+        totalXp: 2500,
+        level: 4,
+        streakDays: 9,
+        updatedAt: new Date(),
+        user: {
+          id: 'user-optout',
+          name: 'OptOut',
+          image: null,
+          role: 'USER',
+          showInLeaderboard: false,
+          showStreakPublicly: true,
+        },
+      });
+
+      const res = await service.getLeaderboard('user-optout', {
+        period: 'alltime',
+      });
+
+      expect(res.entries[0].streakDays).toBe(0);
+      expect(res.currentUserRank).toBeNull();
     });
 
     it('accepte level = 0 dans LeaderboardQueryDto pour les utilisateurs débutants', async () => {

@@ -10,6 +10,11 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  buildLeaderboardUserWhere,
+  buildPublicMemberUserWhere,
+  formatMaskedName,
+} from '../common/utils/user-visibility.util.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
@@ -57,28 +62,6 @@ export class EventsService {
     @Optional()
     private readonly notificationCatalogService?: NotificationCatalogService,
   ) {}
-
-  /**
-   * Masque l'identité pour respecter la vie privée (RGPD).
-   */
-  private formatMaskedName(
-    name?: string | null,
-    username?: string | null,
-  ): string {
-    if (username && username.trim()) {
-      const u = username.trim().replace(/^@/, '');
-      if (u.length <= 3) return `@${u}`;
-      return `@${u.slice(0, 3)}***`;
-    }
-    if (name && name.trim()) {
-      const parts = name.trim().split(/\s+/);
-      if (parts.length === 1) return parts[0];
-      const firstName = parts[0];
-      const lastInitial = parts[parts.length - 1].charAt(0).toUpperCase();
-      return `${firstName} ${lastInitial}.`;
-    }
-    return 'Membre Kanto';
-  }
 
   /**
    * Génère un slug URL convivial et unique à partir du titre.
@@ -1518,10 +1501,7 @@ export class EventsService {
     const entries = await this.prisma.eventLeaderboardEntry.findMany({
       where: {
         eventId,
-        user: {
-          role: { not: 'ADMIN' },
-          OR: [{ banned: null }, { banned: false }],
-        },
+        user: buildLeaderboardUserWhere(),
       },
       include: {
         user: {
@@ -1544,7 +1524,7 @@ export class EventsService {
     return entries.map((entry, index) => ({
       rank: index + 1,
       userId: entry.userId,
-      userName: this.formatMaskedName(entry.user?.name, entry.user?.username),
+      userName: formatMaskedName(entry.user?.name, entry.user?.username),
       userAvatar: entry.user?.image || null,
       score: entry.score,
       completedAt: entry.completedAt,
@@ -2131,10 +2111,7 @@ export class EventsService {
     const leaderboard = await this.prisma.eventLeaderboardEntry.findMany({
       where: {
         eventId,
-        user: {
-          role: { not: 'ADMIN' },
-          OR: [{ banned: null }, { banned: false }],
-        },
+        user: buildPublicMemberUserWhere(),
       },
       orderBy: [
         { score: 'desc' },

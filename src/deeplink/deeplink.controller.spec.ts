@@ -206,6 +206,7 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             role: { not: 'ADMIN' },
+            isProfileDiscoverable: true,
           }),
         }),
       );

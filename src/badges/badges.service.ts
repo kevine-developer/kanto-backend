@@ -31,9 +31,13 @@ export class BadgesService {
     if (excludeAdmin) {
       const targetUser = await this.prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, isProfileDiscoverable: true },
       });
-      if (!targetUser || targetUser.role === 'ADMIN') {
+      if (
+        !targetUser ||
+        targetUser.role === 'ADMIN' ||
+        targetUser.isProfileDiscoverable === false
+      ) {
         throw new NotFoundException('Utilisateur non trouvé');
       }
     }

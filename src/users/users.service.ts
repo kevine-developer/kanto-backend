@@ -15,8 +15,16 @@ import { ResendService } from '../integrations/resend/resend.service.js';
 import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { UpdateLanguagePreferencesDto } from './dto/update-language-preferences.dto.js';
+import { UpdatePrivacySettingsDto } from './dto/update-privacy-settings.dto.js';
 import { DeleteAccountDto } from './dto/delete-account.dto.js';
 import { LocksService } from '../locks/locks.service.js';
+import { RedisService } from '../redis/redis.service.js';
+import { CACHE_KEYS } from '../common/constants/cache.constant.js';
+import {
+  buildLeaderboardUserWhere,
+  formatPublicHandle,
+  getVisibleStreakDays,
+} from '../common/utils/user-visibility.util.js';
 import {
   type AppUiLanguageConfigDto,
   formatAppUiLanguageConfig,
@@ -39,6 +47,8 @@ export class UsersService {
     private readonly eventNotificationService?: EventNotificationService,
     @Optional()
     private readonly locksService?: LocksService,
+    @Optional()
+    private readonly redisService?: RedisService,
   ) {}
 
   async getMyStats(userId: string) {
@@ -165,6 +175,10 @@ export class UsersService {
           role: true,
           tier: true,
           createdAt: true,
+          showInLeaderboard: true,
+          isProfileDiscoverable: true,
+          allowFriendRequests: true,
+          showStreakPublicly: true,
         },
       }),
       this.prisma.userProgress.findUnique({
@@ -252,17 +266,19 @@ export class UsersService {
 
     const totalXp = Math.ceil(Number(progress?.totalXp || 0));
 
-    // Calcul du rang mondial all-time (hors comptes administrateurs et bannis)
-    const rank =
-      (await this.prisma.userProgress.count({
-        where: {
-          totalXp: { gt: totalXp },
-          user: {
-            role: { not: 'ADMIN' },
-            OR: [{ banned: null }, { banned: false }],
-          },
-        },
-      })) + 1;
+    const isOwner = Boolean(currentUserId && currentUserId === targetUserId);
+
+    // Calcul du rang mondial all-time (hors comptes administrateurs, bannis et masqués du classement)
+    const rawRank =
+      user.showInLeaderboard === false
+        ? null
+        : (await this.prisma.userProgress.count({
+            where: {
+              totalXp: { gt: totalXp },
+              user: buildLeaderboardUserWhere(),
+            },
+          })) + 1;
+    const rank = rawRank;
 
     // Statut d'amitié & encouragement si currentUserId est fourni
     let friendshipStatus:
@@ -355,12 +371,26 @@ export class UsersService {
       };
     }
 
+    // Confidentialité : si le profil n'est pas découvrable, seuls le propriétaire et ses amis acceptés peuvent le voir
+    if (
+      !isOwner &&
+      user.isProfileDiscoverable === false &&
+      friendshipStatus !== 'FRIENDS'
+    ) {
+      throw new NotFoundException('Ce profil est privé.');
+    }
+
+    const visibleStreakDays = getVisibleStreakDays(
+      progress?.streakDays,
+      user.showStreakPublicly,
+      isOwner,
+    );
+
     return {
       user: {
         id: user.id,
         name: user.name,
-        username:
-          user.username || `@${user.name.toLowerCase().replace(/\s+/g, '_')}`,
+        username: formatPublicHandle(user.name, user.username),
         image: user.image,
         tier: user.tier,
         createdAt: user.createdAt,
@@ -368,7 +398,7 @@ export class UsersService {
       stats: {
         level: progress?.level || 1,
         totalXp,
-        streakDays: progress?.streakDays || 0,
+        streakDays: visibleStreakDays,
         rank,
         contributionsCount,
         gamesPlayed,
@@ -511,6 +541,84 @@ export class UsersService {
       defaultUiLocale: config.defaultUiLocale,
       preferredContentLanguages,
       primaryContentLanguage: preferredContentLanguages[0],
+    };
+  }
+
+  /**
+   * Récupère les réglages de confidentialité et visibilité de l'utilisateur connecté.
+   */
+  async getMyPrivacySettings(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        showInLeaderboard: true,
+        isProfileDiscoverable: true,
+        allowFriendRequests: true,
+        showStreakPublicly: true,
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Utilisateur non trouvé');
+    }
+
+    return {
+      showInLeaderboard: user.showInLeaderboard !== false,
+      isProfileDiscoverable: user.isProfileDiscoverable !== false,
+      allowFriendRequests: user.allowFriendRequests !== false,
+      showStreakPublicly: user.showStreakPublicly !== false,
+    };
+  }
+
+  /**
+   * Met à jour les réglages de confidentialité et invalide le cache classement si impacté.
+   */
+  async updateMyPrivacySettings(
+    userId: string,
+    dto: UpdatePrivacySettingsDto,
+  ) {
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.showInLeaderboard !== undefined && {
+          showInLeaderboard: dto.showInLeaderboard,
+        }),
+        ...(dto.isProfileDiscoverable !== undefined && {
+          isProfileDiscoverable: dto.isProfileDiscoverable,
+        }),
+        ...(dto.allowFriendRequests !== undefined && {
+          allowFriendRequests: dto.allowFriendRequests,
+        }),
+        ...(dto.showStreakPublicly !== undefined && {
+          showStreakPublicly: dto.showStreakPublicly,
+        }),
+      },
+      select: {
+        showInLeaderboard: true,
+        isProfileDiscoverable: true,
+        allowFriendRequests: true,
+        showStreakPublicly: true,
+      },
+    });
+
+    // Invalidation immédiate du cache Redis du classement si un réglage d'affichage public change
+    if (
+      this.redisService &&
+      (dto.showInLeaderboard !== undefined ||
+        dto.showStreakPublicly !== undefined)
+    ) {
+      await this.redisService
+        .delByPattern(CACHE_KEYS.LEADERBOARD_PATTERN)
+        .catch(() => {});
+    }
+
+    return {
+      success: true,
+      showInLeaderboard: updated.showInLeaderboard !== false,
+      isProfileDiscoverable: updated.isProfileDiscoverable !== false,
+      allowFriendRequests: updated.allowFriendRequests !== false,
+      showStreakPublicly: updated.showStreakPublicly !== false,
     };
   }
 

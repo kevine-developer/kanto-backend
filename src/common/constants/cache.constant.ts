@@ -85,9 +85,14 @@ export const CACHE_KEYS = {
   FOMBA_PATTERN: 'kanto:fomba:*',
   FOMBA_LIST_PREFIX: 'kanto:fomba:list:',
   FOMBA_DETAIL_PREFIX: 'kanto:fomba:detail:',
+
+  // Classement joueurs (préfixe versionné conservé pour invalidation immédiate)
+  LEADERBOARD_PATTERN: 'leaderboard:cache:*',
+  LEADERBOARD_PREFIX: 'leaderboard:cache:v3:',
 } as const;
 
 export const CACHE_TTL = {
+  LEADERBOARD: 60, // 1 minute pour absorber les pics sans figer le classement
   SHORT: 60 * 5, // 5 minutes
   MEDIUM: 60 * 30, // 30 minutes
   LONG: 60 * 60 * 24, // 24 heures

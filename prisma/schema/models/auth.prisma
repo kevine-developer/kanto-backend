@@ -24,6 +24,10 @@ model User {
   suspendedUntil      DateTime?        // Date de fin de suspension temporaire
   uiLocale            String?          @default("fr") // Langue de l'interface préférée ('fr' | 'mg')
   preferredContentLanguages String[]   @default(["mg", "fr"]) // Langues préférées de consultation des contenus (indépendant de l'UI)
+  showInLeaderboard   Boolean          @default(true) // Confidentialité : apparaître dans les classements publics
+  isProfileDiscoverable Boolean        @default(true) // Confidentialité : profil visible dans la recherche et liens publics
+  allowFriendRequests Boolean          @default(true) // Confidentialité : autoriser les demandes d'ami
+  showStreakPublicly  Boolean          @default(true) // Confidentialité : afficher la série quotidienne publiquement
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
@@ -91,6 +95,8 @@ model User {
 
   @@index([tier, tierExpiresAt])
   @@index([status, deletionScheduledAt])
+  @@index([showInLeaderboard])
+  @@index([isProfileDiscoverable])
   @@map("users")
 }
 

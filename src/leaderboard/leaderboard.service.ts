@@ -2,6 +2,11 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { REALTIME_CHANNELS } from '../realtime/realtime.constants.js';
+import { CACHE_KEYS, CACHE_TTL } from '../common/constants/cache.constant.js';
+import {
+  buildLeaderboardUserWhere,
+  getVisibleStreakDays,
+} from '../common/utils/user-visibility.util.js';
 import {
   LeaderboardQueryDto,
   LeaderboardPeriod,
@@ -35,8 +40,8 @@ interface CachedLeaderboardSlice {
   periodStart?: string;
 }
 
-const LEADERBOARD_CACHE_TTL = 60; // 60 secondes de TTL pour soulager la base sous fort trafic
-const LEADERBOARD_CACHE_PREFIX = 'leaderboard:cache:v2:';
+const LEADERBOARD_CACHE_TTL = CACHE_TTL.LEADERBOARD;
+const LEADERBOARD_CACHE_PREFIX = CACHE_KEYS.LEADERBOARD_PREFIX;
 
 @Injectable()
 export class LeaderboardService implements OnModuleInit {
@@ -73,7 +78,7 @@ export class LeaderboardService implements OnModuleInit {
    * Invalide toutes les clés de cache de classement dans Redis.
    */
   async invalidateCache(): Promise<void> {
-    await this.redisService.delByPattern('leaderboard:cache:*');
+    await this.redisService.delByPattern(CACHE_KEYS.LEADERBOARD_PATTERN);
   }
 
   /**
@@ -184,7 +189,14 @@ export class LeaderboardService implements OnModuleInit {
           skip: offset,
           include: {
             // Confidentialité stricte : exclusion totale de l'email, pushToken, hash ou secrets
-            user: { select: { id: true, name: true, image: true } },
+            user: {
+              select: {
+                id: true,
+                name: true,
+                image: true,
+                showStreakPublicly: true,
+              },
+            },
           },
         }),
         this.prisma.userProgress.count({ where }),
@@ -211,7 +223,10 @@ export class LeaderboardService implements OnModuleInit {
           image: item.user?.image || null,
           totalXP,
           level: item.level,
-          streakDays: item.streakDays,
+          streakDays: getVisibleStreakDays(
+            item.streakDays,
+            item.user?.showStreakPublicly,
+          ),
           pointsToNextRank,
         };
       });
@@ -310,7 +325,12 @@ export class LeaderboardService implements OnModuleInit {
           this.prisma.user.findMany({
             where: { id: { in: userIds } },
             // Confidentialité stricte : projection minimale
-            select: { id: true, name: true, image: true },
+            select: {
+              id: true,
+              name: true,
+              image: true,
+              showStreakPublicly: true,
+            },
           }),
         ]);
 
@@ -339,7 +359,10 @@ export class LeaderboardService implements OnModuleInit {
             image: user?.image || null,
             totalXP,
             level: prog?.level ?? 1,
-            streakDays: prog?.streakDays ?? 0,
+            streakDays: getVisibleStreakDays(
+              prog?.streakDays,
+              user?.showStreakPublicly,
+            ),
             pointsToNextRank,
           };
         });
@@ -394,12 +417,27 @@ export class LeaderboardService implements OnModuleInit {
     const myProgress = await this.prisma.userProgress.findUnique({
       where: { userId: currentUserId },
       include: {
-        // Confidentialité stricte : projection minimale (role vérifié en interne uniquement)
-        user: { select: { id: true, name: true, image: true, role: true } },
+        // Confidentialité stricte : projection minimale (role et confidentialité vérifiés en interne uniquement)
+        user: {
+          select: {
+            id: true,
+            name: true,
+            image: true,
+            role: true,
+            showInLeaderboard: true,
+            showStreakPublicly: true,
+          },
+        },
       },
     });
 
-    if (!myProgress || myProgress.user?.role === 'ADMIN') return null;
+    if (
+      !myProgress ||
+      myProgress.user?.role === 'ADMIN' ||
+      myProgress.user?.showInLeaderboard === false
+    ) {
+      return null;
+    }
 
     if (level !== undefined && level !== null && myProgress.level !== level) {
       return null;
@@ -498,15 +536,30 @@ export class LeaderboardService implements OnModuleInit {
 
     const myXpInPeriod = Math.ceil(Number(myAgg._sum.amount) || 0);
 
-    // Récupérer le profil et progression (role vérifié en interne uniquement)
+    // Récupérer le profil et progression (role et confidentialité vérifiés en interne uniquement)
     const myProgress = await this.prisma.userProgress.findUnique({
       where: { userId: currentUserId },
       include: {
-        user: { select: { id: true, name: true, image: true, role: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            image: true,
+            role: true,
+            showInLeaderboard: true,
+            showStreakPublicly: true,
+          },
+        },
       },
     });
 
-    if (!myProgress || myProgress.user?.role === 'ADMIN') return null;
+    if (
+      !myProgress ||
+      myProgress.user?.role === 'ADMIN' ||
+      myProgress.user?.showInLeaderboard === false
+    ) {
+      return null;
+    }
 
     // Décompte des utilisateurs joueurs ayant un score supérieur dans la période
     const betterUsers = await this.prisma.xpTransaction.groupBy({
@@ -605,10 +658,7 @@ export class LeaderboardService implements OnModuleInit {
 
   private buildNotBannedWhere() {
     return {
-      user: {
-        role: { not: 'ADMIN' as const },
-        OR: [{ banned: null }, { banned: false }],
-      },
+      user: buildLeaderboardUserWhere(),
     };
   }
 }
