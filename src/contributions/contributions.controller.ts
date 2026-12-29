@@ -116,6 +116,7 @@ export class ContributionsController {
 
   /** GET /contributions/community?category=KABARY&region=...&dialectName=...&limit=50 */
   @Get('community')
+  @UseGuards(AuthGuard)
   @OptionalAuth()
   findCommunity(
     @Query('category') category?: string,
@@ -194,6 +195,7 @@ export class ContributionsController {
 
   /** GET /contributions/:id — Détail d'une contribution */
   @Get(':id')
+  @UseGuards(AuthGuard)
   @OptionalAuth()
   findOne(@Param('id') id: string, @Session() session?: UserSession) {
     const role = session?.user?.role
@@ -282,8 +284,15 @@ export class ContributionsController {
 
   /** GET /contributions/:id/comments — Récupérer les commentaires */
   @Get(':id/comments')
-  getComments(@Param('id') id: string) {
-    return this.contributionsService.getComments(id);
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
+  getComments(@Param('id') id: string, @Session() session?: UserSession) {
+    const role = session?.user?.role
+      ? Array.isArray(session.user.role)
+        ? session.user.role[0]
+        : session.user.role
+      : undefined;
+    return this.contributionsService.getComments(id, session?.user?.id, role);
   }
 
   /** POST /contributions/:id/comments — Ajouter un commentaire (user ou owner) */

@@ -165,73 +165,92 @@ describe('ContributionsService - Deadlines & Permissions', () => {
     });
   });
 
-  describe('remove() - Règle de verrouillage des soumissions (aucun délai de dépassement)', () => {
-    it('doit refuser la suppression avec CONTRIBUTION_PENDING_REVIEW_LOCKED si soumise pour vérification', async () => {
+  describe('remove() - Suppression définitive (Auteur sur non-publiée / Admin sur tout)', () => {
+    it('doit autoriser l auteur à supprimer définitivement sa contribution en PENDING_REVIEW', async () => {
       const mockContrib = {
         id: 'c1',
         userId: 'u1',
         status: 'PENDING_REVIEW',
-        createdAt: new Date(),
+        officialItemId: null,
       };
       prismaMock.contribution.findUnique.mockResolvedValue(mockContrib as any);
-
-      await expect(service.remove('c1', 'u1', 'USER')).rejects.toThrow(
-        BadRequestException,
-      );
-
-      try {
-        await service.remove('c1', 'u1', 'USER');
-      } catch (err: any) {
-        expect(err.getResponse()).toMatchObject({
-          statusCode: 400,
-          error: 'CONTRIBUTION_PENDING_REVIEW_LOCKED',
-        });
-      }
-    });
-
-    it('doit autoriser l archivage par l auteur d une contribution en CHANGES_REQUESTED sans limite de temps', async () => {
-      const oldDate = new Date(Date.now() - 300 * 60 * 60 * 1000); // 300h passées (aucun délai de dépassement)
-      const mockContrib = {
-        id: 'c1',
-        userId: 'u1',
-        status: 'CHANGES_REQUESTED',
-        createdAt: oldDate,
-      };
-      prismaMock.contribution.findUnique.mockResolvedValue(mockContrib as any);
-      prismaMock.contribution.update.mockResolvedValue({
-        ...mockContrib,
-        status: 'ARCHIVED',
-      } as any);
+      prismaMock.contribution.delete.mockResolvedValue(mockContrib as any);
 
       const result = await service.remove('c1', 'u1', 'USER');
 
       expect(result.success).toBe(true);
-      expect(prismaMock.contribution.update).toHaveBeenCalledWith({
+      expect(result.deleted).toBe(true);
+      expect(prismaMock.contribution.delete).toHaveBeenCalledWith({
         where: { id: 'c1' },
-        data: { status: 'ARCHIVED' },
       });
     });
 
-    it('doit autoriser un ADMIN à archiver même si la contribution est en PENDING_REVIEW', async () => {
-      const oldDate = new Date(Date.now() - 72 * 60 * 60 * 1000); // Il y a 3 jours
-      const mockContrib = {
-        id: 'c1',
+    it('doit autoriser l auteur à supprimer définitivement une contribution en CHANGES_REQUESTED ou REJECTED', async () => {
+      for (const status of ['CHANGES_REQUESTED', 'REJECTED']) {
+        const mockContrib = {
+          id: `c-${status.toLowerCase()}`,
+          userId: 'u1',
+          status,
+          officialItemId: null,
+        };
+        prismaMock.contribution.findUnique.mockResolvedValue(mockContrib as any);
+        prismaMock.contribution.delete.mockResolvedValue(mockContrib as any);
+
+        const result = await service.remove(mockContrib.id, 'u1', 'USER');
+
+        expect(result.success).toBe(true);
+        expect(result.deleted).toBe(true);
+        expect(prismaMock.contribution.delete).toHaveBeenCalledWith({
+          where: { id: mockContrib.id },
+        });
+      }
+    });
+
+    it('doit refuser la suppression par l auteur d une contribution APPROVED ou ARCHIVED', async () => {
+      for (const status of ['APPROVED', 'ARCHIVED']) {
+        prismaMock.contribution.findUnique.mockResolvedValue({
+          id: `c-${status.toLowerCase()}`,
+          userId: 'u1',
+          status,
+          officialItemId: status === 'APPROVED' ? 'item-1' : null,
+        } as any);
+
+        await expect(
+          service.remove(`c-${status.toLowerCase()}`, 'u1', 'USER'),
+        ).rejects.toThrow(BadRequestException);
+      }
+    });
+
+    it('doit autoriser un ADMIN à supprimer définitivement toute contribution (y compris PENDING_REVIEW et APPROVED)', async () => {
+      const mockPending = {
+        id: 'c-pend-adm',
         userId: 'u1',
         status: 'PENDING_REVIEW',
-        createdAt: oldDate,
+        officialItemId: null,
       };
-      prismaMock.contribution.findUnique.mockResolvedValue(mockContrib as any);
-      prismaMock.contribution.update.mockResolvedValue({
-        ...mockContrib,
-        status: 'ARCHIVED',
-      } as any);
+      prismaMock.contribution.findUnique.mockResolvedValue(mockPending as any);
+      prismaMock.contribution.delete.mockResolvedValue(mockPending as any);
 
-      const result = await service.remove('c1', 'admin_1', 'ADMIN');
+      const pendingRes = await service.remove('c-pend-adm', 'admin_1', 'ADMIN');
+      expect(pendingRes.success).toBe(true);
+      expect(pendingRes.deleted).toBe(true);
+      expect(pendingRes.hadOfficialItem).toBe(false);
 
-      expect(result.success).toBe(true);
-      expect(prismaMock.contribution.update).toHaveBeenCalledWith({
-        where: { id: 'c1' },
-        data: { status: 'ARCHIVED' },
+      const mockApproved = {
+        id: 'c-app-adm',
+        userId: 'u1',
+        status: 'APPROVED',
+        officialItemId: 'official-123',
+      };
+      prismaMock.contribution.findUnique.mockResolvedValue(mockApproved as any);
+      prismaMock.contribution.delete.mockResolvedValue(mockApproved as any);
+
+      const approvedRes = await service.remove('c-app-adm', 'admin_1', 'ADMIN');
+      expect(approvedRes.success).toBe(true);
+      expect(approvedRes.deleted).toBe(true);
+      expect(approvedRes.hadOfficialItem).toBe(true);
+      expect(prismaMock.contribution.delete).toHaveBeenCalledWith({
+        where: { id: 'c-app-adm' },
       });
     });
 
@@ -414,20 +433,100 @@ describe('ContributionsService - Deadlines & Permissions', () => {
     });
   });
 
-  describe('findOne() - Contrôle d accès et Confidentialité', () => {
-    it('doit renvoyer NotFoundException si la contribution est en PENDING_REVIEW et demandée par un tiers non-admin', async () => {
+  describe('Confidentialité stricte : uniquement APPROVED visible publiquement', () => {
+    it('findCommunity doit forcer status APPROVED même si un autre statusFilter est fourni', async () => {
+      prismaMock.contribution.findMany.mockResolvedValue([]);
+
+      await service.findCommunity(undefined, 'user-1', 20, 'DRAFT');
+
+      expect(prismaMock.contribution.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'APPROVED',
+          }),
+        }),
+      );
+    });
+
+    it('doit renvoyer NotFoundException pour tout statut non APPROVED demandé par un tiers non-admin', async () => {
+      for (const status of [
+        'DRAFT',
+        'PENDING_REVIEW',
+        'CHANGES_REQUESTED',
+        'REJECTED',
+        'ARCHIVED',
+      ]) {
+        prismaMock.contribution.findUnique.mockResolvedValue({
+          id: `c-${status.toLowerCase()}`,
+          userId: 'author-1',
+          status,
+          textMg: 'Ohabolana',
+          textFr: 'Proverbe',
+          meaning: 'Sens',
+        } as any);
+
+        await expect(
+          service.findOne(`c-${status.toLowerCase()}`, 'other-user', 'USER'),
+        ).rejects.toThrow(NotFoundException);
+
+        await expect(
+          service.getComments(`c-${status.toLowerCase()}`, 'other-user', 'USER'),
+        ).rejects.toThrow(NotFoundException);
+      }
+    });
+
+    it('doit autoriser la lecture publique d une contribution APPROVED sans exposer adminFeedback', async () => {
+      prismaMock.contribution.findUnique.mockResolvedValue({
+        id: 'c-approved',
+        userId: 'author-1',
+        status: 'APPROVED',
+        textMg: 'Ohabolana',
+        textFr: 'Proverbe',
+        meaning: 'Sens',
+        adminFeedback: 'Note interne',
+        moderationReason: 'Motif admin',
+      } as any);
+      prismaMock.contribution.update.mockResolvedValue({} as any);
+
+      const result = await service.findOne('c-approved', 'other-user', 'USER');
+      expect(result.id).toBe('c-approved');
+      expect(result.adminFeedback).toBeUndefined();
+      expect(result.moderationReason).toBeUndefined();
+    });
+
+    it('doit refuser addComment, incrementView et reportContribution sur une contribution non APPROVED', async () => {
       prismaMock.contribution.findUnique.mockResolvedValue({
         id: 'c-pending',
         userId: 'author-1',
         status: 'PENDING_REVIEW',
         textMg: 'Ohabolana',
-        textFr: 'Proverbe',
-        meaning: 'Sens',
       } as any);
 
       await expect(
-        service.findOne('c-pending', 'other-user', 'USER'),
+        service.addComment('other-user', 'c-pending', { content: 'Test' }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(service.incrementView('c-pending')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      await expect(
+        service.reportContribution('other-user', 'c-pending', 'SPAM'),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('doit autoriser l accès aux commentaires d un DRAFT à son auteur', async () => {
+      prismaMock.contribution.findUnique.mockResolvedValue({
+        id: 'c-draft',
+        userId: 'author-1',
+        status: 'DRAFT',
+      } as any);
+      (prismaMock as any).contributionComment = {
+        findMany: (jest.fn as any)().mockResolvedValue([]),
+      };
+
+      const comments = await service.getComments('c-draft', 'author-1', 'USER');
+      expect(comments).toEqual([]);
     });
 
     it('doit autoriser l accès à l auteur pour sa propre contribution non encore approuvée', async () => {
