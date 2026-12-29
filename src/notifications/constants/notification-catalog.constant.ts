@@ -867,4 +867,30 @@ export const DEFAULT_NOTIFICATION_CATALOG: NotificationCatalogDefault[] = [
     defaultIconColor: '#C0392B',
     defaultTargetRoute: '/(screens)/profile/securitySettings',
   },
+  {
+    key: 'SECURITY_NEW_DEVICE_LOGIN',
+    name: 'Sécurité : connexion sur un nouvel appareil',
+    description:
+      'Alerte critique non désactivable envoyée par notification et e-mail lorsqu’un compte se connecte sur un autre appareil.',
+    category: 'system',
+    triggerType: 'EVENT',
+    triggerLabel: 'Nouvel appareil détecté',
+    channels: { push: true, inApp: true, email: true },
+    defaultEnabled: true,
+    defaultTitleMg: 'Fiarovana : fidirana avy amin’ny fitaovana vaovao',
+    defaultTitleFr: 'Sécurité : nouvelle connexion détectée',
+    defaultMessageMg:
+      'Niditra tamin’ny fitaovana vaovao ({{deviceLabel}}) ny kaontinao Kanto. Raha tsy ianao no nanao izany dia ovao haingana ny tenimiafinao.',
+    defaultMessageFr:
+      'Votre compte Kanto vient d’être connecté depuis un nouvel appareil ({{deviceLabel}}). Si ce n’était pas vous, sécurisez votre compte immédiatement.',
+    defaultBadgeText: 'Fiarovana',
+    defaultBadgeType: 'info',
+    defaultIconName: 'shield-checkmark',
+    defaultIconColor: '#C0392B',
+    defaultTargetRoute: '/(screens)/profile/securitySettings',
+    variables: ['deviceLabel'],
+    sampleVariables: {
+      deviceLabel: 'iPhone · Application Kanto',
+    },
+  },
 ];

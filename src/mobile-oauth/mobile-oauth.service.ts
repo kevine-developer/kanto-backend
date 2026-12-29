@@ -14,7 +14,13 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { ReferralService } from '../referral/referral.service.js';
+import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { ActionRateLimiterService } from '../common/security/action-rate-limiter.service.js';
+import {
+  formatLoginDateTime,
+  maskIpForLog,
+  recordAndCheckNewDevice,
+} from '../auth/new-device-login.util.js';
 import {
   auth,
   getConfiguredAppUrl,
@@ -54,6 +60,8 @@ export class MobileOAuthService {
     @Optional() private readonly referralService?: ReferralService,
     @Optional() private readonly redisService?: RedisService,
     @Optional() actionRateLimiter?: ActionRateLimiterService,
+    @Optional()
+    private readonly eventNotificationService?: EventNotificationService,
   ) {
     this.rateLimiter =
       actionRateLimiter ?? new ActionRateLimiterService(this.redisService);
@@ -992,6 +1000,8 @@ export class MobileOAuthService {
     dto: MobileOAuthTokenDto,
     ipAddress?: string,
     userAgent?: string,
+    deviceId?: string,
+    clientPlatform?: string,
   ): Promise<OAuthTokenResponse> {
     if (!this.getAllowedClientIds().has(dto.client_id)) {
       throw new UnauthorizedException({
@@ -1001,7 +1011,13 @@ export class MobileOAuthService {
     }
 
     if (dto.grant_type === 'authorization_code') {
-      return this.exchangeAuthorizationCode(dto, ipAddress, userAgent);
+      return this.exchangeAuthorizationCode(
+        dto,
+        ipAddress,
+        userAgent,
+        deviceId,
+        clientPlatform,
+      );
     }
 
     if (dto.grant_type === 'refresh_token') {
@@ -1018,6 +1034,8 @@ export class MobileOAuthService {
     dto: MobileOAuthTokenDto,
     ipAddress?: string,
     userAgent?: string,
+    deviceId?: string,
+    clientPlatform?: string,
   ): Promise<OAuthTokenResponse> {
     const code = dto.code?.trim();
     const codeVerifier = dto.code_verifier?.trim();
@@ -1138,6 +1156,7 @@ export class MobileOAuthService {
     const familyId = crypto.randomUUID();
     const now = Date.now();
 
+    let createdSessionId: string | null = null;
     await this.prisma.$transaction(async (prismaTx) => {
       const session = await prismaTx.session.create({
         data: {
@@ -1149,6 +1168,7 @@ export class MobileOAuthService {
         },
         select: { id: true },
       });
+      createdSessionId = session.id;
 
       await prismaTx.oAuthRefreshToken.create({
         data: {
@@ -1162,6 +1182,17 @@ export class MobileOAuthService {
       });
     });
 
+    // Détection asynchrone et non bloquante d'une connexion sur un autre appareil
+    void this.notifyIfNewDevice({
+      userId: user.id,
+      userAgent,
+      ipAddress,
+      deviceId,
+      clientPlatform,
+      currentSessionId: createdSessionId,
+      currentFamilyId: familyId,
+    });
+
     return {
       token_type: 'Bearer',
       access_token: sessionToken,
@@ -1169,6 +1200,51 @@ export class MobileOAuthService {
       expires_in: Math.floor(SESSION_TTL_MS / 1000),
       user: this.sanitizeUser(user),
     };
+  }
+
+  private async notifyIfNewDevice(params: {
+    userId: string;
+    userAgent?: string;
+    ipAddress?: string;
+    deviceId?: string;
+    clientPlatform?: string;
+    currentSessionId?: string | null;
+    currentFamilyId?: string | null;
+  }): Promise<void> {
+    if (!this.eventNotificationService || !this.prisma.verification) {
+      return;
+    }
+
+    try {
+      const check = await recordAndCheckNewDevice(this.prisma, params);
+      if (!check.isNewDevice) {
+        return;
+      }
+
+      const bucket10Min = Math.floor(check.occurredAt.getTime() / (10 * 60 * 1000));
+      const idempotencyKey = `new_device:${params.userId}:${check.fingerprint}:${bucket10Min}`;
+
+      this.logger.log(
+        `🛡️ [MobileOAuth] Nouvelle connexion détectée pour ${params.userId} (${check.deviceLabel}, IP ${maskIpForLog(check.ipAddress)})`,
+      );
+
+      await this.eventNotificationService.dispatchNotificationEvent({
+        type: 'SECURITY_NEW_DEVICE_LOGIN',
+        recipientUserId: params.userId,
+        deviceLabel: check.deviceLabel,
+        platform: check.platform,
+        ipAddress: check.ipAddress,
+        loginDateTime: formatLoginDateTime(check.occurredAt),
+        securityUrl: this.getAppBaseUrl(),
+        idempotencyKey,
+      });
+    } catch (err) {
+      this.logger.warn(
+        `[MobileOAuth] Échec non bloquant de détection nouvel appareil pour ${params.userId} : ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   }
 
   private async rotateRefreshToken(

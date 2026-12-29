@@ -432,6 +432,63 @@ export class EventNotificationService {
           break;
         }
 
+        case 'SECURITY_NEW_DEVICE_LOGIN': {
+          const tpl = this.notificationCatalogService
+            ? await this.notificationCatalogService.resolveTemplate(
+                'SECURITY_NEW_DEVICE_LOGIN',
+                { deviceLabel: event.deviceLabel },
+              )
+            : null;
+
+          await this.notificationsService.createNotification({
+            userId: user.id,
+            titleMg:
+              tpl?.titleMg ||
+              'Fiarovana : fidirana avy amin’ny fitaovana vaovao',
+            titleFr:
+              tpl?.titleFr || 'Sécurité : nouvelle connexion détectée',
+            messageMg:
+              tpl?.messageMg ||
+              `Niditra tamin’ny fitaovana vaovao (${event.deviceLabel}) ny kaontinao Kanto. Raha tsy ianao no nanao izany dia ovao haingana ny tenimiafinao.`,
+            messageFr:
+              tpl?.messageFr ||
+              `Votre compte Kanto vient d’être connecté depuis un nouvel appareil (${event.deviceLabel}). Si ce n’était pas vous, sécurisez votre compte immédiatement.`,
+            category: tpl?.category || 'system',
+            badgeText: tpl?.badgeText || 'Fiarovana',
+            badgeType: tpl?.badgeType || 'info',
+            iconName: tpl?.iconName || 'shield-checkmark',
+            iconColor: tpl?.iconColor || '#C0392B',
+            targetRoute:
+              tpl?.targetRoute || '/(screens)/profile/securitySettings',
+            isBroadcast: false,
+            idempotencyKey: `notif_${idempotencyKey}`,
+          });
+          inAppCreated = true;
+
+          if (this.resendService && user.email) {
+            void this.resendService
+              .sendNewDeviceLoginEmail({
+                to: user.email,
+                userName: user.name || undefined,
+                deviceLabel: event.deviceLabel,
+                platform: event.platform,
+                ipAddress: event.ipAddress,
+                loginDateTime: event.loginDateTime,
+                securityUrl: event.securityUrl,
+                idempotencyKey: `email_${idempotencyKey}`,
+              })
+              .then(() => {
+                emailSent = true;
+              })
+              .catch((err) => {
+                this.logger.warn(
+                  `[EventNotification] Échec email nouvel appareil pour ${user.email} : ${err}`,
+                );
+              });
+          }
+          break;
+        }
+
         // ─── MODÉRATION DES CONTRIBUTIONS ────────────────────────────────────
 
         case 'CONTRIBUTION_SUBMITTED': {
@@ -793,6 +850,7 @@ export class EventNotificationService {
         return `FRIEND_ACC:${event.friendUserId}:${event.recipientUserId}`;
       case 'SECURITY_PASSWORD_CHANGED':
       case 'SECURITY_PASSWORD_ADDED':
+      case 'SECURITY_NEW_DEVICE_LOGIN':
       case 'SECURITY_ACCOUNT_DELETED':
         return `${event.type}:${event.recipientUserId}:${Date.now()}`;
       default:

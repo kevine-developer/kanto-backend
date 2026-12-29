@@ -263,8 +263,16 @@ export class MobileOAuthController {
     @Body() dto: MobileOAuthTokenDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent?: string,
+    @Headers('x-device-id') deviceId?: string,
+    @Headers('x-client-platform') clientPlatform?: string,
   ) {
-    return this.mobileOAuthService.exchangeToken(dto, ip, userAgent);
+    return this.mobileOAuthService.exchangeToken(
+      dto,
+      ip,
+      userAgent,
+      deviceId,
+      clientPlatform,
+    );
   }
 
   /**

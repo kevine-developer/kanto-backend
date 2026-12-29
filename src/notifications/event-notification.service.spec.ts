@@ -58,6 +58,9 @@ describe('EventNotificationService', () => {
       sendSecurityChangeEmail: (jest.fn as any)().mockResolvedValue({
         id: 'email_pwd_changed',
       }),
+      sendNewDeviceLoginEmail: (jest.fn as any)().mockResolvedValue({
+        id: 'email_new_device',
+      }),
       sendContributionApprovedEmail: (jest.fn as any)().mockResolvedValue({
         id: 'email_contrib_appr',
       }),
@@ -373,6 +376,39 @@ describe('EventNotificationService', () => {
       expect(
         mockNotificationsService.createNotification,
       ).not.toHaveBeenCalled();
+    });
+
+    it('doit envoyer notification in-app et e-mail obligatoire lors de SECURITY_NEW_DEVICE_LOGIN', async () => {
+      const event: NotificationEvent = {
+        type: 'SECURITY_NEW_DEVICE_LOGIN',
+        recipientUserId: socialUser.id,
+        deviceLabel: 'Appareil Android · Application Kanto',
+        platform: 'Android',
+        ipAddress: '41.188.10.22',
+        loginDateTime: '29 décembre 2026 à 20:15 (heure de Madagascar)',
+        securityUrl: 'https://app-kanto.gastsar.fr',
+        idempotencyKey: 'new_device:social_user_1:fp1:123',
+      };
+
+      const result = await service.dispatchNotificationEvent(event);
+
+      expect(result.success).toBe(true);
+      expect(mockNotificationsService.createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: socialUser.id,
+          category: 'system',
+          badgeText: 'Fiarovana',
+          targetRoute: '/(screens)/profile/securitySettings',
+        }),
+      );
+      expect(mockResendService.sendNewDeviceLoginEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: socialUser.email,
+          deviceLabel: 'Appareil Android · Application Kanto',
+          platform: 'Android',
+          ipAddress: '41.188.10.22',
+        }),
+      );
     });
 
     it('doit envoyer l’e-mail officiel de suspension USER_BANNED', async () => {

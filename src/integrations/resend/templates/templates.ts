@@ -1050,6 +1050,103 @@ https://app-kanto.gastsar.fr`.trim();
 }
 
 /**
+ * 9b. Email d'alerte de sécurité lors d'une connexion sur un nouvel appareil.
+ */
+export interface NewDeviceLoginEmailData {
+  to: string;
+  userName?: string;
+  deviceLabel: string;
+  platform?: string;
+  ipAddress?: string | null;
+  loginDateTime: string;
+  securityUrl?: string;
+}
+
+export function buildNewDeviceLoginEmail(
+  data: NewDeviceLoginEmailData,
+): EmailRenderOutput {
+  const safeName = escapeHtml(data.userName?.trim());
+  const greetingHtml = safeName ? `Bonjour ${safeName},` : 'Bonjour,';
+  const greetingText = data.userName?.trim()
+    ? `Bonjour ${data.userName.trim()},`
+    : 'Bonjour,';
+
+  const subject = 'Nouvelle connexion détectée sur votre compte Kanto';
+  const safeDevice = escapeHtml(data.deviceLabel);
+  const metadataItems: Array<{ label: string; value: string; mono?: boolean }> = [
+    { label: 'Appareil', value: data.deviceLabel },
+    ...(data.platform ? [{ label: 'Plateforme', value: data.platform }] : []),
+    { label: 'Date et heure', value: data.loginDateTime },
+    ...(data.ipAddress
+      ? [{ label: 'Adresse IP', value: data.ipAddress, mono: true }]
+      : []),
+  ];
+
+  const textLines = [
+    greetingText,
+    '',
+    'Une connexion à votre compte Kanto MG vient d’être détectée depuis un nouvel appareil :',
+    '',
+    `- Appareil : ${data.deviceLabel}`,
+    ...(data.platform ? [`- Plateforme : ${data.platform}`] : []),
+    `- Date et heure : ${data.loginDateTime}`,
+    ...(data.ipAddress ? [`- Adresse IP : ${data.ipAddress}`] : []),
+    '',
+    "S'il s'agit bien de vous, aucune action n'est nécessaire.",
+    "Si vous ne reconnaissez pas cette connexion, sécurisez immédiatement votre compte en réinitialisant votre mot de passe depuis l'application Kanto MG.",
+    ...(data.securityUrl ? ['', `Accès sécurité : ${data.securityUrl}`] : []),
+    '',
+    'Kanto — Lova, Kolontsaina & Tantara Malagasy',
+    'https://app-kanto.gastsar.fr',
+  ];
+
+  const text = textLines.join('\n').trim();
+
+  const contentHtml = `
+    <h1 class="k-text-primary" style="${H1_STYLE}">
+      Nouvelle connexion détectée
+    </h1>
+
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      ${greetingHtml}
+    </p>
+
+    <p class="k-text-secondary" style="${P_BODY_STYLE}">
+      Votre compte Kanto MG vient d'être connecté depuis un appareil encore non reconnu : <strong>${safeDevice}</strong>.
+    </p>
+
+    ${renderMetadataTable(metadataItems)}
+
+    ${renderNotice({
+      title: "Ce n'était pas vous ?",
+      content:
+        "Sécurisez immédiatement votre compte en réinitialisant votre mot de passe depuis l'application Kanto MG. Toutes les autres sessions seront révoquées automatiquement.",
+      variant: 'security',
+    })}
+
+    ${
+      data.securityUrl
+        ? renderButton({
+            text: 'Sécuriser mon compte',
+            url: data.securityUrl,
+            variant: 'terracotta',
+            margin: '18px 0 0 0',
+          })
+        : ''
+    }
+  `;
+
+  const html = renderEmailLayout({
+    title: subject,
+    preheader: `Connexion détectée depuis ${data.deviceLabel}`,
+    headerBadge: { label: 'Sécurité', variant: 'terracotta' },
+    contentHtml,
+  });
+
+  return { subject, html, text };
+}
+
+/**
  * 10. Email de confirmation de suppression définitive de compte (RGPD).
  */
 export interface AccountDeletionEmailData {
