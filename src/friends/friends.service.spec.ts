@@ -93,6 +93,14 @@ describe('FriendsService', () => {
       const friends = await service.getFriends('u1');
 
       expect(friends).toHaveLength(1);
+      expect(mockPrisma.friendship.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            sender: { role: { not: 'ADMIN' } },
+            receiver: { role: { not: 'ADMIN' } },
+          }),
+        }),
+      );
       expect(friends[0]).toEqual({
         userId: 'u2',
         name: 'Bob',

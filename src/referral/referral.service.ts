@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -10,12 +11,49 @@ import { ProgressionService } from '../progression/progression.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ReferralStatus } from '../../generated/prisma/client.js';
 import {
+  calculateLevelFromXp,
+  calculateLevelTransitionCoins,
+  DEFAULT_COINS_ECONOMY_CONFIG,
+  type CoinsEconomyConfig,
+} from '../progression/progression.constants.js';
+import {
   AdminReferralQueryDto,
   UpdateReferralConfigDto,
 } from './dto/referral.dto.js';
 
 // Alphabet lisible sans caractères confus (pas de 0/O, 1/I/L)
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const REFERRAL_CODE_REGEX = /^[A-Z0-9_-]{3,20}$/;
+
+interface PendingReferralNotification {
+  userId: string;
+  idempotencyKey: string;
+  titleMg: string;
+  titleFr: string;
+  messageMg: string;
+  messageFr: string;
+  category?: string;
+  badgeText?: string;
+  badgeType?: string;
+  iconName?: string;
+  iconColor?: string;
+  targetRoute?: string;
+}
+
+interface PendingProgressionEvent {
+  userId: string;
+  totalXp: number;
+  level: number;
+  previousLevel: number;
+  xpDelta: number;
+  streakDays: number;
+  additionalCoins: number;
+  source: string;
+}
+
+interface CreditedRewardResult extends PendingProgressionEvent {
+  coins: number;
+}
 
 export interface UserReferralStats {
   code: string;
@@ -93,15 +131,214 @@ export class ReferralService {
   }
 
   /**
-   * Génère un code de parrainage aléatoire sécurisé et mnémonique.
+   * Génère un code de parrainage aléatoire cryptographiquement sûr et mnémonique.
    */
   private generateRandomCode(prefix = 'KANTO'): string {
     let randomPart = '';
     for (let i = 0; i < 5; i++) {
-      const idx = Math.floor(Math.random() * CODE_ALPHABET.length);
+      const idx = randomInt(0, CODE_ALPHABET.length);
       randomPart += CODE_ALPHABET.charAt(idx);
     }
     return `${prefix}-${randomPart}`;
+  }
+
+  private async getSafeCoinsConfig(): Promise<CoinsEconomyConfig> {
+    try {
+      if (typeof this.progressionService?.getCoinsEconomyConfig === 'function') {
+        const cfg = await this.progressionService.getCoinsEconomyConfig();
+        if (cfg) return cfg;
+      }
+    } catch (err) {
+      this.logger.debug(
+        `[Referral] Configuration Vola indisponible, utilisation des valeurs par défaut : ${err}`,
+      );
+    }
+    return DEFAULT_COINS_ECONOMY_CONFIG;
+  }
+
+  /**
+   * Crédite atomiquement XP, niveau, Vola et historique XpTransaction DANS la même transaction Prisma.
+   * Évite les transactions imbriquées hors contexte, les deadlocks et les rollbacks incohérents.
+   */
+  private async creditUserRewardInTx(
+    tx: any,
+    params: {
+      userId: string;
+      xpAmount: number;
+      coinsAmount: number;
+      source: string;
+      description: string;
+      coinsConfig: CoinsEconomyConfig;
+    },
+  ): Promise<CreditedRewardResult | null> {
+    const safeXp = Number.isFinite(Number(params.xpAmount))
+      ? Math.max(0, Math.ceil(Number(params.xpAmount)))
+      : 0;
+    const safeCoins = Number.isFinite(Number(params.coinsAmount))
+      ? Math.max(0, Math.floor(Number(params.coinsAmount)))
+      : 0;
+
+    if (safeXp === 0 && safeCoins === 0) {
+      return null;
+    }
+
+    const existing = await tx.userProgress.findUnique({
+      where: { userId: params.userId },
+    });
+
+    let previousLevel = 0;
+    let totalXp = safeXp;
+    let level = calculateLevelFromXp(totalXp);
+    let coins = safeCoins;
+    let streakDays = 0;
+    let levelUpCoins = 0;
+
+    if (!existing) {
+      levelUpCoins = calculateLevelTransitionCoins(0, level, params.coinsConfig);
+      coins = safeCoins + levelUpCoins;
+
+      try {
+        const created = await tx.userProgress.create({
+          data: {
+            userId: params.userId,
+            totalXp: safeXp,
+            level,
+            coins,
+            streakDays: 0,
+          },
+        });
+        if (created) {
+          totalXp = Math.ceil(Number(created.totalXp ?? totalXp));
+          level = typeof created.level === 'number' ? created.level : level;
+          coins = Math.floor(Number(created.coins ?? coins));
+          streakDays = typeof created.streakDays === 'number' ? created.streakDays : 0;
+        }
+      } catch (err: any) {
+        if (err?.code !== 'P2002') throw err;
+        const concurrent = await tx.userProgress.findUnique({
+          where: { userId: params.userId },
+        });
+        const prevXp = Number(concurrent?.totalXp ?? 0);
+        previousLevel =
+          typeof concurrent?.level === 'number'
+            ? concurrent.level
+            : calculateLevelFromXp(prevXp);
+        const projectedXp = Math.ceil(prevXp + safeXp);
+        level = calculateLevelFromXp(projectedXp);
+        levelUpCoins = calculateLevelTransitionCoins(
+          previousLevel,
+          level,
+          params.coinsConfig,
+        );
+        const totalCoinsToAdd = safeCoins + levelUpCoins;
+        const updated = await tx.userProgress.update({
+          where: { userId: params.userId },
+          data: {
+            ...(safeXp > 0 ? { totalXp: { increment: safeXp } } : {}),
+            ...(level !== previousLevel ? { level } : {}),
+            ...(totalCoinsToAdd > 0
+              ? { coins: { increment: totalCoinsToAdd } }
+              : {}),
+          },
+        });
+        totalXp = Math.ceil(Number(updated?.totalXp ?? projectedXp));
+        level = typeof updated?.level === 'number' ? updated.level : level;
+        coins = Math.floor(
+          Number(
+            updated?.coins ??
+              Number(concurrent?.coins ?? 0) + totalCoinsToAdd,
+          ),
+        );
+        streakDays =
+          typeof updated?.streakDays === 'number'
+            ? updated.streakDays
+            : Number(concurrent?.streakDays ?? 0);
+      }
+    } else {
+      const prevXp = Number(existing.totalXp ?? 0);
+      previousLevel =
+        typeof existing.level === 'number'
+          ? existing.level
+          : calculateLevelFromXp(prevXp);
+      const projectedXp = Math.ceil(prevXp + safeXp);
+      level = calculateLevelFromXp(projectedXp);
+      levelUpCoins = calculateLevelTransitionCoins(
+        previousLevel,
+        level,
+        params.coinsConfig,
+      );
+      const totalCoinsToAdd = safeCoins + levelUpCoins;
+
+      const updated = await tx.userProgress.update({
+        where: { userId: params.userId },
+        data: {
+          ...(safeXp > 0 ? { totalXp: { increment: safeXp } } : {}),
+          ...(level !== previousLevel ? { level } : {}),
+          ...(totalCoinsToAdd > 0
+            ? { coins: { increment: totalCoinsToAdd } }
+            : {}),
+        },
+      });
+      totalXp = Math.ceil(Number(updated?.totalXp ?? projectedXp));
+      level = typeof updated?.level === 'number' ? updated.level : level;
+      coins = Math.floor(
+        Number(updated?.coins ?? Number(existing.coins ?? 0) + totalCoinsToAdd),
+      );
+      streakDays =
+        typeof updated?.streakDays === 'number'
+          ? updated.streakDays
+          : Number(existing.streakDays ?? 0);
+    }
+
+    if (safeXp > 0) {
+      await tx.xpTransaction.create({
+        data: {
+          userId: params.userId,
+          amount: safeXp,
+          source: params.source,
+          description: params.description,
+        },
+      });
+    }
+
+    return {
+      userId: params.userId,
+      totalXp,
+      level,
+      coins,
+      streakDays,
+      previousLevel,
+      xpDelta: safeXp,
+      additionalCoins: levelUpCoins,
+      source: params.source,
+    };
+  }
+
+  /**
+   * Publie les effets de bord (leaderboard temps réel, level-up et notifications de parrainage)
+   * STRICTEMENT après le commit réussi de la transaction DB.
+   */
+  private async dispatchPostCommitSideEffects(
+    progressEvents: PendingProgressionEvent[],
+    notifications: PendingReferralNotification[],
+  ): Promise<void> {
+    for (const evt of progressEvents) {
+      try {
+        if (
+          typeof this.progressionService?.notifyProgressionAwarded === 'function'
+        ) {
+          await this.progressionService.notifyProgressionAwarded(evt);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `[Referral] Échec non bloquant de notification progression pour ${evt.userId} : ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    for (const notif of notifications) {
+      await this.sendReferralNotificationSafe(notif);
+    }
   }
 
   /**
@@ -136,15 +373,17 @@ export class ReferralService {
   }
 
   /**
-   * Récupère ou génère le code personnel unique d'un utilisateur.
+   * Récupère ou génère le code personnel unique d'un utilisateur (protégé contre les courses P2002).
    */
-  async getOrCreateUserCode(userId: string): Promise<string> {
+  private async getOrCreateUserCodeWithMeta(
+    userId: string,
+  ): Promise<{ code: string; clicksCount: number }> {
     const existing = await this.prisma.referralCode.findUnique({
       where: { userId },
     });
 
     if (existing) {
-      return existing.code;
+      return { code: existing.code, clicksCount: existing.clicksCount || 0 };
     }
 
     const user = await this.prisma.user.findUnique({
@@ -152,7 +391,6 @@ export class ReferralService {
       select: { name: true, username: true },
     });
 
-    // Génération avec gestion de collision
     let prefix = 'KANTO';
     if (user?.username) {
       const cleanUsername = user.username
@@ -164,43 +402,73 @@ export class ReferralService {
       }
     }
 
-    let code = '';
-    let isUnique = false;
-    let attempts = 0;
+    for (let createAttempt = 0; createAttempt < 5; createAttempt++) {
+      let code = '';
+      let isUnique = false;
+      let attempts = 0;
 
-    while (!isUnique && attempts < 10) {
-      code = this.generateRandomCode(prefix);
-      const conflict = await this.prisma.referralCode.findUnique({
-        where: { code },
-      });
-      if (!conflict) {
-        isUnique = true;
+      while (!isUnique && attempts < 10) {
+        code = this.generateRandomCode(prefix);
+        const conflict = await this.prisma.referralCode.findUnique({
+          where: { code },
+        });
+        if (!conflict) {
+          isUnique = true;
+        }
+        attempts++;
       }
-      attempts++;
+
+      if (!isUnique) {
+        code = `KANTO-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+      }
+
+      try {
+        const created = await this.prisma.referralCode.create({
+          data: {
+            userId,
+            code,
+          },
+        });
+        return { code: created.code, clicksCount: created.clicksCount || 0 };
+      } catch (err: any) {
+        if (err?.code === 'P2002') {
+          const concurrent = await this.prisma.referralCode.findUnique({
+            where: { userId },
+          });
+          if (concurrent) {
+            return {
+              code: concurrent.code,
+              clicksCount: concurrent.clicksCount || 0,
+            };
+          }
+          // Collision sur le champ `code` : retenter une génération unique
+          continue;
+        }
+        throw err;
+      }
     }
 
-    if (!isUnique) {
-      code = `KANTO-${Date.now().toString(36).toUpperCase().slice(-5)}`;
-    }
+    throw new ConflictException(
+      'Impossible de générer un code de parrainage unique. Veuillez réessayer.',
+    );
+  }
 
-    const created = await this.prisma.referralCode.create({
-      data: {
-        userId,
-        code,
-      },
-    });
-
-    return created.code;
+  /**
+   * Récupère ou génère le code personnel unique d'un utilisateur.
+   */
+  async getOrCreateUserCode(userId: string): Promise<string> {
+    const meta = await this.getOrCreateUserCodeWithMeta(userId);
+    return meta.code;
   }
 
   /**
    * Récupère les statistiques de parrainage complètes de l'utilisateur connecté.
    */
   async getUserReferralStats(userId: string): Promise<UserReferralStats> {
-    const [config, userCode, referralsRecord, myReferralRecord] =
+    const [config, codeMeta, referralsRecord, myReferralRecord] =
       await Promise.all([
         this.getOrCreateConfig(),
-        this.getOrCreateUserCode(userId),
+        this.getOrCreateUserCodeWithMeta(userId),
         this.prisma.referral.findMany({
           where: { referrerId: userId },
           include: {
@@ -229,6 +497,9 @@ export class ReferralService {
         }),
       ]);
 
+    const userCode = codeMeta.code;
+    const clicksCount = codeMeta.clicksCount;
+
     // Déclencheur B : Si le parrainage reçu est en attente, tenter une activation automatique dès consultation
     if (
       myReferralRecord &&
@@ -253,12 +524,6 @@ export class ReferralService {
         );
       }
     }
-
-    const codeRecord = await this.prisma.referralCode.findUnique({
-      where: { userId },
-    });
-
-    const clicksCount = codeRecord?.clicksCount || 0;
     const totalInvited = referralsRecord.length;
     const totalPending = referralsRecord.filter(
       (r) => r.status === ReferralStatus.PENDING,
@@ -343,6 +608,9 @@ export class ReferralService {
   ): Promise<{ success: boolean; clicksCount: number }> {
     if (!code) return { success: false, clicksCount: 0 };
     const normalized = code.trim().toUpperCase();
+    if (!REFERRAL_CODE_REGEX.test(normalized)) {
+      return { success: false, clicksCount: 0 };
+    }
 
     const referralCode = await this.prisma.referralCode.findUnique({
       where: { code: normalized },
@@ -508,9 +776,8 @@ export class ReferralService {
   }
 
   /**
-   * Associe un code de parrainage à un nouvel utilisateur (filleul).
-   * Appelé lors de l'inscription ou lors de la 1ère connexion.
-   * Transactionnel, anti-cycles (directs et indirects), et protégé contre les accès concurrents.
+   * Associe un code de parrainage au compte du filleul (exclusivement depuis Paramètres -> Parrainage).
+   * Atomique (XP, niveau, Vola et XpTransaction dans la même transaction), anti-cycles et idempotent.
    */
   async claimReferral(
     refereeId: string,
@@ -524,6 +791,7 @@ export class ReferralService {
     refereeXpAwarded: number;
     refereeCoinsAwarded: number;
     message: string;
+    progress?: { totalXp: number; level: number; coins: number };
   }> {
     const config = await this.getOrCreateConfig();
     if (!config.isEnabled) {
@@ -533,12 +801,17 @@ export class ReferralService {
     }
 
     const normalizedCode = rawCode?.trim().toUpperCase();
-    if (!normalizedCode) {
-      throw new BadRequestException('Le code de parrainage est requis.');
+    if (!normalizedCode || !REFERRAL_CODE_REGEX.test(normalizedCode)) {
+      throw new BadRequestException('Format de code de parrainage invalide.');
     }
+
+    const coinsConfig = await this.getSafeCoinsConfig();
 
     try {
       const claimResult = await this.prisma.$transaction(async (tx) => {
+        const pendingNotifications: PendingReferralNotification[] = [];
+        const progressEvents: PendingProgressionEvent[] = [];
+
         // 1. Trouver le code de parrainage
         const referralCode = await tx.referralCode.findUnique({
           where: { code: normalizedCode },
@@ -573,6 +846,17 @@ export class ReferralService {
           );
         }
 
+        // 2b. Vérifier que le compte filleul existe et n'est pas suspendu/banni
+        const refereeUser = await tx.user.findUnique({
+          where: { id: refereeId },
+          select: { id: true, banned: true },
+        });
+        if (!refereeUser || refereeUser.banned) {
+          throw new BadRequestException(
+            'Votre compte ne permet pas d’utiliser un code de parrainage actuellement.',
+          );
+        }
+
         // 3. Vérifier si le filleul a déjà été parrainé
         const existingReferral = await tx.referral.findUnique({
           where: { refereeId },
@@ -588,47 +872,71 @@ export class ReferralService {
         });
 
         if (existingReferral) {
-          // Idempotence & Résilience : Si le même code est soumis à nouveau (ex: retry réseau ou post-inscription)
+          if (
+            existingReferral.status === ReferralStatus.REJECTED ||
+            existingReferral.status === ReferralStatus.EXPIRED
+          ) {
+            throw new ConflictException(
+              'Ce compte ne peut plus bénéficier d’un code de parrainage.',
+            );
+          }
+
+          // Idempotence & Résilience : Si le même code est soumis à nouveau
           if (
             existingReferral.code === normalizedCode &&
             existingReferral.referrerId === referrerId
           ) {
-            const refereeXp = Number(config.refereeXp) || 0;
-            const refereeCoins = Number(config.refereeCoins) || 0;
+            const configRefereeXp = Number(config.refereeXp) || 0;
+            const configRefereeCoins = Number(config.refereeCoins) || 0;
+            const currentRefereeXp =
+              Number(existingReferral.refereeXpAwarded) || 0;
+            const currentRefereeCoins =
+              Number(existingReferral.refereeCoinsAwarded) || 0;
 
-            // Rattrapage sécurisé des récompenses filleul si elles n'avaient pas été attribuées
-            if (existingReferral.refereeXpAwarded === 0 && refereeXp > 0) {
-              await this.progressionService.awardXp(
-                refereeId,
-                refereeXp,
-                'welcome_referral_reward',
-                `Bonus de bienvenue parrainage Kanto MG (code: ${normalizedCode})`,
-              );
-            }
+            const xpToAward =
+              currentRefereeXp === 0 && configRefereeXp > 0
+                ? configRefereeXp
+                : 0;
+            const coinsToAward =
+              currentRefereeCoins === 0 && configRefereeCoins > 0
+                ? configRefereeCoins
+                : 0;
 
-            if (
-              existingReferral.refereeCoinsAwarded === 0 &&
-              refereeCoins > 0
-            ) {
-              await tx.userProgress.upsert({
-                where: { userId: refereeId },
-                create: {
-                  userId: refereeId,
-                  coins: refereeCoins,
-                  totalXp: refereeXp,
-                },
-                update: {
-                  coins: { increment: refereeCoins },
-                },
+            let updatedProgress: CreditedRewardResult | null = null;
+
+            if (xpToAward > 0 || coinsToAward > 0) {
+              updatedProgress = await this.creditUserRewardInTx(tx, {
+                userId: refereeId,
+                xpAmount: xpToAward,
+                coinsAmount: coinsToAward,
+                source: `welcome_referral_reward:${existingReferral.id}`,
+                description: `Bonus de bienvenue parrainage Kanto MG (code: ${normalizedCode})`,
+                coinsConfig,
               });
+              if (updatedProgress) {
+                progressEvents.push(updatedProgress);
+              }
+
+              // Toujours enregistrer les deux compteurs dès attribution pour empêcher tout double crédit
               await tx.referral.update({
                 where: { id: existingReferral.id },
                 data: {
-                  refereeXpAwarded: refereeXp,
-                  refereeCoinsAwarded: refereeCoins,
+                  refereeXpAwarded: currentRefereeXp + xpToAward,
+                  refereeCoinsAwarded: currentRefereeCoins + coinsToAward,
                 },
               });
             }
+
+            const finalRefereeXp = currentRefereeXp + xpToAward;
+            const finalRefereeCoins = currentRefereeCoins + coinsToAward;
+
+            const snapshotProgress = updatedProgress
+              ? {
+                  totalXp: updatedProgress.totalXp,
+                  level: updatedProgress.level,
+                  coins: updatedProgress.coins,
+                }
+              : undefined;
 
             if (existingReferral.status === ReferralStatus.COMPLETED) {
               return {
@@ -638,26 +946,27 @@ export class ReferralService {
                   existingReferral.referrer?.name,
                   existingReferral.referrer?.username,
                 ),
-                refereeXpAwarded:
-                  existingReferral.refereeXpAwarded || refereeXp,
-                refereeCoinsAwarded:
-                  existingReferral.refereeCoinsAwarded || refereeCoins,
+                refereeXpAwarded: finalRefereeXp,
+                refereeCoinsAwarded: finalRefereeCoins,
                 message: 'Votre parrainage est déjà validé et actif.',
-                referralId: existingReferral.id,
-                referrerId,
-                refereeId,
-                isNewlyCreated: false,
-                completedImmediately: false,
+                progress: snapshotProgress,
+                pendingNotifications,
+                progressEvents,
               };
             }
 
-            // Si PENDING et première activité non requise, finaliser
             if (!config.requireFirstActivity) {
               const completionResult = await this.executeCompleteReferral(
                 refereeId,
                 tx,
                 config,
+                coinsConfig,
               );
+              pendingNotifications.push(
+                ...completionResult.pendingNotifications,
+              );
+              progressEvents.push(...completionResult.progressEvents);
+
               return {
                 success: true,
                 status: ReferralStatus.COMPLETED,
@@ -668,11 +977,9 @@ export class ReferralService {
                 refereeXpAwarded: completionResult.refereeXp,
                 refereeCoinsAwarded: completionResult.refereeCoins,
                 message: 'Parrainage validé avec succès !',
-                referralId: existingReferral.id,
-                referrerId,
-                refereeId,
-                isNewlyCreated: false,
-                completedImmediately: true,
+                progress: completionResult.refereeProgress ?? snapshotProgress,
+                pendingNotifications,
+                progressEvents,
               };
             }
 
@@ -683,16 +990,13 @@ export class ReferralService {
                 existingReferral.referrer?.name,
                 existingReferral.referrer?.username,
               ),
-              refereeXpAwarded: existingReferral.refereeXpAwarded || refereeXp,
-              refereeCoinsAwarded:
-                existingReferral.refereeCoinsAwarded || refereeCoins,
+              refereeXpAwarded: finalRefereeXp,
+              refereeCoinsAwarded: finalRefereeCoins,
               message:
                 'Votre code de parrainage est déjà associé à votre compte.',
-              referralId: existingReferral.id,
-              referrerId,
-              refereeId,
-              isNewlyCreated: false,
-              completedImmediately: false,
+              progress: snapshotProgress,
+              pendingNotifications,
+              progressEvents,
             };
           }
 
@@ -731,31 +1035,26 @@ export class ReferralService {
           `[Referral] Nouveau parrainage créé : ${refereeId} parrainé par ${referrerId} (code: ${normalizedCode})`,
         );
 
-        // 6. Attribution du bonus de bienvenue au nouvel inscrit (filleul)
-        const refereeXp = Number(config.refereeXp) || 0;
-        const refereeCoins = Number(config.refereeCoins) || 0;
+        // 6. Attribution atomique du bonus de bienvenue au filleul
+        const refereeXp = Math.max(0, Math.ceil(Number(config.refereeXp) || 0));
+        const refereeCoins = Math.max(
+          0,
+          Math.floor(Number(config.refereeCoins) || 0),
+        );
 
-        if (refereeXp > 0) {
-          await this.progressionService.awardXp(
-            refereeId,
-            refereeXp,
-            'welcome_referral_reward',
-            `Bonus de bienvenue parrainage Kanto MG (code: ${normalizedCode})`,
-          );
-        }
-
-        if (refereeCoins > 0) {
-          await tx.userProgress.upsert({
-            where: { userId: refereeId },
-            create: {
-              userId: refereeId,
-              coins: refereeCoins,
-              totalXp: refereeXp,
-            },
-            update: {
-              coins: { increment: refereeCoins },
-            },
+        let refereeRewardResult: CreditedRewardResult | null = null;
+        if (refereeXp > 0 || refereeCoins > 0) {
+          refereeRewardResult = await this.creditUserRewardInTx(tx, {
+            userId: refereeId,
+            xpAmount: refereeXp,
+            coinsAmount: refereeCoins,
+            source: `welcome_referral_reward:${referral.id}`,
+            description: `Bonus de bienvenue parrainage Kanto MG (code: ${normalizedCode})`,
+            coinsConfig,
           });
+          if (refereeRewardResult) {
+            progressEvents.push(refereeRewardResult);
+          }
         }
 
         await tx.referral.update({
@@ -766,13 +1065,25 @@ export class ReferralService {
           },
         });
 
+        const refereeProgress = refereeRewardResult
+          ? {
+              totalXp: refereeRewardResult.totalXp,
+              level: refereeRewardResult.level,
+              coins: refereeRewardResult.coins,
+            }
+          : undefined;
+
         // Si la configuration n'exige pas d'activité préalable, validation immédiate du parrain également
         if (!config.requireFirstActivity) {
           const completionResult = await this.executeCompleteReferral(
             refereeId,
             tx,
             config,
+            coinsConfig,
           );
+          pendingNotifications.push(...completionResult.pendingNotifications);
+          progressEvents.push(...completionResult.progressEvents);
+
           return {
             success: true,
             status: ReferralStatus.COMPLETED,
@@ -784,39 +1095,16 @@ export class ReferralService {
             refereeCoinsAwarded: completionResult.refereeCoins,
             message:
               'Parrainage validé avec succès ! Vos récompenses ont été créditées.',
-            referralId: referral.id,
-            referrerId,
-            refereeId,
-            isNewlyCreated: true,
-            completedImmediately: true,
+            progress: completionResult.refereeProgress ?? refereeProgress,
+            pendingNotifications,
+            progressEvents,
           };
         }
 
-        return {
-          success: true,
-          status: ReferralStatus.PENDING,
-          referrerName: this.formatMaskedName(
-            referralCode.user.name,
-            referralCode.user.username,
-          ),
-          refereeXpAwarded: refereeXp,
-          refereeCoinsAwarded: refereeCoins,
-          message:
-            'Bienvenue sur Kanto MG ! Votre bonus de bienvenue (+100 XP et +20 Vola) a été crédité.',
-          referralId: referral.id,
-          referrerId,
-          refereeId,
-          isNewlyCreated: true,
-          completedImmediately: false,
-        };
-      });
-
-      // Post-transaction : Envoi des notifications métier garanties sans risque pour la transaction DB
-      if (claimResult.isNewlyCreated && !claimResult.completedImmediately) {
-        // Notification au parrain (Nouveau filleul inscrit)
-        await this.sendReferralNotificationSafe({
-          userId: claimResult.referrerId,
-          idempotencyKey: `referral_claimed_referrer:${claimResult.referralId}`,
+        // Notifications différées après commit
+        pendingNotifications.push({
+          userId: referrerId,
+          idempotencyKey: `referral_claimed_referrer:${referral.id}`,
           titleMg: 'Mpiara-dia vaovao tonga soa ! 🤝',
           titleFr: 'Un nouveau filleul a rejoint Kanto MG ! 🤝',
           messageMg: `Nampiasa ny kaodinao ny namana iray. Hahazo ny tamby manokana (+${config.referrerXp} XP sy +${config.referrerCoins} Vola) ianao raha vao manomboka ny lalao voalohany izy.`,
@@ -829,7 +1117,6 @@ export class ReferralService {
           targetRoute: '/(screens)/profile/referral',
         });
 
-        // Notification au filleul (Bienvenue + Bonus de bienvenue)
         const nextStepMg = config.requireFirstActivity
           ? " Mandraisa anjara amin'ny lalao voalohany mba hanamafisana ny kaontinao."
           : '';
@@ -837,21 +1124,42 @@ export class ReferralService {
           ? ' Complétez votre premier quiz pour valider définitivement votre profil parrainé.'
           : '';
 
-        await this.sendReferralNotificationSafe({
-          userId: claimResult.refereeId,
-          idempotencyKey: `referral_claimed_referee:${claimResult.referralId}`,
+        pendingNotifications.push({
+          userId: refereeId,
+          idempotencyKey: `referral_claimed_referee:${referral.id}`,
           titleMg: 'Tonga soa eto amin’ny Kanto MG ! 🎁',
           titleFr: 'Bienvenue sur Kanto MG ! 🎁',
-          messageMg: `${config.welcomeMessageMg || 'Nomenao tamby manokana ianao noho ny fidiranao tamin’ny alalan’ny fanasana.'} (+${claimResult.refereeXpAwarded} XP sy +${claimResult.refereeCoinsAwarded} Vola voaray).${nextStepMg}`,
-          messageFr: `${config.welcomeMessageFr || 'Bienvenue sur Kanto MG ! Vous avez reçu des récompenses exclusives grâce à votre invitation.'} (+${claimResult.refereeXpAwarded} XP et +${claimResult.refereeCoinsAwarded} Vola crédités).${nextStepFr}`,
+          messageMg: `${config.welcomeMessageMg || 'Nomenao tamby manokana ianao noho ny fidiranao tamin’ny alalan’ny fanasana.'} (+${refereeXp} XP sy +${refereeCoins} Vola voaray).${nextStepMg}`,
+          messageFr: `${config.welcomeMessageFr || 'Bienvenue sur Kanto MG ! Vous avez reçu des récompenses exclusives grâce à votre invitation.'} (+${refereeXp} XP et +${refereeCoins} Vola crédités).${nextStepFr}`,
           category: 'reward',
-          badgeText: `+${claimResult.refereeXpAwarded} XP`,
+          badgeText: `+${refereeXp} XP`,
           badgeType: 'reward',
           iconName: 'gift-outline',
           iconColor: '#C58B38',
           targetRoute: '/(screens)/profile/referral',
         });
-      }
+
+        return {
+          success: true,
+          status: ReferralStatus.PENDING,
+          referrerName: this.formatMaskedName(
+            referralCode.user.name,
+            referralCode.user.username,
+          ),
+          refereeXpAwarded: refereeXp,
+          refereeCoinsAwarded: refereeCoins,
+          message: `Bienvenue sur Kanto MG ! Votre bonus de bienvenue (+${refereeXp} XP et +${refereeCoins} Vola) a été crédité.`,
+          progress: refereeProgress,
+          pendingNotifications,
+          progressEvents,
+        };
+      });
+
+      // Post-commit strict : leaderboard, level-up et notifications métier
+      await this.dispatchPostCommitSideEffects(
+        claimResult.progressEvents,
+        claimResult.pendingNotifications,
+      );
 
       return {
         success: claimResult.success,
@@ -860,9 +1168,9 @@ export class ReferralService {
         refereeXpAwarded: claimResult.refereeXpAwarded,
         refereeCoinsAwarded: claimResult.refereeCoinsAwarded,
         message: claimResult.message,
+        ...(claimResult.progress ? { progress: claimResult.progress } : {}),
       };
     } catch (error: any) {
-      // Gestion atomique des violations d'unicité (P2002) en cas de requêtes concurrentes sur le même filleul
       if (error?.code === 'P2002') {
         throw new ConflictException(
           'Ce compte a déjà bénéficié d’un code de parrainage.',
@@ -874,19 +1182,27 @@ export class ReferralService {
 
   /**
    * Logique interne de finalisation du parrainage et de distribution atomique des récompenses.
+   * Collecte les effets de bord (leaderboard & notifications) pour exécution post-commit.
    */
   private async executeCompleteReferral(
     refereeId: string,
     tx: any,
     cachedConfig?: any,
+    cachedCoinsConfig?: CoinsEconomyConfig,
   ): Promise<{
     completed: boolean;
     referrerXp: number;
     referrerCoins: number;
     refereeXp: number;
     refereeCoins: number;
+    refereeProgress?: { totalXp: number; level: number; coins: number };
+    pendingNotifications: PendingReferralNotification[];
+    progressEvents: PendingProgressionEvent[];
   }> {
     const config = cachedConfig || (await this.getOrCreateConfig());
+    const coinsConfig = cachedCoinsConfig || (await this.getSafeCoinsConfig());
+    const pendingNotifications: PendingReferralNotification[] = [];
+    const progressEvents: PendingProgressionEvent[] = [];
 
     // 1. Verrouillage du parrainage en attente
     const referral = await tx.referral.findUnique({
@@ -904,6 +1220,8 @@ export class ReferralService {
         referrerCoins: 0,
         refereeXp: 0,
         refereeCoins: 0,
+        pendingNotifications,
+        progressEvents,
       };
     }
 
@@ -911,10 +1229,12 @@ export class ReferralService {
     if (referral.status === ReferralStatus.COMPLETED) {
       return {
         completed: true,
-        referrerXp: referral.referrerXpAwarded,
-        referrerCoins: referral.referrerCoinsAwarded,
-        refereeXp: referral.refereeXpAwarded,
-        refereeCoins: referral.refereeCoinsAwarded,
+        referrerXp: Number(referral.referrerXpAwarded) || 0,
+        referrerCoins: Number(referral.referrerCoinsAwarded) || 0,
+        refereeXp: Number(referral.refereeXpAwarded) || 0,
+        refereeCoins: Number(referral.refereeCoinsAwarded) || 0,
+        pendingNotifications,
+        progressEvents,
       };
     }
 
@@ -925,6 +1245,8 @@ export class ReferralService {
         referrerCoins: 0,
         refereeXp: 0,
         refereeCoins: 0,
+        pendingNotifications,
+        progressEvents,
       };
     }
 
@@ -941,67 +1263,73 @@ export class ReferralService {
 
     const canRewardReferrer = completedCount < config.maxRewardsPerReferrer;
 
-    const referrerXpAward = canRewardReferrer ? config.referrerXp : 0;
-    const referrerCoinsAward = canRewardReferrer ? config.referrerCoins : 0;
-    const refereeXpAward = config.refereeXp;
-    const refereeCoinsAward = config.refereeCoins;
+    const referrerXpAward = canRewardReferrer
+      ? Math.max(0, Math.ceil(Number(config.referrerXp) || 0))
+      : 0;
+    const referrerCoinsAward = canRewardReferrer
+      ? Math.max(0, Math.floor(Number(config.referrerCoins) || 0))
+      : 0;
+    const configRefereeXp = Math.max(
+      0,
+      Math.ceil(Number(config.refereeXp) || 0),
+    );
+    const configRefereeCoins = Math.max(
+      0,
+      Math.floor(Number(config.refereeCoins) || 0),
+    );
 
-    // 3. Attribution des récompenses au parrain (si éligible)
-    if (canRewardReferrer && referrerXpAward > 0) {
-      await this.progressionService.awardXp(
-        referrerId,
-        referrerXpAward,
-        'referral_reward',
-        `Récompense parrainage — Nouveau membre parrainé`,
-      );
-
-      if (referrerCoinsAward > 0) {
-        await tx.userProgress.upsert({
-          where: { userId: referrerId },
-          create: {
-            userId: referrerId,
-            coins: referrerCoinsAward,
-            totalXp: referrerXpAward,
-          },
-          update: {
-            coins: { increment: referrerCoinsAward },
-          },
-        });
+    // 3. Attribution atomique des récompenses au parrain (si éligible)
+    if (canRewardReferrer && (referrerXpAward > 0 || referrerCoinsAward > 0)) {
+      const referrerReward = await this.creditUserRewardInTx(tx, {
+        userId: referrerId,
+        xpAmount: referrerXpAward,
+        coinsAmount: referrerCoinsAward,
+        source: `referral_reward:${referral.id}`,
+        description: `Récompense parrainage — Nouveau membre parrainé`,
+        coinsConfig,
+      });
+      if (referrerReward) {
+        progressEvents.push(referrerReward);
       }
     }
 
-    // 4. Attribution des récompenses au filleul (uniquement si non encore attribuées)
+    // 4. Attribution atomique au filleul des seuls montants non encore crédités
     const currentRefereeXp = Number(referral.refereeXpAwarded) || 0;
     const currentRefereeCoins = Number(referral.refereeCoinsAwarded) || 0;
-    const shouldAwardReferee = currentRefereeXp === 0;
+    const refereeXpToAward =
+      currentRefereeXp === 0 && configRefereeXp > 0 ? configRefereeXp : 0;
+    const refereeCoinsToAward =
+      currentRefereeCoins === 0 && configRefereeCoins > 0
+        ? configRefereeCoins
+        : 0;
 
-    if (shouldAwardReferee && refereeXpAward > 0) {
-      await this.progressionService.awardXp(
-        refereeId,
-        refereeXpAward,
-        'welcome_referral_reward',
-        `Bonus de bienvenue parrainage Kanto MG`,
-      );
+    let refereeProgress:
+      | { totalXp: number; level: number; coins: number }
+      | undefined;
 
-      if (refereeCoinsAward > 0) {
-        await tx.userProgress.upsert({
-          where: { userId: refereeId },
-          create: {
-            userId: refereeId,
-            coins: refereeCoinsAward,
-            totalXp: refereeXpAward,
-          },
-          update: {
-            coins: { increment: refereeCoinsAward },
-          },
-        });
+    if (refereeXpToAward > 0 || refereeCoinsToAward > 0) {
+      const refereeReward = await this.creditUserRewardInTx(tx, {
+        userId: refereeId,
+        xpAmount: refereeXpToAward,
+        coinsAmount: refereeCoinsToAward,
+        source: `welcome_referral_reward:${referral.id}`,
+        description: `Bonus de bienvenue parrainage Kanto MG`,
+        coinsConfig,
+      });
+      if (refereeReward) {
+        progressEvents.push(refereeReward);
+        refereeProgress = {
+          totalXp: refereeReward.totalXp,
+          level: refereeReward.level,
+          coins: refereeReward.coins,
+        };
       }
     }
 
-    const finalRefereeXp = Math.max(currentRefereeXp, refereeXpAward);
-    const finalRefereeCoins = Math.max(currentRefereeCoins, refereeCoinsAward);
+    const finalRefereeXp = currentRefereeXp + refereeXpToAward;
+    const finalRefereeCoins = currentRefereeCoins + refereeCoinsToAward;
 
-    // 5. Mise à jour de l'état du parrainage
+    // 5. Mise à jour atomique de l'état du parrainage
     await tx.referral.update({
       where: { id: referral.id },
       data: {
@@ -1018,14 +1346,13 @@ export class ReferralService {
       `[Referral] Parrainage validé avec succès : filleul ${refereeId}, parrain ${referrerId} (+${referrerXpAward} XP, +${referrerCoinsAward} Vola)`,
     );
 
-    // 6. Notifications après validation et attribution effective des récompenses
-    // Notification au parrain (Récompense ou Plafond atteint)
+    // 6. Préparation des notifications (émises STRICTEMENT après commit)
     if (canRewardReferrer && referrerXpAward > 0) {
-      await this.sendReferralNotificationSafe({
+      pendingNotifications.push({
         userId: referrerId,
         idempotencyKey: `referral_completed_referrer:${referral.id}`,
-        titleMg: 'Mpiara-dia vaovao tonga soa ! 🌟',
-        titleFr: 'Nouveau filleul validé ! 🌟',
+        titleMg: 'Mpiara-dia vaovao tonga soa !',
+        titleFr: 'Nouveau filleul validé !',
         messageMg: `Niditra tao amin'ny Kanto MG ny namanao. Nahazo +${referrerXpAward} XP sy +${referrerCoinsAward} Vola ianao !`,
         messageFr: `Votre proche a rejoint Kanto MG ! Vous venez de recevoir +${referrerXpAward} XP et +${referrerCoinsAward} Vola.`,
         category: 'reward',
@@ -1036,11 +1363,11 @@ export class ReferralService {
         targetRoute: '/(screens)/profile/referral',
       });
     } else if (!canRewardReferrer) {
-      await this.sendReferralNotificationSafe({
+      pendingNotifications.push({
         userId: referrerId,
         idempotencyKey: `referral_completed_max_reached_referrer:${referral.id}`,
-        titleMg: 'Parrainage voamarina ! 🤝',
-        titleFr: 'Parrainage validé ! 🤝',
+        titleMg: 'Parrainage voamarina !',
+        titleFr: 'Parrainage validé !',
         messageMg: `Voamarina ny fidiran'ny namanao. Efa tratranao ny fetra ambony indrindra amin'ny valisoa (${config.maxRewardsPerReferrer} fanasana), misaotra anao mampiroborobo an'i Kanto MG !`,
         messageFr: `Votre filleul a validé son compte. Vous avez atteint le plafond maximal de récompenses (${config.maxRewardsPerReferrer} parrainages récompensés). Merci pour votre engagement au sein de Kanto MG !`,
         category: 'community',
@@ -1052,31 +1379,32 @@ export class ReferralService {
       });
     }
 
-    // Notification de palier de parrainage (Milestone 5, 10, plafond)
-    const newTotalCompleted = completedCount + 1;
-    if ([5, 10, config.maxRewardsPerReferrer].includes(newTotalCompleted)) {
-      await this.sendReferralNotificationSafe({
-        userId: referrerId,
-        idempotencyKey: `referral_milestone_${newTotalCompleted}:${referrerId}`,
-        titleMg: 'Dingana lehibe amin’ny fanasana ! 🏆',
-        titleFr: 'Objectif de parrainage atteint ! 🏆',
-        messageMg: `Arahabaina ! Nahatratra mpiara-dia ${newTotalCompleted} voamarina ianao. Misaotra anao manamafy ny Fihavanana !`,
-        messageFr: `Félicitations ! Vous avez atteint le palier de ${newTotalCompleted} filleuls validés sur Kanto MG. Le lien du Fihavanana grandit grâce à vous !`,
-        category: 'reward',
-        badgeText: `Palier ${newTotalCompleted}`,
-        badgeType: 'reward',
-        iconName: 'trophy-outline',
-        iconColor: '#D97706',
-        targetRoute: '/(screens)/profile/referral',
-      });
+    // Notification de palier (uniquement lorsque le parrain reçoit encore une récompense vers le plafond)
+    if (canRewardReferrer) {
+      const newTotalCompleted = completedCount + 1;
+      if ([5, 10, config.maxRewardsPerReferrer].includes(newTotalCompleted)) {
+        pendingNotifications.push({
+          userId: referrerId,
+          idempotencyKey: `referral_milestone_${newTotalCompleted}:${referrerId}`,
+          titleMg: 'Dingana lehibe amin’ny fanasana !',
+          titleFr: 'Objectif de parrainage atteint !',
+          messageMg: `Arahabaina ! Nahatratra mpiara-dia ${newTotalCompleted} voamarina ianao. Misaotra anao manamafy ny Fihavanana !`,
+          messageFr: `Félicitations ! Vous avez atteint le palier de ${newTotalCompleted} filleuls validés sur Kanto MG. Le lien du Fihavanana grandit grâce à vous !`,
+          category: 'reward',
+          badgeText: `Palier ${newTotalCompleted}`,
+          badgeType: 'reward',
+          iconName: 'trophy-outline',
+          iconColor: '#D97706',
+          targetRoute: '/(screens)/profile/referral',
+        });
+      }
     }
 
-    // Notification au filleul : Parrainage validé
-    await this.sendReferralNotificationSafe({
+    pendingNotifications.push({
       userId: refereeId,
       idempotencyKey: `referral_completed_referee:${referral.id}`,
-      titleMg: 'Parrainage voamarina tanteraka ! ✨',
-      titleFr: 'Parrainage validé avec succès ! ✨',
+      titleMg: 'Parrainage voamarina tanteraka !',
+      titleFr: 'Parrainage validé avec succès !',
       messageMg: `Voamarina tanteraka ny kaontinao nampiasa fanasana. Tohizo ny fitetezana ny ohabolana, angano ary lalao ao amin'ny Kanto MG !`,
       messageFr: `Votre compte parrainé est désormais définitivement actif et validé. Explorez dès maintenant tous les contes et proverbes !`,
       category: 'reward',
@@ -1093,12 +1421,15 @@ export class ReferralService {
       referrerCoins: referrerCoinsAward,
       refereeXp: finalRefereeXp,
       refereeCoins: finalRefereeCoins,
+      refereeProgress,
+      pendingNotifications,
+      progressEvents,
     };
   }
 
   /**
    * Valide définitivement le parrainage et distribue les récompenses de façon atomique et idempotente.
-   * Peut être appelé après vérification e-mail, 1er quiz joué ou 1ère session active.
+   * Les notifications et événements leaderboard sont émis uniquement après commit.
    */
   async completeReferral(refereeId: string): Promise<{
     completed: boolean;
@@ -1107,9 +1438,23 @@ export class ReferralService {
     refereeXp: number;
     refereeCoins: number;
   }> {
-    return this.prisma.$transaction(async (tx) => {
-      return this.executeCompleteReferral(refereeId, tx);
+    const coinsConfig = await this.getSafeCoinsConfig();
+    const result = await this.prisma.$transaction(async (tx) => {
+      return this.executeCompleteReferral(refereeId, tx, undefined, coinsConfig);
     });
+
+    await this.dispatchPostCommitSideEffects(
+      result.progressEvents,
+      result.pendingNotifications,
+    );
+
+    return {
+      completed: result.completed,
+      referrerXp: result.referrerXp,
+      referrerCoins: result.referrerCoins,
+      refereeXp: result.refereeXp,
+      refereeCoins: result.refereeCoins,
+    };
   }
 
   // ─── Administration & Modération ──────────────────────────────────────────
@@ -1169,6 +1514,7 @@ export class ReferralService {
       rejectedCount,
       sumStats,
       referralNotificationsCount,
+      totalClicksAggregate,
     ] = await Promise.all([
       this.prisma.referralCode.count(),
       this.prisma.referral.count(),
@@ -1191,11 +1537,10 @@ export class ReferralService {
       this.prisma.notification.count({
         where: { targetRoute: { contains: 'referral' } },
       }),
+      this.prisma.referralCode.aggregate({
+        _sum: { clicksCount: true },
+      }),
     ]);
-
-    const totalClicksAggregate = await this.prisma.referralCode.aggregate({
-      _sum: { clicksCount: true },
-    });
 
     const totalClicks = totalClicksAggregate._sum.clicksCount || 0;
     const conversionRate =

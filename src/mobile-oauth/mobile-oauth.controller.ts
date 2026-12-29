@@ -87,7 +87,7 @@ export class MobileOAuthController {
     @Res() res: Response,
   ): void {
     try {
-      const { txPayload, txToken, screen, loginHint, referralCode } =
+      const { txPayload, txToken, screen, loginHint } =
         this.mobileOAuthService.validateAuthorizeRequest(query);
 
       this.setCsrfCookie(res, txPayload.csrfId, req);
@@ -104,7 +104,6 @@ export class MobileOAuthController {
           googleEnabled: this.mobileOAuthService.isGoogleEnabled(),
           appleEnabled: this.mobileOAuthService.isAppleEnabled(),
           loginHint,
-          referralCode,
           errorMessage,
           appBaseUrl: this.mobileOAuthService.getAppBaseUrl(),
         }),

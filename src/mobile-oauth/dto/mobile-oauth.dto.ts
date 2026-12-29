@@ -44,6 +44,7 @@ export class MobileOAuthRegisterDto {
   @MaxLength(256)
   password!: string;
 
+  /** @deprecated Conservé uniquement pour rétrocompatibilité avec les anciennes versions mobiles ; ignoré à l'inscription. */
   @IsOptional()
   @IsString()
   @MaxLength(32)

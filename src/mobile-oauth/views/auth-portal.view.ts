@@ -6,7 +6,6 @@ export interface AuthPortalRenderParams {
   googleEnabled: boolean;
   appleEnabled: boolean;
   loginHint?: string;
-  referralCode?: string;
   errorMessage?: string;
   appBaseUrl: string;
 }
@@ -44,7 +43,6 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
     googleEnabled,
     appleEnabled,
     loginHint = '',
-    referralCode = '',
     errorMessage = '',
     appBaseUrl,
   } = params;
@@ -592,13 +590,6 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
           <p class="hint">Au moins 8 caractères pour sécuriser votre compte.</p>
         </div>
 
-        <div class="field">
-          <div class="field-header">
-            <label for="regReferral">Code de parrainage (optionnel)</label>
-          </div>
-          <input id="regReferral" name="referralCode" type="text" autocapitalize="characters" value="${escapeHtml(referralCode)}" placeholder="Ex : KANTO2026">
-        </div>
-
         <label class="checkbox-row">
           <input type="checkbox" id="regTerms" name="acceptedTerms">
           <span>
@@ -894,7 +885,6 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
         const name = document.getElementById('regName').value.trim();
         const email = document.getElementById('regEmail').value.trim();
         const password = document.getElementById('regPassword').value;
-        const referralCode = document.getElementById('regReferral').value.trim();
         const acceptedTerms = document.getElementById('regTerms').checked;
 
         if (name.length < 2) {
@@ -923,7 +913,6 @@ export function renderAuthPortalPage(params: AuthPortalRenderParams): string {
             name: name,
             email: email,
             password: password,
-            referralCode: referralCode || undefined,
             acceptedTerms: true,
           });
           if (data.redirectUrl) {

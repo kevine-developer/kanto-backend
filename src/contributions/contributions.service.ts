@@ -785,6 +785,7 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
       take: safeLimit,
       select: {
         ...CONTRIBUTION_PUBLIC_SELECT,
+        user: { select: { id: true, name: true, image: true, role: true } },
         textMg: true,
         textFr: true,
         meaning: true,
@@ -802,7 +803,17 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
         (votes as Array<{ value: number }> | undefined)?.[0]?.value ?? 0;
       const isAnonymous = Boolean((rest as any).isAnonymous);
       const isAuthor = Boolean(userId && (rest as any).userId === userId);
-      const user = isAnonymous && !isAuthor ? null : (rest as any).user;
+      const rawUser = (rest as any).user as
+        | { id: string; name: string; image: string | null; role?: string }
+        | null
+        | undefined;
+      const isAdminAuthor = rawUser?.role === 'ADMIN';
+      const user =
+        (isAnonymous || isAdminAuthor) && !isAuthor
+          ? null
+          : rawUser
+            ? { id: rawUser.id, name: rawUser.name, image: rawUser.image }
+            : null;
       return { ...rest, userVote, user, isAnonymous };
     });
   }

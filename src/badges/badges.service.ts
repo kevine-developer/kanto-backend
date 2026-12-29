@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { calculateLevelFromXp } from '../progression/progression.constants.js';
@@ -24,7 +24,20 @@ export class BadgesService {
   /**
    * Récupère tous les badges avec la progression actuelle et l'état de déblocage d'un utilisateur.
    */
-  async getUserBadges(userId: string): Promise<UserBadgeProgressDto[]> {
+  async getUserBadges(
+    userId: string,
+    excludeAdmin = false,
+  ): Promise<UserBadgeProgressDto[]> {
+    if (excludeAdmin) {
+      const targetUser = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, role: true },
+      });
+      if (!targetUser || targetUser.role === 'ADMIN') {
+        throw new NotFoundException('Utilisateur non trouvé');
+      }
+    }
+
     // 1. Badges déjà enregistrés comme débloqués en base
     const unlockedRecords = await this.prisma.userBadge.findMany({
       where: { userId },

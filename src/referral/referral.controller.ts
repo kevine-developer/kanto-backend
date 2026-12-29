@@ -98,10 +98,13 @@ export class ReferralController {
   @Get('admin/notifications')
   @UseGuards(AuthGuard)
   @Roles(['ADMIN', 'admin'])
-  async getAdminReferralNotifications(@Query('limit') limit?: number) {
-    return this.referralService.getAdminReferralNotifications(
-      limit ? Number(limit) : 50,
-    );
+  async getAdminReferralNotifications(@Query('limit') limit?: string | number) {
+    const parsedLimit = Number(limit);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(100, Math.floor(parsedLimit))
+        : 50;
+    return this.referralService.getAdminReferralNotifications(safeLimit);
   }
 
   /**

@@ -232,6 +232,8 @@ export class UserQuizService {
   ) {
     const where: any = {
       OR: [{ visibility: DeckVisibility.PUBLIC }, { isPublic: true }],
+      // Confidentialité : les comptes administrateurs ne doivent jamais apparaître dans l'app mobile
+      author: { role: { not: 'ADMIN' } },
     };
 
     // Règle d'intégrité Kanto : un auteur ne voit pas ses propres decks dans le flux public
