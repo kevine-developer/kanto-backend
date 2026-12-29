@@ -1,4 +1,8 @@
 import crypto from 'node:crypto';
+import { sanitizeCsvCell } from '../../common/utils/csv.util.js';
+import { maskEmailForLog } from '../../common/utils/log-mask.util.js';
+
+export { sanitizeCsvCell };
 
 /**
  * Récupère la clé secrète serveur pour le hachage HMAC-SHA-256 des adresses e-mail.
@@ -134,58 +138,7 @@ export function maskEmail(emailOrCipher: string | null | undefined): string {
   }
   // Déchiffrer si nécessaire avant masquage
   const clearEmail = decryptEmail(emailOrCipher).trim();
-  if (!clearEmail || !clearEmail.includes('@')) {
-    return '—';
-  }
-
-  const [username, domain] = clearEmail.split('@');
-  if (!domain) {
-    return clearEmail;
-  }
-
-  let maskedUser: string;
-  if (username.length <= 2) {
-    maskedUser = `${username[0]}***`;
-  } else if (username.length <= 4) {
-    maskedUser = `${username.slice(0, 2)}***`;
-  } else {
-    maskedUser = `${username.slice(0, 3)}***`;
-  }
-
-  return `${maskedUser}@${domain}`;
-}
-
-/**
- * Protection contre l'injection de formules dans les fichiers CSV (CWE-1236).
- * Si une cellule commence par `=, +, -, @, \t, \r`, elle est neutralisée avec une apostrophe `'`.
- */
-export function sanitizeCsvCell(value: unknown): string {
-  if (value === null || value === undefined) {
-    return '""';
-  }
-
-  let str: string;
-  if (typeof value === 'string') {
-    str = value;
-  } else if (
-    typeof value === 'number' ||
-    typeof value === 'boolean' ||
-    typeof value === 'bigint'
-  ) {
-    str = String(value);
-  } else if (value instanceof Date) {
-    str = value.toISOString();
-  } else {
-    str = JSON.stringify(value) ?? '';
-  }
-  // Neutralisation des formules malveillantes Excel / Calc (CWE-1236)
-  if (/^[=+\-@\t\r]/.test(str.trimStart()) || /^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-
-  // Échappement des guillemets doubles
-  const escaped = str.replace(/"/g, '""');
-  return `"${escaped}"`;
+  return maskEmailForLog(clearEmail);
 }
 
 /**

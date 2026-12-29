@@ -1,3 +1,5 @@
+import { escapeHtml } from '../../common/utils/html.util.js';
+
 /**
  * Kanto MG — Passerelle universelle de consultation et de redirection Deeplink
  * Accessible sur https://app-kanto.gastsar.fr/ (proverbes, contes, profils, kabary, poésies...)
@@ -798,14 +800,4 @@ export function renderDeeplinkGatewayPage(
   </script>
 </body>
 </html>`.trim();
-}
-
-function escapeHtml(str: string): string {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }

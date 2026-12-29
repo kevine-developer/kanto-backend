@@ -24,7 +24,7 @@ export class MultiplayerExpirationScheduler {
     timeZone: 'UTC',
   })
   async handleExpirationCron(): Promise<void> {
-    const acquired = await this.redisService.set(
+    const acquired = await this.redisService.setNx(
       MULTIPLAYER_CONFIG.EXPIRATION_LOCK_KEY,
       'locked',
       MULTIPLAYER_CONFIG.EXPIRATION_LOCK_TTL_SECONDS,

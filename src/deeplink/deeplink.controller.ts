@@ -17,6 +17,7 @@ import {
 } from './views/deeplink-gateway.view.js';
 import { getPublicPortalBaseUrl } from '../common/web/seo-meta.util.js';
 import {
+  buildDiscoverableUserWhere,
   NON_ADMIN_USER_WHERE,
 } from '../common/utils/user-visibility.util.js';
 
@@ -831,10 +832,10 @@ export class DeeplinkController {
       try {
         const user = await this.prisma.user.findFirst({
           where: {
-            OR: [{ id }, { username: id }],
-            ...NON_ADMIN_USER_WHERE,
-            isProfileDiscoverable: true,
-            NOT: { banned: true },
+            AND: [
+              { OR: [{ id }, { username: id }] },
+              buildDiscoverableUserWhere(),
+            ],
           },
           select: {
             id: true,

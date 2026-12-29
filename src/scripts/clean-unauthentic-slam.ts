@@ -93,10 +93,10 @@ async function main() {
     try {
       const redis = new Redis(redisUrl, { lazyConnect: true });
       await redis.connect();
-      await redis.del('module_locks:public', 'info_banners:config');
+      await redis.del('kanto:locks:public', 'info_banners:config');
       await redis.quit();
       console.log(
-        '   ✅ Caches Redis module_locks:public & info_banners:config invalidés.',
+        '   ✅ Caches Redis kanto:locks:public & info_banners:config invalidés.',
       );
     } catch {
       console.log('   ℹ️ Redis non joignable — invalidation cache ignorée.');

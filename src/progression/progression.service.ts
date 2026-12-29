@@ -19,7 +19,9 @@ import { NotificationCatalogService } from '../notifications/notification-catalo
 import {
   getLocalDateKey,
   normalizeTimezone,
-} from '../games/challenges/challenge-time.util.js';
+  startOfUtcDay,
+  toUtcDateKey,
+} from '../common/utils/date.util.js';
 import {
   CoinsEconomyConfig,
   DEFAULT_COINS_ECONOMY_CONFIG,
@@ -66,7 +68,7 @@ export class ProgressionService {
           data: { userId, totalXp: 0, level: 0, coins: 0, streakDays: 0 },
         });
       } catch (err) {
-        if (this.isPrismaUniqueError(err)) {
+        if (isPrismaUniqueError(err)) {
           progress = await this.prisma.userProgress.findUnique({
             where: { userId },
           });
@@ -128,7 +130,7 @@ export class ProgressionService {
     const today = timezone
       ? this.getDateOnlyForTimezone(new Date(), timezone)
       : this.getDateOnly(new Date());
-    const todayKey = today.toISOString().slice(0, 10);
+    const todayKey = toUtcDateKey(today);
     const coinsConfig = await this.getCoinsEconomyConfig();
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -153,7 +155,7 @@ export class ProgressionService {
             },
           });
         } catch (err) {
-          if (!this.isPrismaUniqueError(err)) throw err;
+          if (!isPrismaUniqueError(err)) throw err;
           const concurrent = await tx.userProgress.findUnique({
             where: { userId },
           });
@@ -983,9 +985,7 @@ export class ProgressionService {
 
   /** Retourne une date normalisée (minuit UTC) */
   private getDateOnly(date: Date): Date {
-    return new Date(
-      Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-    );
+    return startOfUtcDay(date);
   }
 
   /** Retourne la date locale du fuseau horaire normalisée à minuit UTC */
@@ -993,10 +993,6 @@ export class ProgressionService {
     const key = getLocalDateKey(date, normalizeTimezone(timeZone));
     const [y, m, d] = key.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d));
-  }
-
-  private isPrismaUniqueError(err: unknown): boolean {
-    return isPrismaUniqueError(err);
   }
 
   /** Vérifie si deux dates correspondent au même jour UTC */

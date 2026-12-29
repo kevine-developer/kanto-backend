@@ -20,8 +20,9 @@ describe('VipExpirationScheduler', () => {
 
     mockRedis = {
       get: (jest.fn as any)().mockResolvedValue(null),
-      set: (jest.fn as any)().mockResolvedValue('OK'),
-      del: (jest.fn as any)().mockResolvedValue(1),
+      set: (jest.fn as any)().mockResolvedValue(true),
+      setNx: (jest.fn as any)().mockResolvedValue(true),
+      del: (jest.fn as any)().mockResolvedValue(true),
     };
 
     mockEventNotificationService = {
@@ -39,14 +40,14 @@ describe('VipExpirationScheduler', () => {
 
   describe('handleDailyCron', () => {
     it('doit acquérir le verrou Redis, exécuter la routine et libérer le verrou', async () => {
-      mockRedis.set.mockResolvedValueOnce('OK'); // Verrou acquis
+      mockRedis.setNx.mockResolvedValueOnce(true); // Verrou acquis
       mockPrisma.user.findMany
         .mockResolvedValueOnce([]) // Expiring soon
         .mockResolvedValueOnce([]); // Expired
 
       await scheduler.handleDailyCron();
 
-      expect(mockRedis.set).toHaveBeenCalledWith(
+      expect(mockRedis.setNx).toHaveBeenCalledWith(
         'scheduler_lock:vip_expiration',
         'locked',
         1800,
@@ -58,7 +59,7 @@ describe('VipExpirationScheduler', () => {
     });
 
     it('ne doit rien exécuter si le verrou Redis ne peut pas être acquis (autre worker en cours)', async () => {
-      mockRedis.set.mockResolvedValueOnce(null); // Verrou non acquis
+      mockRedis.setNx.mockResolvedValueOnce(false); // Verrou non acquis
 
       await scheduler.handleDailyCron();
 

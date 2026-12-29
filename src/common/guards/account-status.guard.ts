@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { CACHE_KEYS } from '../constants/cache.constant.js';
 
 interface UserSessionPayload {
   id: string;
@@ -48,7 +49,7 @@ export class AccountStatusGuard implements CanActivate {
     }
 
     const userId = user.id;
-    const cacheKey = `user:status:${userId}`;
+    const cacheKey = `${CACHE_KEYS.USER_STATUS_PREFIX}${userId}`;
 
     let cachedStatus: {
       banned: boolean;

@@ -4,6 +4,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { calculateLevelFromXp } from '../progression/progression.constants.js';
 import { OFFICIAL_BADGES, BadgeDefinition } from './badges.constants.js';
 import { UserBadgeProgressDto, CheckBadgesResultDto } from './dto/badge.dto.js';
+import { isPrismaUniqueError } from '../common/utils/prisma-error.util.js';
 
 @Injectable()
 export class BadgesService {
@@ -229,7 +230,7 @@ export class BadgesService {
           // Les notifications de badges sont désactivées suite au retrait de la section Badges.
         } catch (err: any) {
           // Si déjà débloqué en concurrence, ignorer
-          if (err?.code !== 'P2002') {
+          if (!isPrismaUniqueError(err)) {
             this.logger.error(
               `Erreur lors du déblocage du badge ${badge.id} pour ${userId}:`,
               err,

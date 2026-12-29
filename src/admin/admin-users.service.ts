@@ -20,6 +20,7 @@ import {
 } from '../common/utils/pagination.util.js';
 import { AdminAuditService } from './admin-audit.service.js';
 import { EventNotificationService } from '../notifications/event-notification.service.js';
+import { maskEmailForLog } from '../common/utils/log-mask.util.js';
 
 @Injectable()
 export class AdminUsersService implements OnApplicationBootstrap {
@@ -114,7 +115,9 @@ export class AdminUsersService implements OnApplicationBootstrap {
         },
       });
 
-      this.logger.log(`✅ [Admin] Rôle ADMIN attribué à ${adminEmail}.`);
+      this.logger.log(
+        `✅ [Admin] Rôle ADMIN attribué à ${maskEmailForLog(adminEmail)}.`,
+      );
 
       // ADMIN_FRONTEND_URL prioritaire via variables d'environnement
       const adminFrontendUrl = getConfiguredAdminUrl();
@@ -126,7 +129,7 @@ export class AdminUsersService implements OnApplicationBootstrap {
       });
 
       this.logger.log(
-        `📧 [Admin] Email de configuration envoyé avec succès à ${adminEmail}.`,
+        `📧 [Admin] Email de configuration envoyé avec succès à ${maskEmailForLog(adminEmail)}.`,
       );
     } catch (err: unknown) {
       this.logger.error(

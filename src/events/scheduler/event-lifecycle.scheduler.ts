@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { CACHE_TTL } from '../../common/constants/cache.constant.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import { NotificationCatalogService } from '../../notifications/notification-catalog.service.js';
 import { EventStatus } from '../../../generated/prisma/client.js';
@@ -26,7 +27,11 @@ export class EventLifecycleScheduler {
   @Cron('*/15 * * * *', { name: 'event-lifecycle-check', timeZone: 'UTC' })
   async handleLifecycleCron(): Promise<void> {
     const lockKey = 'scheduler_lock:event_lifecycle';
-    const acquired = await this.redisService.set(lockKey, 'locked', 600); // 10 minutes
+    const acquired = await this.redisService.setNx(
+      lockKey,
+      'locked',
+      CACHE_TTL.TEN_MINUTES,
+    );
     if (!acquired) {
       this.logger.debug(
         '⏳ [EventScheduler] Un autre nœud traite déjà le cycle de vie des événements.',

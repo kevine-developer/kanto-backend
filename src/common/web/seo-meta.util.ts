@@ -1,3 +1,5 @@
+import { escapeHtml } from '../utils/html.util.js';
+
 /**
  * Kanto MG — Utilitaires SEO, Open Graph, App Links & Directives Google
  * Centralise la génération des balises `<head>` pour le portail web,
@@ -40,13 +42,7 @@ export function getPublicPortalBaseUrl(): string {
  * Échappe les caractères HTML sensibles dans les attributs et textes meta.
  */
 export function escapeSeoHtml(str: string): string {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+  return escapeHtml(str);
 }
 
 /**

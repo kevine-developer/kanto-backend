@@ -14,9 +14,11 @@ import { NotificationCatalogService } from '../notifications/notification-catalo
 import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { FriendshipStatus } from '../../generated/prisma/client.js';
 import {
+  buildDiscoverableUserWhere,
   formatPublicHandle,
   NON_ADMIN_USER_WHERE,
 } from '../common/utils/user-visibility.util.js';
+import { startOfUtcDay } from '../common/utils/date.util.js';
 
 export interface FriendItem {
   userId: string;
@@ -48,9 +50,7 @@ export class FriendsService {
    * Normalise une date à minuit UTC pour les contraintes journalières.
    */
   private getDateOnly(date: Date): Date {
-    return new Date(
-      Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-    );
+    return startOfUtcDay(date);
   }
 
   /**
@@ -525,13 +525,17 @@ export class FriendsService {
     const users = await this.prisma.user.findMany({
       where: {
         id: { not: userId },
-        // 🔒 Sécurité & Confidentialité : exclure les administrateurs et les profils non découvrables
-        ...NON_ADMIN_USER_WHERE,
-        isProfileDiscoverable: true,
-        OR: [
-          { name: { contains: cleanQuery, mode: 'insensitive' } },
-          { username: { contains: cleanQuery, mode: 'insensitive' } },
-          { email: { equals: cleanQuery, mode: 'insensitive' } },
+        // 🔒 Sécurité & Confidentialité : exclure admins, bannis et profils non découvrables
+        // (composition via AND afin de ne pas écraser l'OR métier de recherche)
+        AND: [
+          buildDiscoverableUserWhere(),
+          {
+            OR: [
+              { name: { contains: cleanQuery, mode: 'insensitive' } },
+              { username: { contains: cleanQuery, mode: 'insensitive' } },
+              { email: { equals: cleanQuery, mode: 'insensitive' } },
+            ],
+          },
         ],
       },
       select: {

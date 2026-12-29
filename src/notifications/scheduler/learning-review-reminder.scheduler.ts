@@ -2,6 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { CACHE_TTL } from '../../common/constants/cache.constant.js';
+import { NOT_BANNED_USER_WHERE } from '../../common/utils/user-visibility.util.js';
+import { toUtcDateKey } from '../../common/utils/date.util.js';
 import { NotificationsService } from '../notifications.service.js';
 import { NotificationCatalogService } from '../notification-catalog.service.js';
 
@@ -26,7 +29,11 @@ export class LearningReviewReminderScheduler {
   })
   async handleDailyCron(): Promise<void> {
     const lockKey = 'scheduler_lock:learning_srs_review_reminder';
-    const acquired = await this.redisService.set(lockKey, 'locked', 1800);
+    const acquired = await this.redisService.setNx(
+      lockKey,
+      'locked',
+      CACHE_TTL.MEDIUM,
+    );
     if (!acquired) {
       return;
     }
@@ -57,7 +64,7 @@ export class LearningReviewReminderScheduler {
     }
 
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = toUtcDateKey(now);
 
     const groupedDue = await this.prisma.userReviewItem.groupBy({
       by: ['userId'],
@@ -65,7 +72,7 @@ export class LearningReviewReminderScheduler {
         nextReviewDue: { lte: now },
         user: {
           pushToken: { not: null },
-          OR: [{ banned: null }, { banned: false }],
+          ...NOT_BANNED_USER_WHERE,
         },
       },
       _count: { id: true },

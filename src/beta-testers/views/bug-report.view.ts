@@ -1,3 +1,5 @@
+import { escapeHtml } from '../../common/utils/html.util.js';
+
 /**
  * Kanto MG — Page dédiée au signalement de bugs et retours bêta-testeurs.
  * Accessible publiquement via /feedback, /bug-report, /signaler-bug ou /retours.
@@ -1024,15 +1026,6 @@ export function renderBugReportPage(options?: BugReportPageOptions): string {
   <script src="/bug-report.js"></script>
 </body>
 </html>`.trim();
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }
 
 /**

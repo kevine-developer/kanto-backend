@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import { CloudinaryService } from './cloudinary.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { CACHE_KEYS } from '../../common/constants/cache.constant.js';
 
 export interface CloudinarySyncResult {
   migratedCount: number;
@@ -452,9 +453,10 @@ export class CloudinarySyncService implements OnModuleInit, OnModuleDestroy {
   private async invalidateCaches(): Promise<void> {
     try {
       await Promise.allSettled([
-        this.redisService.delByPattern('kanto:cache:history:*'),
-        this.redisService.delByPattern('kanto:cache:locks:*'),
-        this.redisService.delByPattern('kanto:cache:users:*'),
+        this.redisService.delByPattern(CACHE_KEYS.HISTORY_LIST_PATTERN),
+        this.redisService.del(CACHE_KEYS.LOCKS_PUBLIC),
+        this.redisService.delByPattern(`${CACHE_KEYS.LOCKS_DETAIL_PREFIX}*`),
+        this.redisService.delByPattern(CACHE_KEYS.USER_STATUS_PATTERN),
       ]);
       this.logger.debug?.('[Sync] Caches Redis invalides suite a la migration');
     } catch (err: unknown) {

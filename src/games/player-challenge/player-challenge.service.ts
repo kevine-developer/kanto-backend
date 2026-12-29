@@ -20,6 +20,7 @@ import {
   getLocalDateKey,
   normalizeTimezone,
 } from '../challenges/challenge-time.util.js';
+import { isPrismaUniqueError } from '../../common/utils/prisma-error.util.js';
 import {
   PLAYER_CHALLENGE_CATALOG,
   type ChallengeCatalogSeedItem,
@@ -131,15 +132,6 @@ export class PlayerChallengeService {
         `[PlayerChallenge] Échec seed idempotent du catalogue : ${String(err)}`,
       );
     }
-  }
-
-  private isPrismaUniqueError(err: unknown): boolean {
-    return (
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      (err as { code?: string }).code === 'P2002'
-    );
   }
 
   private mapAssignmentToDto(row: {
@@ -294,7 +286,7 @@ export class PlayerChallengeService {
         }
       });
     } catch (err) {
-      if (!this.isPrismaUniqueError(err)) {
+      if (!isPrismaUniqueError(err)) {
         throw err;
       }
       // En cas de concurrence (P2002), la lecture finale ci-dessous retourne l'état cohérent

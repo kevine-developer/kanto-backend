@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { Logger } from '@nestjs/common';
 import { betterAuth } from 'better-auth';
 import { createAuthMiddleware, APIError } from 'better-auth/api';
 import { expo } from '@better-auth/expo';
@@ -16,6 +17,9 @@ import {
   maskIpForLog,
   recordAndCheckNewDevice,
 } from './new-device-login.util.js';
+import { maskEmailForLog } from '../common/utils/log-mask.util.js';
+
+const authLogger = new Logger('BetterAuth');
 
 // Instance Prisma dédiée à Better Auth avec pool dimensionné
 const pool = new pg.Pool({
@@ -211,8 +215,8 @@ export const auth = betterAuth({
           });
 
           if (!user || user.role !== 'ADMIN') {
-            console.warn(
-              `🛡️ [Auth Security] Tentative bloquée : demande de réinitialisation de mot de passe initiée depuis l'interface ADMIN pour un compte non-administrateur ("${email}", rôle: ${user?.role || 'INEXISTANT'}).`,
+            authLogger.warn(
+              `🛡️ [Auth Security] Tentative bloquée : demande de réinitialisation de mot de passe initiée depuis l'interface ADMIN pour un compte non-administrateur ("${maskEmailForLog(email)}", rôle: ${user?.role || 'INEXISTANT'}).`,
             );
             throw new APIError('FORBIDDEN', {
               message:
@@ -250,7 +254,7 @@ export const auth = betterAuth({
 
             // Cas 1 : Tentative d'utiliser un jeton natif dans l'interface admin
             if (isFromAdmin && meta.context === 'native') {
-              console.warn(
+              authLogger.warn(
                 `🛡️ [Auth Security] Blocage : jeton natif soumis sur l'interface d'administration.`,
               );
               throw new APIError('FORBIDDEN', {
@@ -266,7 +270,7 @@ export const auth = betterAuth({
               meta.role !== 'ADMIN' &&
               meta.role !== 'admin'
             ) {
-              console.warn(
+              authLogger.warn(
                 `🛡️ [Auth Security] Blocage : compte non-administrateur (${meta.role}) sur l'interface d'administration.`,
               );
               throw new APIError('FORBIDDEN', {
@@ -277,7 +281,7 @@ export const auth = betterAuth({
 
             // Cas 3 : Tentative d'utiliser un jeton administrateur sur le parcours mobile natif
             if (!isFromAdmin && meta.context === 'admin') {
-              console.warn(
+              authLogger.warn(
                 `🛡️ [Auth Security] Blocage : jeton administrateur soumis sur le parcours mobile.`,
               );
               throw new APIError('FORBIDDEN', {
@@ -302,7 +306,7 @@ export const auth = betterAuth({
                 select: { id: true, role: true },
               });
               if (targetUser && targetUser.role !== 'ADMIN') {
-                console.warn(
+                authLogger.warn(
                   `🛡️ [Auth Security] Blocage : compte non-administrateur (${targetUser.role}) sur l'interface d'administration (via baVerification).`,
                 );
                 throw new APIError('FORBIDDEN', {
@@ -330,8 +334,8 @@ export const auth = betterAuth({
       const userEmailNormalized = user.email.trim().toLowerCase();
 
       if (defaultAdminEmail && userEmailNormalized === defaultAdminEmail) {
-        console.log(
-          `[Better-Auth] 🛡️ Compte administrateur (${user.email}) : email de confirmation ignoré (l'admin reçoit uniquement le lien de réinitialisation admin).`,
+        authLogger.log(
+          `🛡️ Compte administrateur (${maskEmailForLog(user.email)}) : email de confirmation ignoré (l'admin reçoit uniquement le lien de réinitialisation admin).`,
         );
         return;
       }
@@ -342,20 +346,19 @@ export const auth = betterAuth({
           select: { role: true },
         });
         if (existingUser?.role === 'ADMIN') {
-          console.log(
-            `[Better-Auth] 🛡️ Rôle ADMIN actif pour (${user.email}) : email de confirmation ignoré (non applicable aux administrateurs).`,
+          authLogger.log(
+            `🛡️ Rôle ADMIN actif pour (${maskEmailForLog(user.email)}) : email de confirmation ignoré (non applicable aux administrateurs).`,
           );
           return;
         }
       } catch (checkErr: unknown) {
-        console.warn(
-          `[Better-Auth] ⚠️ Vérification du rôle ignorée pour (${user.email}) :`,
-          checkErr instanceof Error ? checkErr.message : String(checkErr),
+        authLogger.warn(
+          `⚠️ Vérification du rôle ignorée pour (${maskEmailForLog(user.email)}) : ${checkErr instanceof Error ? checkErr.message : String(checkErr)}`,
         );
       }
 
-      console.log(
-        `[Better-Auth] ✉️ Envoi de l'email de confirmation à : ${user.email}`,
+      authLogger.log(
+        `✉️ Envoi de l'email de confirmation à : ${maskEmailForLog(user.email)}`,
       );
       try {
         const baseUrl = getConfiguredAuthUrl();
@@ -386,9 +389,8 @@ export const auth = betterAuth({
           userName: user.name || undefined,
         });
       } catch (err: unknown) {
-        console.error(
-          `[Better-Auth] ❌ Erreur lors de l'envoi de l'email de confirmation :`,
-          err,
+        authLogger.error(
+          `❌ Erreur lors de l'envoi de l'email de confirmation : ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     },
@@ -426,8 +428,8 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 3600, // 1 heure
     revokeSessionsOnPasswordReset: true, // Invalidation automatique de toutes les sessions actives
     sendResetPassword: async ({ user, url, token }, request) => {
-      console.log(
-        `[Better-Auth] 🔑 Demande de réinitialisation de mot de passe pour : ${user.email}`,
+      authLogger.log(
+        `🔑 Demande de réinitialisation de mot de passe pour : ${maskEmailForLog(user.email)}`,
       );
       try {
         // 1. Détection intelligente et vérification stricte du contexte (Admin vs Native)
@@ -501,8 +503,8 @@ export const auth = betterAuth({
           (user as any).role === 'ADMIN' || (user as any).role === 'admin';
 
         if (isTargetingAdmin && !isAdminUser) {
-          console.warn(
-            `🛡️ [Better-Auth] Tentative de réinitialisation bloquée : l'adresse email "${user.email}" (rôle: ${(user as any).role || 'USER'}) a été soumise depuis l'interface administrateur mais ne possède pas les privilèges requis. Aucun email envoyé.`,
+          authLogger.warn(
+            `🛡️ Tentative de réinitialisation bloquée : l'adresse email "${maskEmailForLog(user.email)}" (rôle: ${(user as any).role || 'USER'}) a été soumise depuis l'interface administrateur mais ne possède pas les privilèges requis. Aucun email envoyé.`,
           );
           return;
         }
@@ -524,9 +526,8 @@ export const auth = betterAuth({
             },
           });
         } catch (ctxErr) {
-          console.warn(
-            `[Better-Auth] ⚠️ Impossible de persister le contexte du jeton :`,
-            ctxErr,
+          authLogger.warn(
+            `⚠️ Impossible de persister le contexte du jeton : ${ctxErr instanceof Error ? ctxErr.message : String(ctxErr)}`,
           );
         }
 
@@ -537,8 +538,8 @@ export const auth = betterAuth({
           const resetPasswordUrl = new URL('/reset-password', adminFrontendUrl);
           resetPasswordUrl.searchParams.set('token', token);
 
-          console.log(
-            `[Better-Auth] 🛡️ Envoi d'email de réinitialisation administrateur vers ${user.email} (${resetPasswordUrl.origin})`,
+          authLogger.log(
+            `🛡️ Envoi d'email de réinitialisation administrateur vers ${maskEmailForLog(user.email)} (${resetPasswordUrl.origin})`,
           );
 
           await resendService.sendAdminPasswordResetEmail({
@@ -553,8 +554,8 @@ export const auth = betterAuth({
           const resetPasswordUrl = new URL('/reset-password', nativeAppUrl);
           resetPasswordUrl.searchParams.set('token', token);
 
-          console.log(
-            `[Better-Auth] 📱 Envoi d'email de réinitialisation natif vers ${user.email} (${resetPasswordUrl.origin})`,
+          authLogger.log(
+            `📱 Envoi d'email de réinitialisation natif vers ${maskEmailForLog(user.email)} (${resetPasswordUrl.origin})`,
           );
 
           await resendService.sendNativeUserPasswordResetEmail({
@@ -565,15 +566,14 @@ export const auth = betterAuth({
           });
         }
       } catch (err: unknown) {
-        console.error(
-          `[Better-Auth] ❌ Erreur lors de l'envoi de l'email via Resend :`,
-          err,
+        authLogger.error(
+          `❌ Erreur lors de l'envoi de l'email via Resend : ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     },
     onPasswordReset: ({ user }): Promise<void> => {
-      console.log(
-        `[Better-Auth] 🔒 Mot de passe réinitialisé avec succès pour : ${user.email}`,
+      authLogger.log(
+        `🔒 Mot de passe réinitialisé avec succès pour : ${maskEmailForLog(user.email)}`,
       );
       return Promise.resolve();
     },
@@ -657,9 +657,8 @@ export const auth = betterAuth({
                 userName: (user as any).name || undefined,
               });
             } catch (err) {
-              console.warn(
-                `[Better-Auth] ⚠️ Échec envoi email de bienvenue pour ${(user as any).email} :`,
-                err,
+              authLogger.warn(
+                `⚠️ Échec envoi email de bienvenue pour ${maskEmailForLog((user as any).email)} : ${err instanceof Error ? err.message : String(err)}`,
               );
             }
           }
@@ -799,8 +798,8 @@ export const auth = betterAuth({
                   ? `${getConfiguredAdminUrl()}/login`
                   : getConfiguredAppUrl();
 
-              console.log(
-                `[Better-Auth] 🛡️ Alerte connexion nouvel appareil pour ${user.id} (${check.deviceLabel}, IP ${maskIpForLog(check.ipAddress)})`,
+              authLogger.log(
+                `🛡️ Alerte connexion nouvel appareil pour ${user.id} (${check.deviceLabel}, IP ${maskIpForLog(check.ipAddress)})`,
               );
 
               await resendService.sendNewDeviceLoginEmail({
@@ -815,9 +814,8 @@ export const auth = betterAuth({
               });
             }
           } catch (err: unknown) {
-            console.warn(
-              `[Better-Auth] ⚠️ Échec non bloquant de détection nouvel appareil :`,
-              err instanceof Error ? err.message : String(err),
+            authLogger.warn(
+              `⚠️ Échec non bloquant de détection nouvel appareil : ${err instanceof Error ? err.message : String(err)}`,
             );
           }
         },

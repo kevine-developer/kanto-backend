@@ -204,10 +204,16 @@ describe('DeeplinkController (Passerelle universelle & QR codes)', () => {
 
       expect(prismaMock.user.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({
-            role: { not: 'ADMIN' },
-            isProfileDiscoverable: true,
-          }),
+          where: {
+            AND: [
+              { OR: [{ id: 'usr_soa_456' }, { username: 'usr_soa_456' }] },
+              expect.objectContaining({
+                role: { not: 'ADMIN' },
+                isProfileDiscoverable: true,
+                OR: [{ banned: null }, { banned: false }],
+              }),
+            ],
+          },
         }),
       );
 

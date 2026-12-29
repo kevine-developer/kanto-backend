@@ -188,6 +188,25 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Lit une valeur en cache ou exécute `factory`, puis stocke le résultat non nullish.
+   */
+  async getOrSet<T>(
+    key: string,
+    ttlSeconds: number,
+    factory: () => Promise<T>,
+  ): Promise<T> {
+    const cached = await this.get<T>(key);
+    if (cached !== null) {
+      return cached;
+    }
+    const fresh = await factory();
+    if (fresh !== null && fresh !== undefined) {
+      await this.set(key, fresh, ttlSeconds);
+    }
+    return fresh;
+  }
+
+  /**
    * Acquisition atomique d'un verrou (SET key value EX ttlSeconds NX).
    * Retourne true uniquement si la clé n'existait pas encore.
    */

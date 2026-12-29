@@ -31,9 +31,16 @@ export const CACHE_KEYS = {
   LOCKS_ALL: 'kanto:locks:all',
   LOCKS_PUBLIC: 'kanto:locks:public',
   LOCKS_DETAIL_PREFIX: 'kanto:locks:detail:',
+  LOCKS_UI_LANGUAGES: 'ui_languages:config',
+  LOCKS_INFO_BANNERS: 'info_banners:config',
+
+  // Statut compte utilisateur (AccountStatusGuard)
+  USER_STATUS_PATTERN: 'user:status:*',
+  USER_STATUS_PREFIX: 'user:status:',
 
   // Notifications
   NOTIFICATIONS_PREFIX: 'kanto:notifications:',
+  NOTIFICATIONS_CATALOG_OVERRIDES: 'notifications:catalog_overrides_v1',
 
   // Poésies
   POESIES_LIST_PATTERN: 'kanto:poesies:*',
@@ -58,6 +65,7 @@ export const CACHE_KEYS = {
   // Histoire & Emblèmes
   HISTORY_LIST_PATTERN: 'kanto:history:*',
   HISTORY_LIST_PREFIX: 'kanto:history:list:',
+  HISTORY_TIMELINE_CONFIG: 'kanto:history:timeline-config',
 
   // Vrai ou Faux (Jeux)
   TRUE_FALSE_PATTERN: 'kanto:true-false:*',
@@ -94,6 +102,7 @@ export const CACHE_KEYS = {
 export const CACHE_TTL = {
   LEADERBOARD: 60, // 1 minute pour absorber les pics sans figer le classement
   SHORT: 60 * 5, // 5 minutes
+  TEN_MINUTES: 60 * 10, // 10 minutes
   MEDIUM: 60 * 30, // 30 minutes
   LONG: 60 * 60 * 24, // 24 heures
 } as const;

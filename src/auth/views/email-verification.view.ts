@@ -1,3 +1,5 @@
+import { escapeHtml } from '../../common/utils/html.util.js';
+
 /**
  * Kanto — Page web de confirmation d'adresse email.
  * Design minimaliste, sobre et épuré, intégralement en français.
@@ -473,13 +475,4 @@ export function renderEmailVerificationPage(
 </body>
 </html>
 `;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }

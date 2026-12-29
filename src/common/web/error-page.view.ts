@@ -1,3 +1,5 @@
+import { escapeHtml } from '../utils/html.util.js';
+
 /**
  * Kanto MG — Pages d'erreur HTTP éditoriales (404, 403, 401, 429, 500, 503)
  *
@@ -42,15 +44,6 @@ interface ErrorCopy {
   subtitle: string;
   hint: string;
   tone: 'neutral' | 'warning' | 'danger';
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }
 
 function sanitizeDisplayPath(rawPath?: string): string {

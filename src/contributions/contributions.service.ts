@@ -29,6 +29,7 @@ import { ContentModerationService } from './moderation/content-moderation.servic
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { RedisService } from '../redis/redis.service.js';
+import { CACHE_KEYS } from '../common/constants/cache.constant.js';
 import { ResendService } from '../integrations/resend/resend.service.js';
 import {
   REALTIME_CHANNELS,
@@ -1974,14 +1975,13 @@ export class ContributionsService implements OnModuleInit, OnModuleDestroy {
     // Invalidation immédiate des caches Redis du catalogue officiel
     try {
       await Promise.allSettled([
-        this.redisService.delByPattern('items:*'),
-        this.redisService.delByPattern('citations:*'),
-        this.redisService.delByPattern('contes:*'),
-        this.redisService.delByPattern('kabaries:*'),
-        this.redisService.delByPattern('poesies:*'),
-        this.redisService.delByPattern('recitations:*'),
-        this.redisService.delByPattern('categories:*'),
-        this.redisService.delByPattern('search:*'),
+        this.redisService.delByPattern(CACHE_KEYS.ITEMS_LIST_PATTERN),
+        this.redisService.delByPattern(CACHE_KEYS.CITATIONS_LIST_PATTERN),
+        this.redisService.delByPattern(CACHE_KEYS.CONTES_LIST_PATTERN),
+        this.redisService.delByPattern(CACHE_KEYS.KABARY_LIST_PATTERN),
+        this.redisService.delByPattern(CACHE_KEYS.POESIES_LIST_PATTERN),
+        this.redisService.delByPattern(CACHE_KEYS.RECITATIONS_LIST_PATTERN),
+        this.redisService.delByPattern(CACHE_KEYS.SEARCH_GLOBAL_PATTERN),
       ]);
       this.logger.log(
         `[validate] Caches Redis du catalogue officiel invalidés avec succès suite à la publication de la contribution ${id}`,

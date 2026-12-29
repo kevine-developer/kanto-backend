@@ -1,3 +1,5 @@
+import { escapeHtml } from '../../common/utils/html.util.js';
+
 /**
  * Kanto MG — Portail officiel et vitrine culturelle
  * Accessible sur app-kanto.gastsar.fr et kanto.mg
@@ -259,13 +261,4 @@ function sanitizeDeepLinkTargetPath(raw?: string): string {
     return '';
   }
   return cleaned;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }
