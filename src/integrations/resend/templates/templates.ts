@@ -158,7 +158,7 @@ Kanto Administration — Gestion & Gouvernance`.trim();
     ${renderNotice({
       title: "Sécurité de l'administration",
       content:
-        "Lien personnel à <strong>usage unique</strong>, valable <strong>1 heure</strong>. Signalez immédiatement cette demande si vous n'en êtes pas l'auteur.",
+        "Ce compte protège des données sensibles. Lien personnel à <strong>usage unique</strong>, valable <strong>1 heure</strong>. Signalez immédiatement cette demande si vous n'en êtes pas l'auteur.",
       variant: 'security',
     })}
 
