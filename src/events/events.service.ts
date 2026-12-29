@@ -2028,6 +2028,7 @@ export class EventsService {
             category: 'system',
             badgeText: 'Fampahafantarana',
             badgeType: 'info',
+            targetRoute: `/(screens)/events/${event.id}`,
             isBroadcast: false,
           });
         } catch (notifErr) {
@@ -2684,6 +2685,7 @@ export class EventsService {
           badgeType: 'info',
           iconName: 'alert-circle-outline',
           iconColor: '#C0392B',
+          targetRoute: `/(screens)/events/${event.id}`,
           isBroadcast: false,
         });
       } catch (notifErr) {

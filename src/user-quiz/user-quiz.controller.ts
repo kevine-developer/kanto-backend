@@ -17,6 +17,7 @@ import {
   RecordPlayDto,
   ReportDeckDto,
   UpdateUserQuestionDto,
+  UpdateUserQuizSetDto,
   UploadDeckImageDto,
 } from './dto/user-quiz.dto.js';
 
@@ -131,7 +132,7 @@ export class UserQuizController {
   @UseGuards(AuthGuard)
   async updateQuizSet(
     @Param('id') id: string,
-    @Body() dto: Partial<CreateUserQuizSetDto>,
+    @Body() dto: UpdateUserQuizSetDto,
     @Session() session: UserSession,
   ) {
     return this.userQuizService.updateQuizSet(session.user.id, id, dto);
