@@ -1,6 +1,6 @@
 import {
-  Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Post,
@@ -14,7 +14,6 @@ import {
   type UserSession,
 } from '../../auth/index.js';
 import { PlayerChallengeService } from './player-challenge.service.js';
-import { ReportPlayerChallengeProgressDto } from './dto/player-challenge.dto.js';
 
 @Controller('games/player-challenges')
 @UseGuards(AuthGuard)
@@ -30,11 +29,10 @@ export class PlayerChallengeController {
   }
 
   @Post('progress')
-  reportProgress(
-    @Body() dto: ReportPlayerChallengeProgressDto,
-    @Session() session?: UserSession,
-  ) {
-    return this.playerChallengeService.reportProgress(session?.user?.id, dto);
+  reportProgress() {
+    throw new ForbiddenException(
+      'Endpoint désactivé : la progression des défis est validée exclusivement côté serveur lors des parties et lectures.',
+    );
   }
 
   @Post(':id/claim')

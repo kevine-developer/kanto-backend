@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AdminUsersService } from './admin-users.service.js';
+import { REALTIME_CHANNELS } from '../realtime/realtime.constants.js';
+import { CACHE_KEYS } from '../common/constants/cache.constant.js';
 
 describe('AdminUsersService - updateTier', () => {
   let service: AdminUsersService;
@@ -39,6 +41,8 @@ describe('AdminUsersService - updateTier', () => {
 
     redisMock = {
       del: jest.fn().mockResolvedValue(true),
+      delByPattern: jest.fn().mockResolvedValue(true),
+      publish: jest.fn().mockResolvedValue(undefined),
     };
 
     service = new AdminUsersService(
@@ -245,6 +249,63 @@ describe('AdminUsersService - updateTier', () => {
       await service.unbanUser('user_bad', 'admin_1');
 
       expect(redisMock.del).toHaveBeenCalledWith('user:status:user_bad');
+    });
+
+    it('updateTier et updateRole propagent immédiatement le profil via Redis Pub/Sub', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'user_1',
+        name: 'Rasoa',
+        email: 'rasoa@kanto.mg',
+        role: 'USER',
+        tier: 'FREE',
+      });
+      prismaMock.user.update.mockResolvedValueOnce({
+        id: 'user_1',
+        name: 'Rasoa',
+        email: 'rasoa@kanto.mg',
+        role: 'USER',
+        tier: 'VIP',
+        tierExpiresAt: null,
+      });
+
+      await service.updateTier('user_1', 'VIP', 'admin_1');
+      expect(redisMock.del).toHaveBeenCalledWith('user:status:user_1');
+      expect(redisMock.publish).toHaveBeenCalledWith(
+        REALTIME_CHANNELS.USER_PROFILE,
+        expect.objectContaining({
+          userId: 'user_1',
+          user: expect.objectContaining({ tier: 'VIP' }),
+          source: 'admin.updateTier',
+        }),
+      );
+
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'user_1',
+        name: 'Rasoa',
+        email: 'rasoa@kanto.mg',
+        role: 'USER',
+        tier: 'VIP',
+      });
+      prismaMock.user.update.mockResolvedValueOnce({
+        id: 'user_1',
+        name: 'Rasoa',
+        email: 'rasoa@kanto.mg',
+        role: 'MODERATOR',
+        tier: 'VIP',
+      });
+
+      await service.updateRole('user_1', 'MODERATOR', 'admin_1');
+      expect(redisMock.delByPattern).toHaveBeenCalledWith(
+        CACHE_KEYS.LEADERBOARD_PATTERN,
+      );
+      expect(redisMock.publish).toHaveBeenCalledWith(
+        REALTIME_CHANNELS.USER_PROFILE,
+        expect.objectContaining({
+          userId: 'user_1',
+          user: expect.objectContaining({ role: 'MODERATOR' }),
+          source: 'admin.updateRole',
+        }),
+      );
     });
   });
 });

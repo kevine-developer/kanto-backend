@@ -3,10 +3,13 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import { PlayerChallengeService } from '../games/player-challenge/player-challenge.service.js';
 import {
   FindCivicQuizQueryDto,
   RandomQuizQueryDto,
@@ -66,6 +69,9 @@ export class CivicQuizService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Optional() private readonly progressionService?: ProgressionService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   async onModuleInit() {
@@ -846,18 +852,43 @@ export class CivicQuizService implements OnModuleInit {
     });
 
     if (session.userId && xpEarned > 0) {
-      await this.prisma.userProgress.upsert({
-        where: { userId: session.userId },
-        update: { totalXp: { increment: xpEarned } },
-        create: { userId: session.userId, totalXp: xpEarned },
-      });
-      await this.prisma.xpTransaction.create({
-        data: {
+      if (this.progressionService) {
+        await this.progressionService.awardVerifiedXp({
           userId: session.userId,
           amount: xpEarned,
-          source: 'GAME_CIVIC_QUIZ',
+          source: `GAME_CIVIC_QUIZ:${session.id}`,
           description: `Gained ${xpEarned} XP from Civic Quiz session`,
-        },
+          deduplicate: true,
+          leaderboardSource: 'GAME_CIVIC_QUIZ',
+        });
+      } else {
+        await this.prisma.userProgress.upsert({
+          where: { userId: session.userId },
+          update: { totalXp: { increment: xpEarned } },
+          create: { userId: session.userId, totalXp: xpEarned },
+        });
+        await this.prisma.xpTransaction.create({
+          data: {
+            userId: session.userId,
+            amount: xpEarned,
+            source: 'GAME_CIVIC_QUIZ',
+            description: `Gained ${xpEarned} XP from Civic Quiz session`,
+          },
+        });
+      }
+    }
+
+    const totalCount =
+      existingSession.totalQuestions > 0
+        ? existingSession.totalQuestions
+        : answers.length;
+    const accuracy = totalCount > 0 ? score / totalCount : 0;
+
+    if (session.userId && this.playerChallengeService && totalCount > 0) {
+      await this.playerChallengeService.recordVerifiedProgress(session.userId, {
+        actionType: accuracy >= 0.5 ? 'quiz_victory' : 'any_game_played',
+        eventId: `civic_quiz:${session.id}`,
+        metadata: { accuracy },
       });
     }
 

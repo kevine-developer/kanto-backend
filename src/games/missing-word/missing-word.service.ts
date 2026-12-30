@@ -2,19 +2,33 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
+  CompleteMissingWordLevelDto,
   CreateMissingWordLevelDto,
   CreateMissingWordQuestionDto,
   UpdateMissingWordLevelDto,
   UpdateMissingWordQuestionDto,
 } from './dto/missing-word.dto.js';
 import { INITIAL_MISSING_WORD_LEVELS } from './seeds/missing-word.seed.js';
+import { ProgressionService } from '../../progression/progression.service.js';
+import {
+  MAX_STAGE_GAME_XP,
+  MAX_TIMELINE_COMPLETIONS_PER_HOUR,
+  MAX_VIRGIN_GAME_UNLOCK_INDEX,
+} from '../../progression/progression.constants.js';
+import { PlayerChallengeService } from '../player-challenge/player-challenge.service.js';
 
 @Injectable()
 export class MissingWordService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly progressionService?: ProgressionService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
+  ) {}
 
   // ──────────────────────────────────────────────────────────────────────────
   // API PUBLIQUE (APPLICATION MOBILE)
@@ -372,6 +386,136 @@ export class MissingWordService {
 
     return {
       message: `${totalCreated} questions réparties sur ${INITIAL_MISSING_WORD_LEVELS.length} niveaux créées avec succès`,
+    };
+  }
+
+  /**
+   * Valide et crédite la fin d'un niveau de Fenoy ny banga côté serveur.
+   * Vérifie les mots attendus en base lorsqu'ils proviennent du catalogue officiel,
+   * applique une déduplication stricte par thème+niveau et une limite horaire.
+   */
+  async completeLevel(userId: string, dto: CompleteMissingWordLevelDto) {
+    if (dto.correctCount > dto.totalQuestions) {
+      throw new BadRequestException(
+        'Le nombre de bonnes réponses ne peut pas dépasser le total des questions.',
+      );
+    }
+
+    let verifiedCorrect = dto.correctCount;
+    if (dto.answers && dto.answers.length > 0) {
+      const questionIds = dto.answers.map((a) => a.questionId);
+      const dbQuestions = await this.prisma.missingWordQuestion.findMany({
+        where: { id: { in: questionIds }, status: 'PUBLISHED' },
+        select: { id: true, correctWord: true },
+      });
+
+      if (dbQuestions.length > 0) {
+        const wordMap = new Map(
+          dbQuestions.map((q) => [q.id, q.correctWord.trim().toLowerCase()]),
+        );
+        let checkedMatches = 0;
+        let dbMatchedCount = 0;
+        for (const ans of dto.answers) {
+          const expected = wordMap.get(ans.questionId);
+          if (expected !== undefined) {
+            dbMatchedCount++;
+            if (ans.selectedWord.trim().toLowerCase() === expected) {
+              checkedMatches++;
+            }
+          }
+        }
+        if (dbMatchedCount === dto.answers.length) {
+          verifiedCorrect = checkedMatches;
+        }
+      }
+    }
+
+    const totalQuestions = Math.max(1, dto.totalQuestions);
+    const accuracy = Math.min(1, Math.max(0, verifiedCorrect / totalQuestions));
+    const isActuallyPassed = dto.passed && accuracy >= 0.5;
+    const source = `GAME_MISSING_WORD:${dto.themeId}:${dto.levelNumber}`;
+
+    const since1h = new Date(Date.now() - 60 * 60 * 1000);
+    const recentCompletions = await this.prisma.xpTransaction.count({
+      where: {
+        userId,
+        source: { startsWith: 'GAME_MISSING_WORD:' },
+        createdAt: { gte: since1h },
+      },
+    });
+
+    const computedXp = isActuallyPassed
+      ? Math.min(
+          MAX_STAGE_GAME_XP,
+          Math.max(10, verifiedCorrect * 12 + (accuracy >= 0.8 ? 15 : 0)),
+        )
+      : Math.min(20, verifiedCorrect * 2);
+
+    let xpAwarded = 0;
+    let totalXp = 0;
+    let level = 0;
+    let coins = 0;
+
+    if (
+      this.progressionService &&
+      recentCompletions < MAX_TIMELINE_COMPLETIONS_PER_HOUR &&
+      computedXp > 0
+    ) {
+      const res = await this.progressionService.awardVerifiedXp({
+        userId,
+        amount: computedXp,
+        source,
+        description: `Fenoy ny banga (${dto.themeId} - Nv ${dto.levelNumber})`,
+        deduplicate: true,
+        leaderboardSource: 'GAME_MISSING_WORD',
+      });
+      xpAwarded = res.xpAwarded;
+      totalXp = res.totalXp;
+      level = res.level;
+      coins = res.coins;
+    }
+
+    const existingGame = await this.prisma.gameProgression.findUnique({
+      where: { userId_gameType: { userId, gameType: 'missing_word' } },
+    });
+    const nextUnlocked = Math.min(
+      MAX_VIRGIN_GAME_UNLOCK_INDEX,
+      Math.max(
+        existingGame?.unlockedLevelIndex ?? 0,
+        isActuallyPassed ? dto.levelNumber : 0,
+        dto.unlockedLevelIndex ?? 0,
+      ),
+    );
+    await this.prisma.gameProgression.upsert({
+      where: { userId_gameType: { userId, gameType: 'missing_word' } },
+      update: {
+        unlockedLevelIndex: { set: nextUnlocked },
+        ...(dto.levelStars ? { levelStars: dto.levelStars } : {}),
+      },
+      create: {
+        userId,
+        gameType: 'missing_word',
+        unlockedLevelIndex: nextUnlocked,
+        levelStars: dto.levelStars || {},
+      },
+    });
+
+    if (this.playerChallengeService) {
+      await this.playerChallengeService.recordVerifiedProgress(userId, {
+        actionType: 'any_game_played',
+        eventId: `missing_word:${dto.themeId}:${dto.levelNumber}`,
+        timezone: dto.timezone,
+        metadata: { accuracy },
+      });
+    }
+
+    return {
+      success: true,
+      verifiedCorrect,
+      xpAwarded,
+      totalXp,
+      level,
+      coins,
     };
   }
 }

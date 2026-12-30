@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   Optional,
@@ -13,9 +14,14 @@ import {
 } from '../realtime/realtime.constants.js';
 import { SyncProgressionDto } from './dto/sync-progression.dto.js';
 import { ReplaceProgressionDto } from './dto/replace-progression.dto.js';
+import {
+  ClaimReadingXpDto,
+  CompleteTimelineStageDto,
+} from './dto/verified-progress.dto.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
+import { PlayerChallengeService } from '../games/player-challenge/player-challenge.service.js';
 import {
   getLocalDateKey,
   normalizeTimezone,
@@ -26,18 +32,18 @@ import {
   CoinsEconomyConfig,
   DEFAULT_COINS_ECONOMY_CONFIG,
   MAX_ADMIN_XP_DELTA,
-  MAX_REPLACE_COINS,
-  MAX_REPLACE_STREAK,
-  MAX_REPLACE_XP,
-  MAX_SINGLE_SYNC_TX_XP,
-  MAX_SYNC_BATCH_SIZE,
+  MAX_DAILY_READING_XP,
+  MAX_READING_ITEM_XP,
+  MAX_STAGE_GAME_XP,
+  MAX_TIMELINE_COMPLETIONS_PER_HOUR,
+  MAX_VIRGIN_GAME_UNLOCK_INDEX,
+  MAX_VIRGIN_REPLACE_XP,
   REDIS_COINS_CONFIG_KEY,
   STREAK_MILESTONE_DAYS,
   STREAK_XP_BONUS,
   calculateLevelFromXp,
   calculateLevelTransitionCoins,
   calculateLevelUpCoins as calcLevelUpCoins,
-  isDedupableXpSource,
 } from './progression.constants.js';
 
 @Injectable()
@@ -52,6 +58,8 @@ export class ProgressionService {
     @Optional() private readonly notificationsService?: NotificationsService,
     @Optional()
     private readonly notificationCatalogService?: NotificationCatalogService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   /**
@@ -90,9 +98,9 @@ export class ProgressionService {
       : null;
     const isStreakActive = Boolean(
       progress &&
-        progress.streakDays > 0 &&
-        lastLogin &&
-        lastLogin.getTime() >= yesterday.getTime(),
+      progress.streakDays > 0 &&
+      lastLogin &&
+      lastLogin.getTime() >= yesterday.getTime(),
     );
 
     return {
@@ -206,7 +214,8 @@ export class ProgressionService {
       // Même jour (ou date future suite à un changement de fuseau) → idempotent
       if (
         lastLogin &&
-        (this.isSameDay(lastLogin, today) || lastLogin.getTime() > today.getTime())
+        (this.isSameDay(lastLogin, today) ||
+          lastLogin.getTime() > today.getTime())
       ) {
         return {
           progress: {
@@ -381,129 +390,79 @@ export class ProgressionService {
   }
 
   /**
-   * Synchronise les points d'XP accumulés (hors ligne) et les progressions de jeu.
-   * Applique des plafonds anti-triche, la déduplication stricte et la config économique des Vola.
+   * Synchronise les niveaux/étoiles de jeux de manière bornée et sécurisée.
+   * La soumission directe de transactions XP arbitraires par le client est bloquée (KANTO-SEC-001) :
+   * les gains d'XP proviennent exclusivement des endpoints de jeu et de lecture vérifiés par le serveur.
    */
   async syncProgression(userId: string, dto: SyncProgressionDto) {
-    this.logger.log(
-      `Synchronisation de la progression pour l'utilisateur ${userId}`,
-    );
-
-    const coinsConfig = await this.getCoinsEconomyConfig();
+    if (dto.xpTransactions && dto.xpTransactions.length > 0) {
+      throw new BadRequestException(
+        'La soumission directe de transactions XP est désactivée. Utilisez les endpoints de jeu et de lecture validés par le serveur.',
+      );
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      let totalXpToAdd = 0;
-      const seenSourcesInBatch = new Set<string>();
-
-      // 1. Traiter les transactions XP (bornées et dédupliquées)
-      if (dto.xpTransactions && dto.xpTransactions.length > 0) {
-        const batch = dto.xpTransactions.slice(0, MAX_SYNC_BATCH_SIZE);
-        for (const xpTx of batch) {
-          const rawAmount = Number(xpTx.amount);
-          if (!Number.isFinite(rawAmount) || rawAmount <= 0) continue;
-
-          const safeAmount = Math.min(
-            MAX_SINGLE_SYNC_TX_XP,
-            Math.ceil(rawAmount),
-          );
-          const cleanSource = String(xpTx.source || 'game_play')
-            .trim()
-            .slice(0, 160);
-
-          // Déduplication des sources uniques : temps de lecture, quiz UGC, défis, badges, daily login
-          if (isDedupableXpSource(cleanSource)) {
-            if (seenSourcesInBatch.has(cleanSource)) continue;
-            const existing = await tx.xpTransaction.findFirst({
-              where: { userId, source: cleanSource },
-              select: { id: true },
-            });
-            if (existing) continue;
-            seenSourcesInBatch.add(cleanSource);
-          }
-
-          totalXpToAdd = Math.ceil(totalXpToAdd + safeAmount);
-          await tx.xpTransaction.create({
-            data: {
-              userId,
-              amount: safeAmount,
-              source: cleanSource,
-              description: xpTx.description?.slice(0, 300),
-            },
-          });
-        }
-      }
-
-      // 2. Mettre à jour UserProgress atomiquement (respecte coinsConfig)
       let progress = await tx.userProgress.findUnique({ where: { userId } });
-      let previousLevel = progress?.level ?? 0;
-      let additionalCoins = 0;
-
       if (!progress) {
-        const initialLevel = this.calculateLevel(totalXpToAdd);
-        previousLevel = 0;
-        additionalCoins = calculateLevelTransitionCoins(
-          0,
-          initialLevel,
-          coinsConfig,
-        );
         progress = await tx.userProgress.create({
           data: {
             userId,
-            totalXp: totalXpToAdd,
-            level: initialLevel,
-            coins: additionalCoins,
+            totalXp: 0,
+            level: 0,
+            coins: 0,
+            streakDays: 0,
           },
         });
-      } else if (totalXpToAdd > 0) {
-        const incremented = await tx.userProgress.update({
-          where: { userId },
-          data: {
-            totalXp: { increment: totalXpToAdd },
-          },
-        });
-        const actualNewTotal = Math.ceil(
-          Number(incremented?.totalXp ?? Number(progress.totalXp) + totalXpToAdd),
-        );
-        const newLevel = this.calculateLevel(actualNewTotal);
-        additionalCoins = calculateLevelTransitionCoins(
-          previousLevel,
-          newLevel,
-          coinsConfig,
-        );
-
-        if (newLevel !== incremented.level || additionalCoins > 0) {
-          progress = await tx.userProgress.update({
-            where: { userId },
-            data: {
-              level: newLevel,
-              ...(additionalCoins > 0
-                ? { coins: { increment: additionalCoins } }
-                : {}),
-            },
-          });
-        } else {
-          progress = incremented;
-        }
       }
 
-      // 3. Mettre à jour les GameProgressions (niveaux débloqués, étoiles)
       if (dto.games && dto.games.length > 0) {
         for (const game of dto.games.slice(0, 30)) {
-          const safeUnlocked = Math.min(
-            1000,
+          const cleanGameType = String(game.gameType || '')
+            .trim()
+            .slice(0, 60);
+          if (!cleanGameType) continue;
+
+          const existingGame = await tx.gameProgression.findUnique({
+            where: { userId_gameType: { userId, gameType: cleanGameType } },
+          });
+          const existingUnlocked = existingGame?.unlockedLevelIndex ?? 0;
+          const requestedUnlocked = Math.min(
+            MAX_VIRGIN_GAME_UNLOCK_INDEX,
             Math.max(0, Math.floor(Number(game.unlockedLevelIndex) || 0)),
           );
+          const safeUnlocked = Math.max(existingUnlocked, requestedUnlocked);
+          const existingStars = this.sanitizeLevelStars(
+            existingGame?.levelStars as Record<string, unknown> | undefined,
+          );
+          const incomingStars = this.sanitizeLevelStars(game.levelStars);
+          const mergedStars: Record<string, number | string[]> = {
+            ...existingStars,
+          };
+          for (const [k, v] of Object.entries(incomingStars)) {
+            const prev = mergedStars[k];
+            if (typeof v === 'number' && typeof prev === 'number') {
+              mergedStars[k] = Math.max(prev, v);
+            } else if (Array.isArray(v) && Array.isArray(prev)) {
+              mergedStars[k] = Array.from(new Set([...prev, ...v])).slice(
+                0,
+                50,
+              );
+            } else {
+              mergedStars[k] = v;
+            }
+          }
+
           await tx.gameProgression.upsert({
-            where: { userId_gameType: { userId, gameType: game.gameType } },
+            where: { userId_gameType: { userId, gameType: cleanGameType } },
             update: {
               unlockedLevelIndex: { set: safeUnlocked },
-              levelStars: game.levelStars,
+              levelStars: mergedStars,
             },
             create: {
               userId,
-              gameType: game.gameType,
+              gameType: cleanGameType,
               unlockedLevelIndex: safeUnlocked,
-              levelStars: game.levelStars,
+              levelStars: incomingStars,
             },
           });
         }
@@ -515,36 +474,8 @@ export class ProgressionService {
       return {
         progress,
         games: updatedGames,
-        totalXpAdded: totalXpToAdd,
-        previousLevel,
-        additionalCoins,
       };
     });
-
-    if (result.totalXpAdded > 0 && result.progress) {
-      await this.publishLeaderboardUpdate(
-        userId,
-        Number(result.progress.totalXp),
-        result.progress.level,
-        result.totalXpAdded,
-        result.progress.streakDays,
-        'sync',
-      );
-    }
-
-    // Notification de montée de niveau — uniquement si une vraie progression a eu lieu dans cette sync
-    if (
-      result.progress &&
-      result.totalXpAdded > 0 &&
-      result.progress.level > result.previousLevel &&
-      result.progress.level >= 1
-    ) {
-      void this.sendLevelUpNotification(
-        userId,
-        result.progress.level,
-        result.additionalCoins,
-      );
-    }
 
     return { progress: result.progress, games: result.games };
   }
@@ -664,26 +595,42 @@ export class ProgressionService {
   }
 
   /**
-   * Attribue des points d'XP à un utilisateur (ex: encouragements, récompenses)
-   * de manière atomique et en respectant la configuration économique des Vola.
+   * Attribue des points d'XP de manière atomique et idempotente (si `deduplicate: true`),
+   * recalcule le niveau et octroie les Vola selon la configuration économique serveur.
    */
-  async awardXp(
-    userId: string,
-    amount: number,
-    source: string,
-    description?: string,
-  ): Promise<{ totalXp: number; level: number; streakDays: number }> {
-    const rawAmount = Number(amount);
+  async awardVerifiedXp(params: {
+    userId: string;
+    amount: number;
+    source: string;
+    description?: string;
+    deduplicate?: boolean;
+    leaderboardSource?: string;
+  }): Promise<{
+    awarded: boolean;
+    xpAwarded: number;
+    totalXp: number;
+    level: number;
+    coins: number;
+    streakDays: number;
+  }> {
+    const rawAmount = Number(params.amount);
     const safeAmount = Number.isFinite(rawAmount)
       ? Math.max(0, Math.ceil(rawAmount))
       : 0;
+    const cleanSource = String(params.source || 'verified_action')
+      .trim()
+      .slice(0, 160);
+
     if (safeAmount === 0) {
       const p = await this.prisma.userProgress.findUnique({
-        where: { userId },
+        where: { userId: params.userId },
       });
       return {
+        awarded: false,
+        xpAwarded: 0,
         totalXp: p ? Number(p.totalXp) : 0,
         level: p ? p.level : 0,
+        coins: p ? p.coins : 0,
         streakDays: p ? p.streakDays : 0,
       };
     }
@@ -691,8 +638,26 @@ export class ProgressionService {
     const coinsConfig = await this.getCoinsEconomyConfig();
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (params.deduplicate) {
+        const existingTx = await tx.xpTransaction.findFirst({
+          where: { userId: params.userId, source: cleanSource },
+          select: { id: true },
+        });
+        if (existingTx) {
+          const current = await tx.userProgress.findUnique({
+            where: { userId: params.userId },
+          });
+          return {
+            alreadyAwarded: true as const,
+            progress: current,
+            previousLevel: current?.level ?? 0,
+            additionalCoins: 0,
+          };
+        }
+      }
+
       let progress = await tx.userProgress.findUnique({
-        where: { userId },
+        where: { userId: params.userId },
       });
       let previousLevel = progress?.level ?? 0;
       let additionalCoins = 0;
@@ -707,7 +672,7 @@ export class ProgressionService {
         );
         progress = await tx.userProgress.create({
           data: {
-            userId,
+            userId: params.userId,
             totalXp: safeAmount,
             level: initialLevel,
             coins: additionalCoins,
@@ -717,7 +682,7 @@ export class ProgressionService {
       } else {
         previousLevel = typeof progress.level === 'number' ? progress.level : 0;
         const incremented = await tx.userProgress.update({
-          where: { userId },
+          where: { userId: params.userId },
           data: {
             totalXp: { increment: safeAmount },
           },
@@ -734,7 +699,7 @@ export class ProgressionService {
 
         if (newLevel !== incremented.level || additionalCoins > 0) {
           progress = await tx.userProgress.update({
-            where: { userId },
+            where: { userId: params.userId },
             data: {
               level: newLevel,
               ...(additionalCoins > 0
@@ -749,143 +714,393 @@ export class ProgressionService {
 
       await tx.xpTransaction.create({
         data: {
-          userId,
+          userId: params.userId,
           amount: safeAmount,
-          source,
-          description: description || `Gain de ${safeAmount} XP via ${source}`,
+          source: cleanSource,
+          description:
+            params.description?.slice(0, 300) ||
+            `Gain de ${safeAmount} XP via ${cleanSource}`,
         },
       });
 
       return {
+        alreadyAwarded: false as const,
         progress,
         previousLevel,
         additionalCoins,
       };
     });
 
+    if (updated.alreadyAwarded || !updated.progress) {
+      return {
+        awarded: false,
+        xpAwarded: 0,
+        totalXp: updated.progress ? Number(updated.progress.totalXp) : 0,
+        level: updated.progress ? updated.progress.level : 0,
+        coins: updated.progress ? updated.progress.coins : 0,
+        streakDays: updated.progress ? updated.progress.streakDays : 0,
+      };
+    }
+
     await this.publishLeaderboardUpdate(
-      userId,
+      params.userId,
       Number(updated.progress.totalXp),
       updated.progress.level,
       safeAmount,
       updated.progress.streakDays,
-      source,
+      params.leaderboardSource || cleanSource,
     );
 
-    // Notification de montée de niveau
     if (
       updated.progress.level > updated.previousLevel &&
       updated.progress.level >= 1
     ) {
       void this.sendLevelUpNotification(
-        userId,
+        params.userId,
         updated.progress.level,
         updated.additionalCoins,
       );
     }
 
     return {
+      awarded: true,
+      xpAwarded: safeAmount,
       totalXp: Number(updated.progress.totalXp),
       level: updated.progress.level,
+      coins: updated.progress.coins,
       streakDays: updated.progress.streakDays,
     };
   }
 
   /**
-   * Remplace intégralement la progression d'un utilisateur.
-   * Utilisé lorsque l'utilisateur choisit de garder sa progression locale
-   * (écrasant la progression serveur existante).
+   * Attribue des points d'XP à un utilisateur (ex: encouragements, récompenses)
+   * de manière atomique et en respectant la configuration économique des Vola.
+   */
+  async awardXp(
+    userId: string,
+    amount: number,
+    source: string,
+    description?: string,
+  ): Promise<{ totalXp: number; level: number; streakDays: number }> {
+    const res = await this.awardVerifiedXp({
+      userId,
+      amount,
+      source,
+      description,
+      deduplicate: false,
+    });
+    return {
+      totalXp: res.totalXp,
+      level: res.level,
+      streakDays: res.streakDays,
+    };
+  }
+
+  /**
+   * Attribue des micro-récompenses de lecture ou de palier de découverte (cappé et dédupliqué),
+   * tout en validant côté serveur les défis de lecture associés.
+   */
+  async claimReadingXp(userId: string, dto: ClaimReadingXpDto) {
+    const cleanItemId = dto.itemId?.trim();
+    const milestone = dto.milestone;
+
+    if (!cleanItemId && milestone === undefined) {
+      throw new BadRequestException(
+        'itemId ou milestone requis pour réclamer les XP de lecture.',
+      );
+    }
+
+    if (
+      milestone !== undefined &&
+      (milestone < 10 || milestone > 1000 || milestone % 10 !== 0)
+    ) {
+      throw new BadRequestException(
+        'Le palier de lecture doit être un multiple valide de 10.',
+      );
+    }
+
+    let source: string;
+    let requestedXp: number;
+    let description: string;
+
+    if (cleanItemId) {
+      const elapsed = Math.floor(Number(dto.activeSeconds) || 0);
+      if (elapsed < 15) {
+        throw new BadRequestException(
+          'Durée de lecture minimale (15s) non atteinte.',
+        );
+      }
+      requestedXp = Math.min(
+        MAX_READING_ITEM_XP,
+        Math.max(1, Math.floor(elapsed / 60) || 1),
+      );
+      source = `reading_time:${cleanItemId}`;
+      description = `Lecture culturelle (${dto.itemType || 'item'})`;
+    } else {
+      requestedXp = 1;
+      source = `reading_milestone:${milestone}`;
+      description = `Palier de découverte culturelle (${milestone} contenus)`;
+    }
+
+    // Plafond journalier strict sur les gains de lecture (anti-farming)
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const recentAggregate = await this.prisma.xpTransaction.aggregate({
+      where: {
+        userId,
+        source: { startsWith: 'reading_' },
+        createdAt: { gte: since24h },
+      },
+      _sum: { amount: true },
+    });
+    const earnedToday = Number(recentAggregate?._sum?.amount || 0);
+    const remainingDailyQuota = Math.max(0, MAX_DAILY_READING_XP - earnedToday);
+
+    let awardRes = {
+      awarded: false,
+      xpAwarded: 0,
+      totalXp: 0,
+      level: 0,
+      coins: 0,
+      streakDays: 0,
+    };
+
+    if (remainingDailyQuota > 0) {
+      const boundedAmount = Math.min(requestedXp, remainingDailyQuota);
+      awardRes = await this.awardVerifiedXp({
+        userId,
+        amount: boundedAmount,
+        source,
+        description,
+        deduplicate: true,
+        leaderboardSource: 'reading_claim',
+      });
+    } else {
+      const p = await this.prisma.userProgress.findUnique({
+        where: { userId },
+      });
+      awardRes = {
+        awarded: false,
+        xpAwarded: 0,
+        totalXp: p ? Number(p.totalXp) : 0,
+        level: p ? p.level : 0,
+        coins: p ? p.coins : 0,
+        streakDays: p ? p.streakDays : 0,
+      };
+    }
+
+    if (cleanItemId && this.playerChallengeService) {
+      await this.playerChallengeService.recordVerifiedProgress(userId, {
+        actionType: 'proverb_read',
+        eventId: `reading:${cleanItemId}`,
+        timezone: dto.timezone,
+      });
+    }
+
+    return {
+      success: true,
+      xpAwarded: awardRes.xpAwarded,
+      alreadyAwarded: !awardRes.awarded && remainingDailyQuota > 0,
+      dailyCapReached: remainingDailyQuota === 0,
+      progress: {
+        totalXp: awardRes.totalXp,
+        level: awardRes.level,
+        coins: awardRes.coins,
+        streakDays: awardRes.streakDays,
+      },
+    };
+  }
+
+  /**
+   * Valide et crédite la fin d'un niveau de Timeline (Fil du Temps) côté serveur.
+   */
+  async completeTimelineStage(userId: string, dto: CompleteTimelineStageDto) {
+    if (dto.perfectRounds > dto.totalRounds) {
+      throw new BadRequestException(
+        'Le nombre de manches parfaites ne peut pas dépasser le total des manches.',
+      );
+    }
+
+    const accuracy =
+      dto.totalRounds > 0 ? dto.perfectRounds / dto.totalRounds : 0;
+    const isActuallyPassed = dto.passed && accuracy >= 0.5;
+    const source = `GAME_TIMELINE:${dto.themeId}:${dto.levelNumber}`;
+
+    // Limite horaire anti-abus
+    const since1h = new Date(Date.now() - 60 * 60 * 1000);
+    const recentCompletions = await this.prisma.xpTransaction.count({
+      where: {
+        userId,
+        source: { startsWith: 'GAME_TIMELINE:' },
+        createdAt: { gte: since1h },
+      },
+    });
+
+    const computedXp = isActuallyPassed
+      ? Math.min(MAX_STAGE_GAME_XP, Math.max(10, dto.perfectRounds * 15))
+      : Math.min(20, dto.perfectRounds * 3);
+
+    const awardRes =
+      recentCompletions < MAX_TIMELINE_COMPLETIONS_PER_HOUR && computedXp > 0
+        ? await this.awardVerifiedXp({
+            userId,
+            amount: computedXp,
+            source,
+            description: `Fil du Temps (${dto.themeId} - Nv ${dto.levelNumber})`,
+            deduplicate: true,
+            leaderboardSource: 'GAME_TIMELINE',
+          })
+        : {
+            awarded: false,
+            xpAwarded: 0,
+            totalXp: 0,
+            level: 0,
+            coins: 0,
+            streakDays: 0,
+          };
+
+    // Mise à jour GameProgression pour `timeline`
+    const existingGame = await this.prisma.gameProgression.findUnique({
+      where: { userId_gameType: { userId, gameType: 'timeline' } },
+    });
+    const nextUnlocked = Math.min(
+      MAX_VIRGIN_GAME_UNLOCK_INDEX,
+      Math.max(
+        existingGame?.unlockedLevelIndex ?? 0,
+        isActuallyPassed ? dto.levelNumber : 0,
+        dto.unlockedLevelIndex ?? 0,
+      ),
+    );
+    const sanitizedStars = this.sanitizeLevelStars(dto.levelStars);
+    await this.prisma.gameProgression.upsert({
+      where: { userId_gameType: { userId, gameType: 'timeline' } },
+      update: {
+        unlockedLevelIndex: { set: nextUnlocked },
+        levelStars: sanitizedStars,
+      },
+      create: {
+        userId,
+        gameType: 'timeline',
+        unlockedLevelIndex: nextUnlocked,
+        levelStars: sanitizedStars,
+      },
+    });
+
+    if (this.playerChallengeService) {
+      await this.playerChallengeService.recordVerifiedProgress(userId, {
+        actionType: 'any_game_played',
+        eventId: `timeline:${dto.themeId}:${dto.levelNumber}`,
+        timezone: dto.timezone,
+        metadata: { accuracy },
+      });
+    }
+
+    return {
+      success: true,
+      xpAwarded: awardRes.xpAwarded,
+      totalXp: awardRes.totalXp,
+      level: awardRes.level,
+      coins: awardRes.coins,
+    };
+  }
+
+  /**
+   * Fusionne uniquement la progression initiale d'un compte vierge lors du premier
+   * rattachement invité -> compte, sous plafond strict.
+   * Interdit tout écrasement sur un compte existant et ignore `coins`/`streakDays` clients.
    */
   async replaceProgression(userId: string, dto: ReplaceProgressionDto) {
     this.logger.log(
-      `Remplacement complet de la progression pour l'utilisateur ${userId}`,
+      `Demande de fusion initiale de progression pour l'utilisateur ${userId}`,
     );
 
-    // Garde-fous d'intégrité : plafonnement des valeurs synchronisées et calcul serveur du niveau
+    const rawTotalXp = Number(dto.totalXp) || 0;
+    if (rawTotalXp > MAX_VIRGIN_REPLACE_XP) {
+      throw new BadRequestException(
+        `La progression initiale importée ne peut pas dépasser ${MAX_VIRGIN_REPLACE_XP} XP.`,
+      );
+    }
+
     const safeTotalXp = Math.min(
-      MAX_REPLACE_XP,
-      Math.ceil(Math.max(0, Number(dto.totalXp) || 0)),
+      MAX_VIRGIN_REPLACE_XP,
+      Math.ceil(Math.max(0, rawTotalXp)),
     );
     const safeLevel = Math.max(0, this.calculateLevel(safeTotalXp));
-    const safeCoins = Math.min(
-      MAX_REPLACE_COINS,
-      Math.max(0, Math.floor(Number(dto.coins) || 0)),
-    );
-    const safeStreakDays = Math.min(
-      MAX_REPLACE_STREAK,
-      Math.max(0, Math.floor(Number(dto.streakDays) || 0)),
-    );
+    const coinsConfig = await this.getCoinsEconomyConfig();
+    const safeCoins = calculateLevelTransitionCoins(0, safeLevel, coinsConfig);
 
     const result = await this.prisma.$transaction(async (tx) => {
-      // 1. Upsert UserProgress avec les valeurs assainies et vérifiées
+      const existingProgress = await tx.userProgress.findUnique({
+        where: { userId },
+        select: { totalXp: true, coins: true, streakDays: true },
+      });
+      const existingGamesCount = await tx.gameProgression.count({
+        where: { userId },
+      });
+
+      if (
+        (existingProgress &&
+          (Number(existingProgress.totalXp) > 0 ||
+            existingProgress.coins > 0 ||
+            existingProgress.streakDays > 0)) ||
+        existingGamesCount > 0
+      ) {
+        throw new ForbiddenException(
+          'La réécriture complète de la progression serveur est interdite pour un compte existant.',
+        );
+      }
+
+      // 1. Upsert UserProgress vierge : `coins` et `streakDays` clients systématiquement ignorés
       const progress = await tx.userProgress.upsert({
         where: { userId },
         update: {
           totalXp: safeTotalXp,
           level: safeLevel,
           coins: safeCoins,
-          streakDays: safeStreakDays,
+          streakDays: 0,
         },
         create: {
           userId,
           totalXp: safeTotalXp,
           level: safeLevel,
           coins: safeCoins,
-          streakDays: safeStreakDays,
+          streakDays: 0,
         },
       });
 
-      // 2. Remplacer les GameProgression si fournies
+      // 2. Enregistrer les GameProgressions initiales bornées
       if (dto.games && dto.games.length > 0) {
         await tx.gameProgression.deleteMany({ where: { userId } });
 
         for (const game of dto.games.slice(0, 30)) {
+          const cleanGameType = String(game.gameType || '')
+            .trim()
+            .slice(0, 60);
+          if (!cleanGameType) continue;
+
           await tx.gameProgression.create({
             data: {
               userId,
-              gameType: game.gameType,
+              gameType: cleanGameType,
               unlockedLevelIndex: Math.min(
-                1000,
+                MAX_VIRGIN_GAME_UNLOCK_INDEX,
                 Math.max(0, Math.floor(Number(game.unlockedLevelIndex) || 0)),
               ),
-              levelStars: game.levelStars,
+              levelStars: this.sanitizeLevelStars(game.levelStars),
             },
           });
         }
       }
 
-      // 3. Enregistrer les transactions XP si fournies (historique borné & dédupliqué)
-      if (dto.xpTransactions && dto.xpTransactions.length > 0) {
-        const seenSources = new Set<string>();
-        for (const xpTx of dto.xpTransactions.slice(0, MAX_SYNC_BATCH_SIZE)) {
-          const rawAmount = Number(xpTx.amount);
-          if (!Number.isFinite(rawAmount) || rawAmount <= 0) continue;
-          const safeAmount = Math.min(
-            MAX_SINGLE_SYNC_TX_XP,
-            Math.ceil(rawAmount),
-          );
-          const cleanSource = String(xpTx.source || 'game_play')
-            .trim()
-            .slice(0, 160);
-          if (isDedupableXpSource(cleanSource)) {
-            if (seenSources.has(cleanSource)) continue;
-            const existing = await tx.xpTransaction.findFirst({
-              where: { userId, source: cleanSource },
-              select: { id: true },
-            });
-            if (existing) continue;
-            seenSources.add(cleanSource);
-          }
-
-          await tx.xpTransaction.create({
-            data: {
-              userId,
-              amount: safeAmount,
-              source: cleanSource,
-              description: xpTx.description?.slice(0, 300),
-            },
-          });
-        }
+      // 3. Tracer une transaction d'amorçage unique si XP > 0 (ignorer dto.xpTransactions brutes)
+      if (safeTotalXp > 0) {
+        await tx.xpTransaction.create({
+          data: {
+            userId,
+            amount: safeTotalXp,
+            source: 'guest_onboarding_merge',
+            description: 'Importation initiale de progression invité vérifiée',
+          },
+        });
       }
 
       const updatedGames = await tx.gameProgression.findMany({
@@ -900,12 +1115,35 @@ export class ProgressionService {
       userId,
       Number(result.progress.totalXp),
       result.progress.level,
-      0,
+      safeTotalXp,
       result.progress.streakDays,
       'progression_replace',
     );
 
     return { progress: result.progress, games: result.games };
+  }
+
+  private sanitizeLevelStars(
+    rawStars: Record<string, unknown> | undefined | null,
+  ): Record<string, number | string[]> {
+    if (!rawStars || typeof rawStars !== 'object' || Array.isArray(rawStars)) {
+      return {};
+    }
+    const clean: Record<string, number | string[]> = {};
+    for (const [key, val] of Object.entries(rawStars).slice(0, 100)) {
+      const cleanKey = String(key).trim().slice(0, 64);
+      if (!cleanKey) continue;
+
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        clean[cleanKey] = Math.min(3, Math.max(0, Math.floor(val)));
+      } else if (Array.isArray(val)) {
+        clean[cleanKey] = val
+          .slice(0, 50)
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.slice(0, 64));
+      }
+    }
+    return clean;
   }
 
   // ─────────────────────────────────────────────

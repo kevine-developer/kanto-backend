@@ -30,6 +30,7 @@ import {
   CommentRealtimePayload,
   LeaderboardRealtimePayload,
   DuelRealtimeBroadcastPayload,
+  UserProfileRealtimePayload,
 } from './realtime.constants.js';
 
 // Rétro-compatibilité pour les imports existants
@@ -122,6 +123,7 @@ export class RealtimeGateway
   private unsubscribeComments: (() => void) | null = null;
   private unsubscribeLeaderboard: (() => void) | null = null;
   private unsubscribeDuel: (() => void) | null = null;
+  private unsubscribeUserProfile: (() => void) | null = null;
   private readonly disconnectTimers = new Map<string, NodeJS.Timeout>();
   private readonly declineCountdownTimers = new Map<string, NodeJS.Timeout>();
   private readonly reactionRateLimits = new Map<string, number>();
@@ -168,6 +170,13 @@ export class RealtimeGateway
         },
       );
 
+      this.unsubscribeUserProfile = await this.redisService.subscribe(
+        REALTIME_CHANNELS.USER_PROFILE,
+        (payload: UserProfileRealtimePayload) => {
+          this.handleRedisUserProfile(payload);
+        },
+      );
+
       this.logger.log(
         '📡 [RealtimeGateway] Écoute active sur les canaux Redis Pub/Sub.',
       );
@@ -184,6 +193,7 @@ export class RealtimeGateway
     this.unsubscribeComments?.();
     this.unsubscribeLeaderboard?.();
     this.unsubscribeDuel?.();
+    this.unsubscribeUserProfile?.();
     this.disconnectTimers.forEach((timer) => clearTimeout(timer));
     this.disconnectTimers.clear();
     this.declineCountdownTimers.forEach((timer) => clearTimeout(timer));
@@ -1557,6 +1567,17 @@ export class RealtimeGateway
     this.logger.log(
       `🏆 [Realtime] Score classement mis à jour pour ${payload.userId} (+${payload.xpDelta || 0} XP, total: ${payload.totalXp})`,
     );
+  }
+
+  private handleRedisUserProfile(payload: UserProfileRealtimePayload) {
+    if (!this.server || !payload?.userId || !payload?.user) return;
+
+    const targetUserId = this.sanitizeId(payload.userId);
+    if (!targetUserId) return;
+
+    this.server
+      .to(RealtimeRooms.user(targetUserId))
+      .emit(SOCKET_EVENTS.USER_PROFILE_UPDATED, payload);
   }
 
   // ───────────────────────────────────────────────────────────────────────────

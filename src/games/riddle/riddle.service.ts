@@ -12,6 +12,8 @@ import {
   CACHE_TTL,
 } from '../../common/constants/cache.constant.js';
 import { isAnswerMatching } from './riddle-validator.util.js';
+import { ProgressionService } from '../../progression/progression.service.js';
+import { PlayerChallengeService } from '../player-challenge/player-challenge.service.js';
 
 @Injectable()
 export class RiddleService {
@@ -20,6 +22,9 @@ export class RiddleService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly redis?: RedisService,
+    @Optional() private readonly progressionService?: ProgressionService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   async invalidateCache() {
@@ -195,6 +200,17 @@ export class RiddleService {
   }
 
   async finishSession(sessionId: string, durationSeconds: number) {
+    const existingSession =
+      typeof this.prisma.riddleSession.findUnique === 'function'
+        ? await this.prisma.riddleSession.findUnique({
+            where: { id: sessionId },
+          })
+        : null;
+
+    if (existingSession?.isCompleted) {
+      return existingSession;
+    }
+
     const answers = await this.prisma.riddleAnswer.findMany({
       where: { sessionId },
     });
@@ -227,19 +243,41 @@ export class RiddleService {
     });
 
     if (session.userId && xpEarned > 0) {
-      // Find or create UserProgress, add XP, create XpTransaction (basic implementation)
-      await this.prisma.userProgress.upsert({
-        where: { userId: session.userId },
-        update: { totalXp: { increment: xpEarned } },
-        create: { userId: session.userId, totalXp: xpEarned },
-      });
-      await this.prisma.xpTransaction.create({
-        data: {
+      if (this.progressionService) {
+        await this.progressionService.awardVerifiedXp({
           userId: session.userId,
           amount: xpEarned,
-          source: 'GAME_RIDDLE',
+          source: `GAME_RIDDLE:${session.id}`,
           description: `Gained ${xpEarned} XP from Riddle session`,
-        },
+          deduplicate: true,
+          leaderboardSource: 'GAME_RIDDLE',
+        });
+      } else {
+        await this.prisma.userProgress.upsert({
+          where: { userId: session.userId },
+          update: { totalXp: { increment: xpEarned } },
+          create: { userId: session.userId, totalXp: xpEarned },
+        });
+        await this.prisma.xpTransaction.create({
+          data: {
+            userId: session.userId,
+            amount: xpEarned,
+            source: 'GAME_RIDDLE',
+            description: `Gained ${xpEarned} XP from Riddle session`,
+          },
+        });
+      }
+    }
+
+    if (session.userId && this.playerChallengeService) {
+      const totalQuestions =
+        session.totalQuestions > 0 ? session.totalQuestions : answers.length;
+      const accuracy = totalQuestions > 0 ? score / totalQuestions : 0;
+      await this.playerChallengeService.recordVerifiedProgress(session.userId, {
+        actionType: score > 0 ? 'riddle_solved' : 'any_game_played',
+        amount: Math.max(1, score),
+        eventId: `riddle:${session.id}`,
+        metadata: { accuracy },
       });
     }
 

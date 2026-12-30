@@ -24,6 +24,7 @@ import { EventNotificationService } from '../notifications/event-notification.se
 import { maskEmailForLog } from '../common/utils/log-mask.util.js';
 import { RedisService } from '../redis/redis.service.js';
 import { CACHE_KEYS } from '../common/constants/cache.constant.js';
+import { REALTIME_CHANNELS } from '../realtime/realtime.constants.js';
 
 @Injectable()
 export class AdminUsersService implements OnApplicationBootstrap {
@@ -388,6 +389,23 @@ export class AdminUsersService implements OnApplicationBootstrap {
       },
     });
 
+    await Promise.all([
+      this.redis
+        ?.del?.(`${CACHE_KEYS.USER_STATUS_PREFIX}${id}`)
+        ?.catch(() => {}),
+      this.redis
+        ?.delByPattern?.(CACHE_KEYS.LEADERBOARD_PATTERN)
+        ?.catch(() => {}),
+      this.redis
+        ?.publish?.(REALTIME_CHANNELS.USER_PROFILE, {
+          userId: id,
+          user: updated,
+          source: 'admin.updateRole',
+          timestamp: Date.now(),
+        })
+        ?.catch(() => {}),
+    ]);
+
     this.logger.log(
       `🔑 [Admin] Rôle de ${updated.email} mis à jour : ${user.role} → ${normalizedRole} (par admin ${requestingUserId})`,
     );
@@ -509,6 +527,19 @@ export class AdminUsersService implements OnApplicationBootstrap {
     }
 
     const isNoAds = normalizedTier === 'VIP' || normalizedTier === 'PREMIUM';
+    await Promise.all([
+      this.redis
+        ?.del?.(`${CACHE_KEYS.USER_STATUS_PREFIX}${id}`)
+        ?.catch(() => {}),
+      this.redis
+        ?.publish?.(REALTIME_CHANNELS.USER_PROFILE, {
+          userId: id,
+          user: updated,
+          source: 'admin.updateTier',
+          timestamp: Date.now(),
+        })
+        ?.catch(() => {}),
+    ]);
     this.logger.log(
       `👑 [Admin] Statut de ${updated.email} mis à jour : ${user.tier} → ${normalizedTier} (Publicités désactivées: ${isNoAds}, Expire le: ${newExpiresAt?.toISOString() || 'Permanent'}) par admin ${requestingUserId}`,
     );

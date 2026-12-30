@@ -700,4 +700,68 @@ describe('CivicQuizService', () => {
       });
     });
   });
+
+  describe('finishSession avec ProgressionService et PlayerChallengeService (KANTO-SEC-001)', () => {
+    it('crédite via awardVerifiedXp dédupliqué et déclenche quiz_victory', async () => {
+      const progressionMock = {
+        awardVerifiedXp: jest.fn<any, any>().mockResolvedValue({
+          awarded: true,
+          xpAwarded: 50,
+          totalXp: 150,
+          level: 0,
+          coins: 0,
+          streakDays: 0,
+        }),
+      };
+      const playerChallengeMock = {
+        recordVerifiedProgress: jest.fn<any, any>().mockResolvedValue(undefined),
+      };
+      const wired = new CivicQuizService(
+        prismaMock as any,
+        redisMock as any,
+        progressionMock as any,
+        playerChallengeMock as any,
+      );
+
+      (prismaMock.civicQuizSession.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: 'cq_1',
+        userId: 'usr_1',
+        totalQuestions: 5,
+        isCompleted: false,
+      });
+      (prismaMock.civicQuizAnswer.findMany as jest.Mock).mockResolvedValueOnce([
+        { isCorrect: true },
+        { isCorrect: true },
+        { isCorrect: true },
+        { isCorrect: false },
+        { isCorrect: true },
+      ]);
+      (prismaMock.civicQuizSession.update as jest.Mock).mockResolvedValueOnce({
+        id: 'cq_1',
+        userId: 'usr_1',
+        totalQuestions: 5,
+        score: 4,
+        isCompleted: true,
+        xpEarned: 50,
+      });
+
+      const finished = await wired.finishSession('cq_1', 30);
+      expect(finished.xpEarned).toBe(50);
+      expect(progressionMock.awardVerifiedXp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'usr_1',
+          amount: 50,
+          source: 'GAME_CIVIC_QUIZ:cq_1',
+          deduplicate: true,
+        }),
+      );
+      expect(playerChallengeMock.recordVerifiedProgress).toHaveBeenCalledWith(
+        'usr_1',
+        expect.objectContaining({
+          actionType: 'quiz_victory',
+          eventId: 'civic_quiz:cq_1',
+        }),
+      );
+    });
+  });
 });

@@ -1,5 +1,10 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { Session, type UserSession } from '../../auth/index.js';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  AuthGuard,
+  OptionalAuth,
+  Session,
+  type UserSession,
+} from '../../auth/index.js';
 import {
   AnswerQuestionDto,
   FinishSessionDto,
@@ -17,6 +22,8 @@ export class TrueFalseController {
   }
 
   @Post('start')
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
   startSession(@Body() dto: StartSessionDto, @Session() session?: UserSession) {
     const userId = session?.user?.id;
     const resolvedLvl =
@@ -41,6 +48,8 @@ export class TrueFalseController {
   }
 
   @Post('finish')
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
   finishSession(@Body() dto: FinishSessionDto) {
     return this.trueFalseService.finishSession(
       dto.sessionId,

@@ -15,6 +15,7 @@ import { NotificationsService } from '../../notifications/notifications.service.
 import { NotificationCatalogService } from '../../notifications/notification-catalog.service.js';
 import { UserQuizService } from '../../user-quiz/user-quiz.service.js';
 import { PresenceService } from '../../presence/presence.service.js';
+import { PlayerChallengeService } from '../player-challenge/player-challenge.service.js';
 import {
   CreateMultiplayerGameDto,
   MultiplayerGameTypeEnum,
@@ -114,6 +115,8 @@ export class MultiplayerService {
     private readonly presenceService: PresenceService,
     @Optional()
     private readonly notificationCatalogService?: NotificationCatalogService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   /**
@@ -1988,6 +1991,7 @@ export class MultiplayerService {
             xp,
             is1v1 ? 'duel_1v1' : 'duel_battle',
             xpDescription,
+            cleanCode,
           );
 
           await this.prisma.duelPlayer.update({
@@ -2202,6 +2206,7 @@ export class MultiplayerService {
           120,
           'duel_1v1',
           'Victoire par forfait en Duel 1v1 🥇',
+          cleanCode,
         );
 
         await this.prisma.duelPlayer.update({
@@ -2435,6 +2440,7 @@ export class MultiplayerService {
     amount: number,
     source: string = 'duel_battle',
     customDesc?: string,
+    roomCode?: string,
   ) {
     if (!userId || amount <= 0) return;
 
@@ -2528,6 +2534,13 @@ export class MultiplayerService {
         this.logger.log(
           `✨ [Multiplayer/XP] +${Math.ceil(amount)} XP enregistrés avec succès pour ${userId} (Nouveau Total: ${updatedProgress.totalXp}, Niveau: ${updatedProgress.level})`,
         );
+      }
+
+      if (this.playerChallengeService) {
+        await this.playerChallengeService.recordVerifiedProgress(userId, {
+          actionType: 'any_game_played',
+          eventId: `multiplayer:${roomCode || source}:${userId}`,
+        });
       }
     } catch (err) {
       this.logger.warn(

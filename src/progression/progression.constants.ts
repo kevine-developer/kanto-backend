@@ -44,17 +44,21 @@ export const REDIS_COINS_CONFIG_KEY = 'system:coins:config';
 export const STREAK_XP_BONUS = [0, 5, 10, 15, 20, 25, 30, 35] as const;
 
 /** Paliers déclenchant une notification de flamme */
-export const STREAK_MILESTONE_DAYS = [
-  3, 7, 14, 30, 60, 90, 180, 365,
-] as const;
+export const STREAK_MILESTONE_DAYS = [3, 7, 14, 30, 60, 90, 180, 365] as const;
 
 /** Garde-fous d'intégrité anti-triche */
 export const MAX_SINGLE_SYNC_TX_XP = 500;
 export const MAX_SYNC_BATCH_SIZE = 100;
 export const MAX_REPLACE_XP = 100_000;
+export const MAX_VIRGIN_REPLACE_XP = 300;
+export const MAX_VIRGIN_GAME_UNLOCK_INDEX = 20;
 export const MAX_REPLACE_COINS = 5_000;
 export const MAX_REPLACE_STREAK = 365;
 export const MAX_ADMIN_XP_DELTA = 100_000;
+export const MAX_READING_ITEM_XP = 3;
+export const MAX_DAILY_READING_XP = 30;
+export const MAX_STAGE_GAME_XP = 120;
+export const MAX_TIMELINE_COMPLETIONS_PER_HOUR = 8;
 
 /** Préfixes de transactions XP devant être strictement uniques par utilisateur */
 export const DEDUPABLE_XP_SOURCE_PREFIXES = [

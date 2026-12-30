@@ -3,9 +3,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { ProgressionService } from '../../progression/progression.service.js';
+import { PlayerChallengeService } from '../player-challenge/player-challenge.service.js';
 import {
   Prisma,
   TrueFalseTheme,
@@ -36,6 +39,9 @@ export class TrueFalseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Optional() private readonly progressionService?: ProgressionService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   private async invalidateCache() {
@@ -542,6 +548,18 @@ export class TrueFalseService {
         ? Math.round((session.score / session.totalQuestions) * 100)
         : 0;
 
+    if (session.isCompleted) {
+      return {
+        sessionId: session.id,
+        score: session.score,
+        totalQuestions: session.totalQuestions,
+        streakMax: session.streakMax,
+        successRate,
+        isLevelCompleted: successRate >= 80,
+        xpEarned: session.xpEarned,
+      };
+    }
+
     const isLevelCompleted = successRate >= 80;
     const baseXP = session.score * 10;
     const bonusXP =
@@ -560,6 +578,27 @@ export class TrueFalseService {
         xpEarned: totalXP,
       },
     });
+
+    if (session.userId && totalXP > 0 && this.progressionService) {
+      await this.progressionService.awardVerifiedXp({
+        userId: session.userId,
+        amount: totalXP,
+        source: `GAME_TRUE_FALSE:${session.id}`,
+        description: `Marina sa Diso (${session.theme} - ${session.difficulty})`,
+        deduplicate: true,
+        leaderboardSource: 'GAME_TRUE_FALSE',
+      });
+    }
+
+    if (session.userId && this.playerChallengeService) {
+      const accuracy =
+        session.totalQuestions > 0 ? session.score / session.totalQuestions : 0;
+      await this.playerChallengeService.recordVerifiedProgress(session.userId, {
+        actionType: accuracy >= 0.5 ? 'true_false_victory' : 'any_game_played',
+        eventId: `true_false:${session.id}`,
+        metadata: { accuracy },
+      });
+    }
 
     return {
       sessionId: updatedSession.id,

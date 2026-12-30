@@ -1,9 +1,11 @@
 import { jest } from '@jest/globals';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProgressionService } from './progression.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { BadgesService } from '../badges/badges.service.js';
+import { PlayerChallengeService } from '../games/player-challenge/player-challenge.service.js';
 import {
   createPrismaMock,
   type PrismaMock,
@@ -29,6 +31,9 @@ describe('ProgressionService', () => {
   let prismaMock: PrismaMock;
   let redisMock: ReturnType<typeof createAvailableRedisMock>;
   let badgesServiceMock: { checkAndUnlockBadges: jest.Mock<any, any> };
+  let playerChallengeServiceMock: {
+    recordVerifiedProgress: jest.Mock<any, any>;
+  };
 
   beforeEach(async () => {
     prismaMock = makeTransactionalPrismaMock();
@@ -39,6 +44,9 @@ describe('ProgressionService', () => {
         totalBadgesCount: 0,
       }),
     };
+    playerChallengeServiceMock = {
+      recordVerifiedProgress: jest.fn<any, any>().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -46,6 +54,10 @@ describe('ProgressionService', () => {
         { provide: PrismaService, useValue: prismaMock },
         { provide: RedisService, useValue: redisMock },
         { provide: BadgesService, useValue: badgesServiceMock },
+        {
+          provide: PlayerChallengeService,
+          useValue: playerChallengeServiceMock,
+        },
       ],
     }).compile();
 
@@ -428,156 +440,94 @@ describe('ProgressionService', () => {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  // syncProgression
+  // syncProgression (KANTO-SEC-001 : blocage injection XP client)
   // ─────────────────────────────────────────────────────────────────────────
 
   describe('syncProgression', () => {
     const userId = 'user-sync';
 
-    it('should add XP from transactions to existing progress', async () => {
+    it('should reject arbitrary client xpTransactions with BadRequestException', async () => {
+      await expect(
+        service.syncProgression(userId, {
+          xpTransactions: [
+            { amount: 500, source: 'game_play', description: 'Spoofed XP' },
+          ],
+          games: [],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(prismaMock.xpTransaction.create).not.toHaveBeenCalled();
+      expect(prismaMock.userProgress.update).not.toHaveBeenCalled();
+    });
+
+    it('should sync bounded game progression monotonically without awarding XP', async () => {
       const progress = buildUserProgress(userId, {
         totalXp: 100,
-        level: 3,
-        coins: 75,
+        level: 0,
+        coins: 0,
       });
       prismaMock.userProgress.findUnique.mockResolvedValue(progress);
-      prismaMock.userProgress.update.mockResolvedValue({
-        ...progress,
-        totalXp: 150,
-        level: 3,
+      prismaMock.gameProgression.findUnique.mockResolvedValue({
+        userId,
+        gameType: 'puzzle_word',
+        unlockedLevelIndex: 3,
+        levelStars: { lvl_1: 2 },
       });
-      prismaMock.xpTransaction.create.mockResolvedValue({});
-      prismaMock.gameProgression.findMany.mockResolvedValue([]);
-      prismaMock.user.findUnique.mockResolvedValue({
-        name: 'Test',
-        image: null,
-      });
+      prismaMock.gameProgression.upsert.mockResolvedValue({});
+      prismaMock.gameProgression.findMany.mockResolvedValue([
+        {
+          userId,
+          gameType: 'puzzle_word',
+          unlockedLevelIndex: 20,
+          levelStars: { lvl_1: 2, lvl_4: 3 },
+        },
+      ]);
 
-      await service.syncProgression(userId, {
-        xpTransactions: [
-          { amount: 50, source: 'GAME_RIDDLE', description: 'Test' },
-        ],
-        games: [],
-      });
-
-      expect(prismaMock.xpTransaction.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ amount: 50, source: 'GAME_RIDDLE' }),
-        }),
-      );
-    });
-
-    it('should ignore XP transactions with amount <= 0', async () => {
-      const progress = buildUserProgress(userId, { totalXp: 100, level: 3 });
-      prismaMock.userProgress.findUnique.mockResolvedValue(progress);
-      prismaMock.gameProgression.findMany.mockResolvedValue([]);
-
-      await service.syncProgression(userId, {
-        xpTransactions: [
-          { amount: 0, source: 'GAME_RIDDLE', description: 'Zero' },
-          { amount: -10, source: 'GAME_RIDDLE', description: 'Negative' },
-        ],
-        games: [],
-      });
-
-      // Aucune transaction créée car toutes à <= 0
-      expect(prismaMock.xpTransaction.create).not.toHaveBeenCalled();
-    });
-
-    it('should deduplicate reading_time transactions', async () => {
-      const progress = buildUserProgress(userId, { totalXp: 100, level: 3 });
-      prismaMock.userProgress.findUnique.mockResolvedValue(progress);
-      prismaMock.xpTransaction.findFirst.mockResolvedValue({
-        id: 'existing-tx',
-        source: 'reading_time:item-123',
-      }); // Transaction déjà existante
-      prismaMock.gameProgression.findMany.mockResolvedValue([]);
-
-      await service.syncProgression(userId, {
-        xpTransactions: [
+      const res = await service.syncProgression(userId, {
+        xpTransactions: [],
+        games: [
           {
-            amount: 10,
-            source: 'reading_time:item-123',
-            description: 'Lecture',
+            gameType: 'puzzle_word',
+            unlockedLevelIndex: 999,
+            levelStars: { lvl_4: 5, lvl_bad: -2 },
           },
         ],
-        games: [],
       });
 
-      // La transaction ne doit PAS être créée car déjà existante
       expect(prismaMock.xpTransaction.create).not.toHaveBeenCalled();
-    });
-
-    it('should allow non-reading_time duplicate sources', async () => {
-      const progress = buildUserProgress(userId, { totalXp: 100, level: 3 });
-      prismaMock.userProgress.findUnique.mockResolvedValue(progress);
-      prismaMock.userProgress.update.mockResolvedValue({
-        ...progress,
-        totalXp: 110,
-      });
-      prismaMock.xpTransaction.create.mockResolvedValue({});
-      prismaMock.gameProgression.findMany.mockResolvedValue([]);
-      prismaMock.user.findUnique.mockResolvedValue({
-        name: 'Test',
-        image: null,
-      });
-
-      await service.syncProgression(userId, {
-        xpTransactions: [
-          { amount: 10, source: 'GAME_RIDDLE', description: 'Partie 1' },
-          { amount: 10, source: 'GAME_RIDDLE', description: 'Partie 2' }, // Même source, pas de dédup
-        ],
-        games: [],
-      });
-
-      // Les deux doivent être créées (pas de dédup pour les sources non reading_time)
-      expect(prismaMock.xpTransaction.create).toHaveBeenCalledTimes(2);
-    });
-
-    it('should cap suspicious single transaction XP amount and ignore NaN', async () => {
-      const progress = buildUserProgress(userId, { totalXp: 0, level: 0 });
-      prismaMock.userProgress.findUnique.mockResolvedValue(progress);
-      prismaMock.userProgress.update.mockResolvedValue({
-        ...progress,
-        totalXp: 500,
-        level: 2,
-      });
-      prismaMock.xpTransaction.create.mockResolvedValue({});
-      prismaMock.gameProgression.findMany.mockResolvedValue([]);
-      prismaMock.user.findUnique.mockResolvedValue({
-        name: 'Test',
-        image: null,
-      });
-
-      await service.syncProgression(userId, {
-        xpTransactions: [
-          { amount: 999999, source: 'GAME_RIDDLE', description: 'Exploit' },
-          { amount: Number.NaN, source: 'GAME_RIDDLE', description: 'NaN' },
-        ],
-        games: [],
-      });
-
-      expect(prismaMock.xpTransaction.create).toHaveBeenCalledTimes(1);
-      expect(prismaMock.xpTransaction.create).toHaveBeenCalledWith(
+      expect(prismaMock.gameProgression.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ amount: 500 }),
+          update: expect.objectContaining({
+            unlockedLevelIndex: { set: 20 },
+            levelStars: expect.objectContaining({
+              lvl_1: 2,
+              lvl_4: 3,
+              lvl_bad: 0,
+            }),
+          }),
         }),
       );
+      expect(res.games).toHaveLength(1);
     });
+  });
 
-    it('should respect disabled coins economy config on syncProgression', async () => {
+  describe('awardVerifiedXp & claimReadingXp & completeTimelineStage', () => {
+    const userId = 'user-verified';
+
+    it('awardVerifiedXp should respect coinsConfig and deduplicate when deduplicate=true', async () => {
       redisMock.get.mockResolvedValueOnce({ enabled: false });
       const progress = buildUserProgress(userId, {
         totalXp: 490,
         level: 1,
         coins: 0,
       });
+      prismaMock.xpTransaction.findFirst.mockResolvedValueOnce(null);
       prismaMock.userProgress.findUnique.mockResolvedValue(progress);
       prismaMock.userProgress.update
         .mockResolvedValueOnce({
           ...progress,
           totalXp: 520,
-          level: 1, // Niveau encore à 1 juste après l'incrément atomique
+          level: 1,
           coins: 0,
         })
         .mockResolvedValueOnce({
@@ -587,22 +537,124 @@ describe('ProgressionService', () => {
           coins: 0,
         });
       prismaMock.xpTransaction.create.mockResolvedValue({});
-      prismaMock.gameProgression.findMany.mockResolvedValue([]);
       prismaMock.user.findUnique.mockResolvedValue({
         name: 'Test',
         image: null,
       });
 
-      await service.syncProgression(userId, {
-        xpTransactions: [
-          { amount: 30, source: 'GAME_RIDDLE', description: 'Level up paused' },
-        ],
-        games: [],
+      const first = await service.awardVerifiedXp({
+        userId,
+        amount: 30,
+        source: 'GAME_RIDDLE:sess_1',
+        deduplicate: true,
       });
 
-      expect(prismaMock.userProgress.update).toHaveBeenLastCalledWith(
+      expect(first.awarded).toBe(true);
+      expect(first.level).toBe(2);
+      expect(first.coins).toBe(0);
+
+      prismaMock.xpTransaction.findFirst.mockResolvedValueOnce({ id: 'tx_1' });
+      const second = await service.awardVerifiedXp({
+        userId,
+        amount: 30,
+        source: 'GAME_RIDDLE:sess_1',
+        deduplicate: true,
+      });
+      expect(second.awarded).toBe(false);
+      expect(second.xpAwarded).toBe(0);
+    });
+
+    it('claimReadingXp should enforce min 15s, cap item XP at 3, enforce 30 XP daily cap and report proverb_read', async () => {
+      await expect(
+        service.claimReadingXp(userId, {
+          itemId: 'item_1',
+          itemType: 'item',
+          activeSeconds: 5,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      prismaMock.xpTransaction.aggregate.mockResolvedValueOnce({
+        _sum: { amount: 10 },
+      });
+      prismaMock.xpTransaction.findFirst.mockResolvedValueOnce(null);
+      prismaMock.userProgress.findUnique.mockResolvedValue(
+        buildUserProgress(userId, { totalXp: 50, level: 0 }),
+      );
+      prismaMock.userProgress.update.mockResolvedValue(
+        buildUserProgress(userId, { totalXp: 53, level: 0 }),
+      );
+      prismaMock.xpTransaction.create.mockResolvedValue({});
+      prismaMock.user.findUnique.mockResolvedValue({
+        name: 'Test',
+        image: null,
+      });
+
+      const res = await service.claimReadingXp(userId, {
+        itemId: 'item_1',
+        itemType: 'item',
+        activeSeconds: 600,
+      });
+
+      expect(res.xpAwarded).toBe(3);
+      expect(
+        playerChallengeServiceMock.recordVerifiedProgress,
+      ).toHaveBeenCalledWith(
+        userId,
         expect.objectContaining({
-          data: { level: 2 },
+          actionType: 'proverb_read',
+          eventId: 'reading:item_1',
+        }),
+      );
+
+      // Plafond journalier 30 XP atteint
+      prismaMock.xpTransaction.aggregate.mockResolvedValueOnce({
+        _sum: { amount: 30 },
+      });
+      prismaMock.userProgress.findUnique.mockResolvedValueOnce(
+        buildUserProgress(userId, { totalXp: 53, level: 0 }),
+      );
+      const capped = await service.claimReadingXp(userId, {
+        milestone: 10,
+      });
+      expect(capped.xpAwarded).toBe(0);
+      expect(capped.dailyCapReached).toBe(true);
+    });
+
+    it('completeTimelineStage should verify score, deduplicate XP and notify PlayerChallenge', async () => {
+      prismaMock.xpTransaction.count.mockResolvedValueOnce(0);
+      prismaMock.xpTransaction.findFirst.mockResolvedValueOnce(null);
+      prismaMock.userProgress.findUnique.mockResolvedValue(
+        buildUserProgress(userId, { totalXp: 0, level: 0 }),
+      );
+      prismaMock.userProgress.update.mockResolvedValue(
+        buildUserProgress(userId, { totalXp: 45, level: 0 }),
+      );
+      prismaMock.xpTransaction.create.mockResolvedValue({});
+      prismaMock.gameProgression.findUnique.mockResolvedValue(null);
+      prismaMock.gameProgression.upsert.mockResolvedValue({});
+      prismaMock.user.findUnique.mockResolvedValue({
+        name: 'Test',
+        image: null,
+      });
+
+      const res = await service.completeTimelineStage(userId, {
+        themeId: 'HIST',
+        levelNumber: 1,
+        perfectRounds: 3,
+        totalRounds: 4,
+        stars: 3,
+        passed: true,
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.xpAwarded).toBe(45);
+      expect(
+        playerChallengeServiceMock.recordVerifiedProgress,
+      ).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({
+          actionType: 'any_game_played',
+          eventId: 'timeline:HIST:1',
         }),
       );
     });
@@ -642,15 +694,71 @@ describe('ProgressionService', () => {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  // replaceProgression
+  // replaceProgression (KANTO-SEC-001 : compte vierge uniquement, <= 300 XP)
   // ─────────────────────────────────────────────────────────────────────────
 
   describe('replaceProgression', () => {
     const userId = 'user-replace';
 
-    it('should clamp negative XP to 0', async () => {
+    it('should reject XP above MAX_VIRGIN_REPLACE_XP (300) with BadRequestException', async () => {
+      await expect(
+        service.replaceProgression(userId, {
+          totalXp: 100000,
+          level: 20,
+          coins: 5000,
+          streakDays: 365,
+          games: [],
+          xpTransactions: [],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject non-virgin account with ForbiddenException', async () => {
+      prismaMock.userProgress.findUnique.mockResolvedValueOnce(
+        buildUserProgress(userId, { totalXp: 50, coins: 0, streakDays: 1 }),
+      );
+      prismaMock.gameProgression.count.mockResolvedValueOnce(0);
+
+      await expect(
+        service.replaceProgression(userId, {
+          totalXp: 250,
+          level: 1,
+          coins: 5000,
+          streakDays: 99,
+          games: [],
+          xpTransactions: [],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(prismaMock.userProgress.upsert).not.toHaveBeenCalled();
+    });
+
+    it('should reject virgin userProgress that already has gameProgression records', async () => {
+      prismaMock.userProgress.findUnique.mockResolvedValueOnce(null);
+      prismaMock.gameProgression.count.mockResolvedValueOnce(2);
+
+      await expect(
+        service.replaceProgression(userId, {
+          totalXp: 100,
+          level: 0,
+          coins: 0,
+          streakDays: 0,
+          games: [],
+          xpTransactions: [],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should clamp negative XP, ignore client coins/streak and onboard virgin account cleanly', async () => {
+      prismaMock.userProgress.findUnique.mockResolvedValueOnce(null);
+      prismaMock.gameProgression.count.mockResolvedValueOnce(0);
       prismaMock.userProgress.upsert.mockResolvedValue(
-        buildUserProgress(userId, { totalXp: 0, level: 1 }),
+        buildUserProgress(userId, {
+          totalXp: 0,
+          level: 0,
+          coins: 0,
+          streakDays: 0,
+        }),
       );
       prismaMock.gameProgression.findMany.mockResolvedValue([]);
       prismaMock.user.findUnique.mockResolvedValue({
@@ -659,10 +767,10 @@ describe('ProgressionService', () => {
       });
 
       await service.replaceProgression(userId, {
-        totalXp: -500, // valeur négative
-        level: 1,
-        coins: 0,
-        streakDays: 0,
+        totalXp: -500,
+        level: 10,
+        coins: 9999,
+        streakDays: 99,
         games: [],
         xpTransactions: [],
       });
@@ -670,46 +778,29 @@ describe('ProgressionService', () => {
       expect(prismaMock.userProgress.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           update: expect.objectContaining({
-            totalXp: 0, // Math.max(0, -500) = 0
+            totalXp: 0,
+            level: 0,
+            coins: 0,
+            streakDays: 0,
           }),
         }),
       );
     });
 
-    it('should clamp level to minimum 0', async () => {
+    it('should onboard virgin account <= 300 XP with server coins=0 and single merge transaction', async () => {
+      prismaMock.userProgress.findUnique.mockResolvedValueOnce(null);
+      prismaMock.gameProgression.count.mockResolvedValueOnce(0);
       prismaMock.userProgress.upsert.mockResolvedValue(
-        buildUserProgress(userId, { totalXp: 0, level: 0 }),
-      );
-      prismaMock.gameProgression.findMany.mockResolvedValue([]);
-      prismaMock.user.findUnique.mockResolvedValue({
-        name: 'Test',
-        image: null,
-      });
-
-      await service.replaceProgression(userId, {
-        totalXp: 0,
-        level: -5, // invalide
-        coins: 0,
-        streakDays: 0,
-        games: [],
-        xpTransactions: [],
-      });
-
-      expect(prismaMock.userProgress.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          update: expect.objectContaining({
-            level: 0, // Math.max(0, -5) = 0
-          }),
+        buildUserProgress(userId, {
+          totalXp: 100,
+          level: 0,
+          coins: 0,
+          streakDays: 0,
         }),
       );
-    });
-
-    it('should delete old game progressions before recreating them', async () => {
-      prismaMock.userProgress.upsert.mockResolvedValue(
-        buildUserProgress(userId, { totalXp: 100, level: 3 }),
-      );
-      prismaMock.gameProgression.deleteMany.mockResolvedValue({ count: 2 });
+      prismaMock.gameProgression.deleteMany.mockResolvedValue({ count: 0 });
       prismaMock.gameProgression.create.mockResolvedValue({});
+      prismaMock.xpTransaction.create.mockResolvedValue({});
       prismaMock.gameProgression.findMany.mockResolvedValue([]);
       prismaMock.user.findUnique.mockResolvedValue({
         name: 'Test',
@@ -718,23 +809,51 @@ describe('ProgressionService', () => {
 
       await service.replaceProgression(userId, {
         totalXp: 100,
-        level: 3,
-        coins: 75,
-        streakDays: 3,
+        level: 9,
+        coins: 5000,
+        streakDays: 10,
         games: [
           {
             gameType: 'RIDDLE',
             unlockedLevelIndex: 2,
-            levelStars: { '0': 3, '1': 2, '2': 1 },
+            levelStars: { '0': 3, '1': 5, '2': 1 },
           },
         ],
-        xpTransactions: [],
+        xpTransactions: [
+          { amount: 9999, source: 'game_play', description: 'Ignored spoof' },
+        ],
       });
 
+      expect(prismaMock.userProgress.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({
+            totalXp: 100,
+            level: 0,
+            coins: 0,
+            streakDays: 0,
+          }),
+        }),
+      );
       expect(prismaMock.gameProgression.deleteMany).toHaveBeenCalledWith({
         where: { userId },
       });
-      expect(prismaMock.gameProgression.create).toHaveBeenCalledTimes(1);
+      expect(prismaMock.gameProgression.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            unlockedLevelIndex: 2,
+            levelStars: { '0': 3, '1': 3, '2': 1 },
+          }),
+        }),
+      );
+      expect(prismaMock.xpTransaction.create).toHaveBeenCalledTimes(1);
+      expect(prismaMock.xpTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            amount: 100,
+            source: 'guest_onboarding_merge',
+          }),
+        }),
+      );
     });
   });
 });

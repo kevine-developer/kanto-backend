@@ -292,15 +292,16 @@ export class PlayerChallengeService {
       // En cas de concurrence (P2002), la lecture finale ci-dessous retourne l'état cohérent
     }
 
-    const [activeRows, totalAssignedCount, totalCatalogCount] = await Promise.all([
-      this.prisma.userPlayerChallenge.findMany({
-        where: activeWhere,
-        include: { challenge: true },
-        orderBy: [{ createdAt: 'desc' }],
-      }),
-      this.prisma.userPlayerChallenge.count({ where: { userId } }),
-      this.prisma.challengeCatalog.count({ where: { isActive: true } }),
-    ]);
+    const [activeRows, totalAssignedCount, totalCatalogCount] =
+      await Promise.all([
+        this.prisma.userPlayerChallenge.findMany({
+          where: activeWhere,
+          include: { challenge: true },
+          orderBy: [{ createdAt: 'desc' }],
+        }),
+        this.prisma.userPlayerChallenge.count({ where: { userId } }),
+        this.prisma.challengeCatalog.count({ where: { isActive: true } }),
+      ]);
 
     return {
       dateKey,
@@ -311,6 +312,27 @@ export class PlayerChallengeService {
       totalAssignedCount,
       totalCatalogCount,
     };
+  }
+
+  /**
+   * Wrapper interne non bloquant destiné aux services backend (jeux, apprentissage, lecture)
+   * pour enregistrer une progression de défi réellement vérifiée côté serveur.
+   */
+  async recordVerifiedProgress(
+    userId: string | undefined,
+    dto: ReportPlayerChallengeProgressDto,
+  ): Promise<PlayerChallengesOverviewDto | null> {
+    if (!userId) return null;
+    try {
+      return await this.reportProgress(userId, dto);
+    } catch (err) {
+      this.logger.warn(
+        `[PlayerChallenge] Échec recordVerifiedProgress pour ${userId} (${dto.actionType}): ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      return null;
+    }
   }
 
   /**
@@ -526,9 +548,7 @@ export class PlayerChallengeService {
           where: { userId },
           data: {
             level: newLevel,
-            ...(levelUpCoins > 0
-              ? { coins: { increment: levelUpCoins } }
-              : {}),
+            ...(levelUpCoins > 0 ? { coins: { increment: levelUpCoins } } : {}),
           },
         });
       }

@@ -24,6 +24,8 @@ export type DeepMockModel = {
   deleteMany: AsyncMockFn;
   count: AsyncMockFn;
   updateMany: AsyncMockFn;
+  aggregate: AsyncMockFn;
+  groupBy: AsyncMockFn;
 };
 
 function createModelMock(): DeepMockModel {
@@ -38,6 +40,8 @@ function createModelMock(): DeepMockModel {
     deleteMany: jest.fn<(...args: any[]) => Promise<any>>(),
     count: jest.fn<(...args: any[]) => Promise<any>>(),
     updateMany: jest.fn<(...args: any[]) => Promise<any>>(),
+    aggregate: jest.fn<(...args: any[]) => Promise<any>>(),
+    groupBy: jest.fn<(...args: any[]) => Promise<any>>(),
   };
 }
 
@@ -64,6 +68,10 @@ export function createPrismaMock() {
     trueFalseSession: createModelMock(),
     trueFalseAnswer: createModelMock(),
     trueFalseGameProgress: createModelMock(),
+    wordPuzzleLevel: createModelMock(),
+    wordPuzzleSentence: createModelMock(),
+    missingWordLevel: createModelMock(),
+    missingWordQuestion: createModelMock(),
     challengeCatalog: createModelMock(),
     userPlayerChallenge: createModelMock(),
     userDailyChallenge: createModelMock(),
