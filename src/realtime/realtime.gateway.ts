@@ -21,6 +21,7 @@ import { auth } from '../auth/auth.js';
 import { DuelService } from '../games/duel/duel.service.js';
 import { DuelGameTypeEnum } from '../games/duel/dto/duel.dto.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { isOriginAllowedForCors } from '../common/security/cors-origins.util.js';
 import {
   REALTIME_CHANNELS,
   SOCKET_EVENTS,
@@ -90,43 +91,15 @@ const MAX_ROOMS_PER_SOCKET = 50;
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      // Autoriser les requêtes sans origine (apps mobiles natives, curl, Expo Go)
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-
       const isProduction = process.env.NODE_ENV === 'production';
-      const rawOrigins = process.env.CORS_ORIGINS;
-
-      if (!rawOrigins) {
-        if (!isProduction) {
-          callback(null, true);
-          return;
-        }
-        // En production sans variable CORS_ORIGINS explicite, autoriser les domaines de production
-        const defaultProd = [
-          'https://admin.kanto.mg',
-          'https://app.kanto.mg',
-          'https://kanto.mg',
-          'https://api-kanto.gastsar.fr',
-          'https://auth-kanto.gastsar.fr',
-        ];
-        const isDefaultAllowed =
-          defaultProd.includes(origin) ||
-          origin.endsWith('.gastsar.fr') ||
-          origin.endsWith('.kanto.mg') ||
-          origin === 'https://kanto-admin.vercel.app';
-        callback(null, isDefaultAllowed);
-        return;
+      const allowed = isOriginAllowedForCors(origin, { isProduction });
+      if (!allowed && origin) {
+        Logger.warn(
+          `[Realtime CORS] Origine WebSocket bloquée : ${origin}`,
+          'RealtimeGateway',
+        );
       }
-
-      const allowedList = rawOrigins.split(',').map((o) => o.trim());
-      const isAllowed =
-        allowedList.includes(origin) ||
-        origin.endsWith('.gastsar.fr') ||
-        (!isProduction && origin.startsWith('http://localhost'));
-      callback(null, isAllowed);
+      callback(null, allowed);
     },
     credentials: true,
   },

@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { Request } from 'express';
+import { getConfiguredServiceHostnames } from './cors-origins.util.js';
 
 const logger = new Logger('DomainRoutingSecurity');
 
@@ -22,13 +23,14 @@ export const ALLOWED_REDIRECT_HOSTS = new Set<string>([
   'auth-kanto.gastsar.fr',
   'app-kanto.gastsar.fr',
   'api-kanto.gastsar.fr',
+  'partners.gastsar.fr',
+  'partners-api.gastsar.fr',
+  'beta-kanto.gastsar.fr',
   'admin.kanto.mg',
   'app.kanto.mg',
   'auth.kanto.mg',
   'kanto.mg',
   'kanto-admin.vercel.app',
-  'localhost',
-  '127.0.0.1',
 ]);
 
 /**
@@ -175,32 +177,27 @@ export function isPublicPagePath(pathname: string): boolean {
  */
 export function isSafeRedirectHost(hostname: string): boolean {
   const h = (hostname || '').toLowerCase().trim();
+  if (!h) {
+    return false;
+  }
 
   if (ALLOWED_REDIRECT_HOSTS.has(h)) {
     return true;
   }
 
-  // Sous-domaines autorisés de gastsar.fr ou kanto.mg
-  if (h.endsWith('.gastsar.fr') || h === 'gastsar.fr') {
-    return true;
-  }
-  if (h.endsWith('.kanto.mg') || h === 'kanto.mg') {
+  if (getConfiguredServiceHostnames(process.env).has(h)) {
     return true;
   }
 
-  // Déploiements preview Vercel de l'administration
-  if (/^kanto-admin.*\.vercel\.app$/.test(h)) {
-    return true;
-  }
-
-  // Réseau local et développement
+  // Réseau local et développement uniquement hors production
   if (
-    h === 'localhost' ||
-    h === '127.0.0.1' ||
-    /^192\.168\.\d+\.\d+$/.test(h) ||
-    /^10\.\d+\.\d+\.\d+$/.test(h) ||
-    /^172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+$/.test(h) ||
-    /^169\.254\.\d+\.\d+$/.test(h)
+    process.env.NODE_ENV !== 'production' &&
+    (h === 'localhost' ||
+      h === '127.0.0.1' ||
+      /^192\.168\.\d+\.\d+$/.test(h) ||
+      /^10\.\d+\.\d+\.\d+$/.test(h) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+$/.test(h) ||
+      /^169\.254\.\d+\.\d+$/.test(h))
   ) {
     return true;
   }

@@ -2,20 +2,18 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { CACHE_KEYS } from '../constants/cache.constant.js';
-
-interface UserSessionPayload {
-  id: string;
-  email?: string;
-  role?: string;
-  status?: string;
-  banned?: boolean;
-}
+import {
+  ensureRequestSession,
+  type RequestWithSession,
+} from '../security/request-session.util.js';
 
 const CACHE_TTL_ACCOUNT_STATUS = 60; // 60 secondes en cache Redis
 
@@ -35,10 +33,13 @@ export class AccountStatusGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<{
-      user?: UserSessionPayload;
-      session?: { user?: UserSessionPayload };
-    }>();
+    if (typeof context.getType === 'function' && context.getType() !== 'http') {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest<RequestWithSession>();
+
+    await ensureRequestSession(request);
 
     const user = request.user || request.session?.user;
 
@@ -100,11 +101,15 @@ export class AccountStatusGuard implements CanActivate {
           .set(cacheKey, statusInfo, CACHE_TTL_ACCOUNT_STATUS)
           .catch(() => {});
       } catch (err: unknown) {
-        if (err instanceof ForbiddenException) throw err;
-        this.logger.warn(
-          `[AccountStatusGuard] Erreur vérification compte ${userId} : ${err instanceof Error ? err.message : String(err)}`,
+        if (err instanceof HttpException) throw err;
+        this.logger.error(
+          `[AccountStatusGuard] Vérification impossible pour le compte ${userId} : ${err instanceof Error ? err.message : String(err)}`,
         );
-        return true; // En cas de panne temporaire, ne pas bloquer les utilisateurs légitimes
+        throw new ServiceUnavailableException({
+          code: 'ACCOUNT_STATUS_UNAVAILABLE',
+          message:
+            'Service de vérification de compte momentanément indisponible. Veuillez réessayer.',
+        });
       }
     }
 

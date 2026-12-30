@@ -9,11 +9,14 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 async function resetAdminPassword() {
-  const adminEmail = (
-    process.env.DEFAULT_ADMIN_EMAIL || 'yvesnarsonkevine@gmail.com'
-  ).trim();
-  const newPassword =
-    process.env.DEFAULT_ADMIN_PASSWORD?.trim() || 'AdminKanto2026!';
+  const adminEmail = process.env.DEFAULT_ADMIN_EMAIL?.trim();
+  const newPassword = process.env.DEFAULT_ADMIN_PASSWORD?.trim();
+
+  if (!adminEmail || !newPassword) {
+    throw new Error(
+      'DEFAULT_ADMIN_EMAIL et DEFAULT_ADMIN_PASSWORD sont obligatoires.',
+    );
+  }
 
   console.log(`Recherche de l'administrateur : ${adminEmail}...`);
   const admin = await prisma.user.findUnique({
@@ -88,7 +91,7 @@ async function resetAdminPassword() {
   console.log(`\n======================================================`);
   console.log(`🎉 IDENTIFIANTS ADMINISTRATEUR CONFIGURÉS AVEC SUCCÈS :`);
   console.log(`📧 Email    : ${adminEmail}`);
-  console.log(`🔑 Password : ${newPassword}`);
+  console.log(`🔑 Password : [CONFIGURÉ]`);
   console.log(`🛡️ Rôle     : ADMIN`);
   console.log(`======================================================\n`);
 }

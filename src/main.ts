@@ -13,6 +13,7 @@ import {
   PrismaExceptionFilter,
 } from './common/filters/index.js';
 import { validateEnvironment } from './config/env.validation.js';
+import { isOriginAllowedForCors } from './common/security/cors-origins.util.js';
 import express from 'express';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -78,75 +79,12 @@ async function bootstrap() {
   // En production, définir CORS_ORIGINS avec les domaines autorisés séparés par des virgules.
   // Ex: CORS_ORIGINS=https://admin.kanto.mg,https://app.kanto.mg
   // En développement, les origines locales et mobiles sont autorisées par défaut.
-  const rawOrigins = process.env.CORS_ORIGINS;
-
-  const defaultDevOrigins: (string | RegExp)[] = [
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://localhost:3002',
-    'http://localhost:3003',
-    'http://localhost:8081',
-    'http://192.168.1.100:8081',
-    'http://192.168.1.100:3000',
-    'http://192.168.1.100:3001',
-    /^kanto:\/\//,
-    /^kantomg:\/\//,
-    /^exp:\/\//,
-    /^http:\/\/192\.168\.\d+\.\d+:\d+$/,
-    /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/,
-    /^http:\/\/172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+:\d+$/,
-    /^http:\/\/169\.254\.\d+\.\d+:\d+$/,
-    'https://auth-kanto.gastsar.fr',
-    'https://app-kanto.gastsar.fr',
-    'https://api-kanto.gastsar.fr',
-    'https://kanto.mg',
-    'https://admin.kanto.mg',
-    'https://app.kanto.mg',
-    'https://kanto-admin.vercel.app',
-    /^https:\/\/kanto-admin.*\.vercel\.app$/,
-  ];
-
-  const defaultProdOrigins: (string | RegExp)[] = [
-    'https://admin.kanto.mg',
-    'https://app.kanto.mg',
-    'https://kanto.mg',
-    'https://api-kanto.gastsar.fr',
-    'https://auth-kanto.gastsar.fr',
-    'https://app-kanto.gastsar.fr',
-    /^https:\/\/.*\.gastsar\.fr$/,
-    'https://kanto-admin.vercel.app',
-    /^https:\/\/kanto-admin.*\.vercel\.app$/,
-    /^https:\/\/.*\.kanto\.mg$/,
-    /^kanto:\/\//,
-    /^kantomg:\/\//,
-  ];
-
-  const envOrigins: (string | RegExp)[] = rawOrigins
-    ? rawOrigins.split(',').map((o) => o.trim())
-    : [];
-
-  const allowedOrigins: (string | RegExp)[] = [
-    ...(isProduction ? defaultProdOrigins : defaultDevOrigins),
-    ...envOrigins,
-  ];
-
   app.enableCors({
     origin: (
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      // Autoriser les requêtes sans origine (apps mobiles natives, curl, Postman)
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-      const cleanOrigin = origin.trim().replace(/\/$/, '');
-      const allowed = allowedOrigins.some((pattern) =>
-        pattern instanceof RegExp
-          ? pattern.test(cleanOrigin) || pattern.test(origin)
-          : pattern === cleanOrigin || pattern === origin,
-      );
-      if (allowed) {
+      if (isOriginAllowedForCors(origin, { isProduction })) {
         callback(null, true);
       } else {
         Logger.warn(

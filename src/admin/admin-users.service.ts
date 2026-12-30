@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
   OnApplicationBootstrap,
+  Optional,
 } from '@nestjs/common';
 import crypto from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -21,6 +22,8 @@ import {
 import { AdminAuditService } from './admin-audit.service.js';
 import { EventNotificationService } from '../notifications/event-notification.service.js';
 import { maskEmailForLog } from '../common/utils/log-mask.util.js';
+import { RedisService } from '../redis/redis.service.js';
+import { CACHE_KEYS } from '../common/constants/cache.constant.js';
 
 @Injectable()
 export class AdminUsersService implements OnApplicationBootstrap {
@@ -30,6 +33,7 @@ export class AdminUsersService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly auditService: AdminAuditService,
     private readonly eventNotificationService: EventNotificationService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -37,9 +41,10 @@ export class AdminUsersService implements OnApplicationBootstrap {
   }
 
   /**
-   * Assure la présence d'un administrateur au démarrage du backend (sur VPS ou en local).
-   * Si aucun compte ADMIN n'existe et que DEFAULT_ADMIN_EMAIL est configuré,
-   * il est automatiquement créé et reçoit un email Resend avec le lien pour définir son mot de passe.
+   * Assure la présence initiale d'un administrateur au premier démarrage uniquement :
+   * - Ne promeut JAMAIS silencieusement un compte utilisateur existant.
+   * - Ne crée aucun nouvel admin s'il en existe déjà au moins un en base.
+   * - En production, exige explicitement `AUTO_CREATE_ADMIN=true` pour autoriser la création initiale.
    */
   async ensureDefaultAdmin() {
     const adminEmail = process.env.DEFAULT_ADMIN_EMAIL?.trim();
@@ -47,68 +52,67 @@ export class AdminUsersService implements OnApplicationBootstrap {
       return;
     }
 
+    const isProduction = process.env.NODE_ENV === 'production';
+    const autoCreateEnabled = process.env.AUTO_CREATE_ADMIN === 'true';
+
     try {
-      // 1. Vérifier prioritairement si le compte spécifié par DEFAULT_ADMIN_EMAIL existe
       const targetUser = await this.prisma.user.findUnique({
         where: { email: adminEmail },
         select: { id: true, email: true, role: true, emailVerified: true },
       });
 
       if (targetUser) {
-        if (targetUser.role !== 'ADMIN' || !targetUser.emailVerified) {
-          await this.prisma.user.update({
-            where: { id: targetUser.id },
-            data: {
-              role: 'ADMIN',
-              emailVerified: true,
-            },
-          });
+        if (targetUser.role === 'ADMIN') {
           this.logger.log(
-            `✅ [Admin] Compte existant ${adminEmail} (rôle précédent: ${targetUser.role}) promu au rôle ADMIN (email vérifié).`,
+            `🔐 [Admin] Compte administrateur actif détecté (${maskEmailForLog(targetUser.email)}) avec le rôle ADMIN.`,
           );
         } else {
-          this.logger.log(
-            `🔐 [Admin] Compte administrateur actif détecté (${targetUser.email}) avec le rôle ADMIN.`,
+          this.logger.warn(
+            `🛡️ [Admin] Promotion automatique refusée pour ${maskEmailForLog(targetUser.email)} (rôle actuel: ${targetUser.role}). La promotion silencieuse est désactivée.`,
           );
         }
         return;
       }
 
+      if (isProduction && !autoCreateEnabled) {
+        this.logger.log(
+          'ℹ️ [Admin] Initialisation automatique ignorée en production (AUTO_CREATE_ADMIN != "true").',
+        );
+        return;
+      }
+
+      const existingAdminCount = await this.prisma.user.count({
+        where: { role: 'ADMIN' },
+      });
+      if (existingAdminCount > 0) {
+        this.logger.log(
+          `ℹ️ [Admin] ${existingAdminCount} compte(s) ADMIN déjà présent(s) — création automatique supplémentaire ignorée pour ${maskEmailForLog(adminEmail)}.`,
+        );
+        return;
+      }
+
       this.logger.log(
-        `🛠️ [Admin] Aucun compte administrateur trouvé pour ${adminEmail}. Création automatique...`,
+        `🛠️ [Admin] Aucun compte administrateur existant en base. Création initiale pour ${maskEmailForLog(adminEmail)}...`,
       );
       const tempPassword = crypto
         .randomBytes(20)
         .toString('base64url')
         .slice(0, 20);
 
-      let userId: string;
-
-      try {
-        const result = await auth.api.createUser({
-          body: {
-            email: adminEmail,
-            password: tempPassword,
-            name: 'Admin Kanto',
-            role: 'ADMIN',
-          },
-        });
-        if (!result?.user?.id) {
-          throw new Error("Better Auth n'a pas retourné d'utilisateur");
-        }
-        userId = result.user.id;
-      } catch (signUpErr: unknown) {
-        const existingUser = await this.prisma.user.findUnique({
-          where: { email: adminEmail },
-        });
-        if (!existingUser) {
-          throw signUpErr;
-        }
-        userId = existingUser.id;
+      const result = await auth.api.createUser({
+        body: {
+          email: adminEmail,
+          password: tempPassword,
+          name: 'Admin Kanto',
+          role: 'ADMIN',
+        },
+      });
+      if (!result?.user?.id) {
+        throw new Error("Better Auth n'a pas retourné d'utilisateur");
       }
 
       await this.prisma.user.update({
-        where: { id: userId },
+        where: { id: result.user.id },
         data: {
           role: 'ADMIN',
           emailVerified: true,
@@ -116,7 +120,7 @@ export class AdminUsersService implements OnApplicationBootstrap {
       });
 
       this.logger.log(
-        `✅ [Admin] Rôle ADMIN attribué à ${maskEmailForLog(adminEmail)}.`,
+        `✅ [Admin] Compte administrateur initial créé pour ${maskEmailForLog(adminEmail)}.`,
       );
 
       // ADMIN_FRONTEND_URL prioritaire via variables d'environnement
@@ -633,10 +637,19 @@ export class AdminUsersService implements OnApplicationBootstrap {
       },
     });
 
-    // Révocation immédiate de toutes les sessions actives de l'utilisateur banni
+    // Révocation immédiate de toutes les sessions et refresh tokens OAuth de l'utilisateur banni
     await this.prisma.session.deleteMany({
       where: { userId: id },
     });
+    if (this.prisma.oAuthRefreshToken?.updateMany) {
+      await this.prisma.oAuthRefreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    await this.redis
+      ?.del(`${CACHE_KEYS.USER_STATUS_PREFIX}${id}`)
+      .catch(() => {});
 
     this.logger.warn(
       `🚫 [Admin] Compte ${targetUser.email} suspendu par ${requestingUserId}. Motif : ${reason}`,
@@ -698,6 +711,10 @@ export class AdminUsersService implements OnApplicationBootstrap {
         banned: true,
       },
     });
+
+    await this.redis
+      ?.del(`${CACHE_KEYS.USER_STATUS_PREFIX}${id}`)
+      .catch(() => {});
 
     this.logger.log(
       `✅ [Admin] Compte ${targetUser.email} réactivé par ${requestingUserId}.`,
@@ -762,6 +779,10 @@ export class AdminUsersService implements OnApplicationBootstrap {
     await this.prisma.user.delete({
       where: { id },
     });
+
+    await this.redis
+      ?.del(`${CACHE_KEYS.USER_STATUS_PREFIX}${id}`)
+      .catch(() => {});
 
     this.logger.warn(
       `🗑️ [Admin] Compte ${targetUser.email} (${id}) définitivement supprimé par ${requestingUserId}.`,

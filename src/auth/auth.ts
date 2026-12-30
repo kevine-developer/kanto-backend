@@ -18,6 +18,7 @@ import {
   recordAndCheckNewDevice,
 } from './new-device-login.util.js';
 import { maskEmailForLog } from '../common/utils/log-mask.util.js';
+import { getBetterAuthTrustedOrigins } from '../common/security/cors-origins.util.js';
 
 const authLogger = new Logger('BetterAuth');
 
@@ -35,49 +36,6 @@ const prisma = new PrismaClient({ adapter });
 const resendService = new ResendService(prisma as unknown as PrismaService);
 
 const isProduction = process.env.NODE_ENV === 'production';
-
-const devOrigins = [
-  'exp://',
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://localhost:3002',
-  'http://localhost:3003',
-  'http://localhost:8081',
-  'http://localhost:*',
-  'http://127.0.0.1:*',
-  'https://auth-kanto.gastsar.fr',
-  'https://app-kanto.gastsar.fr',
-  'https://api-kanto.gastsar.fr',
-  'https://kanto.mg',
-  'https://admin.kanto.mg',
-  'https://app.kanto.mg',
-  'http://169.254.123.153:3000',
-  'http://169.254.123.153:3001',
-  'http://169.254.123.153:3002',
-  'http://169.254.123.153:8081',
-  'http://169.254.*:*',
-  'http://169.254.*',
-  'http://192.168.*:*',
-  'http://192.168.*',
-  'http://10.*:*',
-  'http://10.*',
-  'http://172.*:*',
-  'http://172.*',
-  'https://kanto-admin.vercel.app',
-];
-
-const prodOrigins = [
-  'https://admin.kanto.mg',
-  'https://app.kanto.mg',
-  'https://kanto.mg',
-  'https://auth.kanto.mg',
-  'https://api-kanto.gastsar.fr',
-  'https://auth-kanto.gastsar.fr',
-  'https://app-kanto.gastsar.fr',
-  'https://*.gastsar.fr',
-  'https://kanto-admin.vercel.app',
-  'https://*.kanto.mg',
-];
 
 export function getConfiguredAdminUrl(): string {
   if (process.env.ADMIN_FRONTEND_URL) {
@@ -129,29 +87,7 @@ export const auth = betterAuth({
   }),
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
-  trustedOrigins: [
-    'kanto://',
-    'kantomg://',
-    'https://auth-kanto.gastsar.fr',
-    'https://app-kanto.gastsar.fr',
-    'https://api-kanto.gastsar.fr',
-    'https://kanto.mg',
-    'https://admin.kanto.mg',
-    'https://app.kanto.mg',
-    'https://kanto-admin.vercel.app',
-    ...(process.env.ADMIN_FRONTEND_URL ? [process.env.ADMIN_FRONTEND_URL] : []),
-    ...(process.env.ADMIN_URL ? [process.env.ADMIN_URL] : []),
-    ...(process.env.NATIVE_APP_URL ? [process.env.NATIVE_APP_URL] : []),
-    ...(process.env.PUBLIC_AUTH_URL ? [process.env.PUBLIC_AUTH_URL] : []),
-    ...(process.env.AUTH_URL ? [process.env.AUTH_URL] : []),
-    ...(isProduction ? prodOrigins : [...devOrigins, ...prodOrigins]),
-    ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS
-      ? process.env.BETTER_AUTH_TRUSTED_ORIGINS.split(',').map((o) => o.trim())
-      : []),
-    ...(process.env.CORS_ORIGINS
-      ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim())
-      : []),
-  ],
+  trustedOrigins: getBetterAuthTrustedOrigins(isProduction),
   rateLimit: {
     enabled: true,
     window: 60, // Fenêtre glissante de 60s

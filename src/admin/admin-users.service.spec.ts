@@ -6,6 +6,8 @@ describe('AdminUsersService - updateTier', () => {
   let service: AdminUsersService;
   let prismaMock: any;
   let auditServiceMock: any;
+  let eventNotificationServiceMock: any;
+  let redisMock: any;
 
   beforeEach(() => {
     prismaMock = {
@@ -15,6 +17,12 @@ describe('AdminUsersService - updateTier', () => {
         count: jest.fn(),
         findMany: jest.fn(),
       },
+      session: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      oAuthRefreshToken: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
     };
 
     auditServiceMock = {
@@ -23,7 +31,22 @@ describe('AdminUsersService - updateTier', () => {
         .mockImplementation(() => Promise.resolve({ id: 'audit_1' })),
     };
 
-    service = new AdminUsersService(prismaMock, auditServiceMock);
+    eventNotificationServiceMock = {
+      dispatchNotificationEvent: jest
+        .fn()
+        .mockImplementation(() => Promise.resolve()),
+    };
+
+    redisMock = {
+      del: jest.fn().mockResolvedValue(true),
+    };
+
+    service = new AdminUsersService(
+      prismaMock,
+      auditServiceMock,
+      eventNotificationServiceMock,
+      redisMock,
+    );
   });
 
   it('doit refuser une valeur de tier inconnue', async () => {
@@ -108,5 +131,120 @@ describe('AdminUsersService - updateTier', () => {
         data: { tier: 'FREE', tierExpiresAt: null },
       }),
     );
+  });
+
+  describe('Sécurité bootstrap & révocation (KANTO-SEC-003 / KANTO-SEC-006)', () => {
+    it('ensureDefaultAdmin ne promeut jamais un utilisateur non-ADMIN existant', async () => {
+      const prevEmail = process.env.DEFAULT_ADMIN_EMAIL;
+      process.env.DEFAULT_ADMIN_EMAIL = 'simple-user@kanto.mg';
+      try {
+        prismaMock.user.findUnique.mockResolvedValueOnce({
+          id: 'user_std',
+          email: 'simple-user@kanto.mg',
+          role: 'USER',
+          emailVerified: false,
+        });
+
+        await service.ensureDefaultAdmin();
+
+        expect(prismaMock.user.update).not.toHaveBeenCalled();
+      } finally {
+        if (prevEmail === undefined) delete process.env.DEFAULT_ADMIN_EMAIL;
+        else process.env.DEFAULT_ADMIN_EMAIL = prevEmail;
+      }
+    });
+
+    it('ensureDefaultAdmin ignore la création en production sans AUTO_CREATE_ADMIN=true', async () => {
+      const prevEmail = process.env.DEFAULT_ADMIN_EMAIL;
+      const prevEnv = process.env.NODE_ENV;
+      const prevAuto = process.env.AUTO_CREATE_ADMIN;
+      process.env.DEFAULT_ADMIN_EMAIL = 'new-admin@kanto.mg';
+      process.env.NODE_ENV = 'production';
+      process.env.AUTO_CREATE_ADMIN = 'false';
+
+      try {
+        prismaMock.user.findUnique.mockResolvedValueOnce(null);
+
+        await service.ensureDefaultAdmin();
+
+        expect(prismaMock.user.count).not.toHaveBeenCalled();
+        expect(prismaMock.user.update).not.toHaveBeenCalled();
+      } finally {
+        if (prevEmail === undefined) delete process.env.DEFAULT_ADMIN_EMAIL;
+        else process.env.DEFAULT_ADMIN_EMAIL = prevEmail;
+        process.env.NODE_ENV = prevEnv;
+        if (prevAuto === undefined) delete process.env.AUTO_CREATE_ADMIN;
+        else process.env.AUTO_CREATE_ADMIN = prevAuto;
+      }
+    });
+
+    it('ensureDefaultAdmin n ajoute pas un autre administrateur si au moins un ADMIN existe déjà', async () => {
+      const prevEmail = process.env.DEFAULT_ADMIN_EMAIL;
+      const prevAuto = process.env.AUTO_CREATE_ADMIN;
+      process.env.DEFAULT_ADMIN_EMAIL = 'second-admin@kanto.mg';
+      process.env.AUTO_CREATE_ADMIN = 'true';
+
+      try {
+        prismaMock.user.findUnique.mockResolvedValueOnce(null);
+        prismaMock.user.count.mockResolvedValueOnce(1);
+
+        await service.ensureDefaultAdmin();
+
+        expect(prismaMock.user.update).not.toHaveBeenCalled();
+      } finally {
+        if (prevEmail === undefined) delete process.env.DEFAULT_ADMIN_EMAIL;
+        else process.env.DEFAULT_ADMIN_EMAIL = prevEmail;
+        if (prevAuto === undefined) delete process.env.AUTO_CREATE_ADMIN;
+        else process.env.AUTO_CREATE_ADMIN = prevAuto;
+      }
+    });
+
+    it('banUser révoque les sessions, les refresh tokens OAuth et invalide le cache statut Redis', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'user_bad',
+        email: 'bad@kanto.mg',
+        name: 'Bad',
+        role: 'USER',
+      });
+      prismaMock.user.update.mockResolvedValueOnce({
+        id: 'user_bad',
+        name: 'Bad',
+        email: 'bad@kanto.mg',
+        banned: true,
+        banReason: 'Abus répétés',
+        banExpires: null,
+      });
+
+      await service.banUser('user_bad', 'Abus répétés', null, 'admin_1');
+
+      expect(prismaMock.session.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user_bad' },
+      });
+      expect(prismaMock.oAuthRefreshToken.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user_bad', revokedAt: null },
+        }),
+      );
+      expect(redisMock.del).toHaveBeenCalledWith('user:status:user_bad');
+    });
+
+    it('unbanUser invalide immédiatement le cache statut Redis', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'user_bad',
+        email: 'bad@kanto.mg',
+        name: 'Bad',
+        banned: true,
+      });
+      prismaMock.user.update.mockResolvedValueOnce({
+        id: 'user_bad',
+        name: 'Bad',
+        email: 'bad@kanto.mg',
+        banned: false,
+      });
+
+      await service.unbanUser('user_bad', 'admin_1');
+
+      expect(redisMock.del).toHaveBeenCalledWith('user:status:user_bad');
+    });
   });
 });
