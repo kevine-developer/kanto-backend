@@ -32,10 +32,16 @@ const prisma = new PrismaClient({ adapter });
 // ---------------------------------------------------------------------------
 
 async function createDefaultAdmin(): Promise<void> {
-  const adminEmail = (
-    process.env.DEFAULT_ADMIN_EMAIL || 'yvesnarsonkevine@gmail.com'
-  ).trim();
+  const adminEmail = process.env.DEFAULT_ADMIN_EMAIL?.trim();
   const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD?.trim();
+  const allowPromote = process.argv.includes('--promote');
+  const forceAdditionalAdmin = process.argv.includes('--force');
+
+  if (!adminEmail) {
+    throw new Error(
+      'DEFAULT_ADMIN_EMAIL est obligatoire pour exécuter create-admin (aucun email par défaut codé en dur).',
+    );
+  }
 
   console.log(
     `🔐 [Admin] Vérification du compte administrateur pour : ${adminEmail}...`,
@@ -55,8 +61,14 @@ async function createDefaultAdmin(): Promise<void> {
       return;
     }
 
+    if (!allowPromote) {
+      throw new Error(
+        `Refus de promotion automatique : un compte existe déjà pour ${adminEmail} avec le rôle ${existingUser.role}. Ajoutez explicitement --promote si cette promotion CLI est intentionnelle.`,
+      );
+    }
+
     console.log(
-      `🆙 [Admin] L'utilisateur ${adminEmail} existe déjà mais avec le rôle ${existingUser.role}. Promotion en ADMIN...`,
+      `🆙 [Admin] Promotion explicite (--promote) de ${adminEmail} (${existingUser.role} -> ADMIN)...`,
     );
     await prisma.user.update({
       where: { id: existingUser.id },
@@ -66,6 +78,17 @@ async function createDefaultAdmin(): Promise<void> {
       },
     });
     console.log(`✅ [Admin] Rôle ADMIN attribué avec succès à ${adminEmail}.`);
+    return;
+  }
+
+  // Vérifier qu'aucun autre administrateur n'existe déjà (sauf --force explicite)
+  const existingAdminCount = await prisma.user.count({
+    where: { role: 'ADMIN' },
+  });
+  if (existingAdminCount > 0 && !forceAdditionalAdmin) {
+    console.log(
+      `ℹ️  [Admin] ${existingAdminCount} compte(s) ADMIN déjà présent(s) en base. Utilisez --force pour créer un administrateur supplémentaire.`,
+    );
     return;
   }
 
@@ -140,7 +163,7 @@ async function createDefaultAdmin(): Promise<void> {
             process.env.ADMIN_FRONTEND_URL ||
             process.env.ADMIN_URL ||
             (process.env.NODE_ENV === 'production'
-              ? 'https://kanto-admin.vercel.app'
+              ? 'https://admin.kanto.mg'
               : 'http://localhost:3001')
           }/reset-password`,
         },

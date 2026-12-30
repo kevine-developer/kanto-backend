@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { RiddleService } from './riddle.service.js';
@@ -639,6 +640,77 @@ describe('RiddleService', () => {
           service.startSession('user-1', undefined, 10, 2),
         ).rejects.toThrow(NotFoundException);
       });
+    });
+  });
+
+  describe('finishSession avec ProgressionService et PlayerChallengeService (KANTO-SEC-001)', () => {
+    it('crédite les XP dédupliqués, déclenche riddle_solved et bloque les rejeux', async () => {
+      const progressionMock = {
+        awardVerifiedXp: jest.fn<any, any>().mockResolvedValue({
+          awarded: true,
+          xpAwarded: 20,
+          totalXp: 120,
+          level: 0,
+          coins: 0,
+          streakDays: 0,
+        }),
+      };
+      const playerChallengeMock = {
+        recordVerifiedProgress: jest.fn<any, any>().mockResolvedValue(undefined),
+      };
+      const wired = new RiddleService(
+        prismaMock as any,
+        undefined,
+        progressionMock as any,
+        playerChallengeMock as any,
+      );
+
+      prismaMock.riddleSession.findUnique.mockResolvedValueOnce({
+        id: 'rd_1',
+        userId: 'user-1',
+        isCompleted: false,
+      });
+      prismaMock.riddleAnswer.findMany.mockResolvedValueOnce([
+        buildRiddleAnswer('rd_1', 'q1', { isCorrect: true }),
+        buildRiddleAnswer('rd_1', 'q2', { isCorrect: true }),
+      ]);
+      prismaMock.riddleSession.update.mockResolvedValueOnce(
+        buildRiddleSession('user-1', {
+          id: 'rd_1',
+          score: 2,
+          totalQuestions: 2,
+          xpEarned: 20,
+          isCompleted: true,
+        }),
+      );
+
+      const res = await wired.finishSession('rd_1', 25);
+      expect(res.xpEarned).toBe(20);
+      expect(progressionMock.awardVerifiedXp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          amount: 20,
+          source: 'GAME_RIDDLE:rd_1',
+          deduplicate: true,
+        }),
+      );
+      expect(playerChallengeMock.recordVerifiedProgress).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({
+          actionType: 'riddle_solved',
+          eventId: 'riddle:rd_1',
+        }),
+      );
+
+      prismaMock.riddleSession.findUnique.mockResolvedValueOnce(
+        buildRiddleSession('user-1', {
+          id: 'rd_1',
+          isCompleted: true,
+          xpEarned: 20,
+        }),
+      );
+      await wired.finishSession('rd_1', 25);
+      expect(progressionMock.awardVerifiedXp).toHaveBeenCalledTimes(1);
     });
   });
 });

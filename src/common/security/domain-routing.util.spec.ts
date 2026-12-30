@@ -113,21 +113,50 @@ describe('domain-routing.util — Sécurité et routage des domaines', () => {
   });
 
   describe('isSafeRedirectHost', () => {
-    it('doit autoriser les domaines de la whitelist Kanto', () => {
+    it('doit autoriser les domaines de la whitelist Kanto et ceux configurés par environnement', () => {
       expect(isSafeRedirectHost('auth-kanto.gastsar.fr')).toBe(true);
       expect(isSafeRedirectHost('app-kanto.gastsar.fr')).toBe(true);
       expect(isSafeRedirectHost('api-kanto.gastsar.fr')).toBe(true);
+      expect(isSafeRedirectHost('partners.gastsar.fr')).toBe(true);
       expect(isSafeRedirectHost('admin.kanto.mg')).toBe(true);
-      expect(isSafeRedirectHost('sub.kanto.mg')).toBe(true);
-      expect(isSafeRedirectHost('kanto-admin-pr-12.vercel.app')).toBe(true);
+      expect(isSafeRedirectHost('kanto-admin.vercel.app')).toBe(true);
       expect(isSafeRedirectHost('localhost')).toBe(true);
+
+      const previousAdminUrl = process.env.ADMIN_FRONTEND_URL;
+      process.env.ADMIN_FRONTEND_URL = 'https://kanto-admin-cf.workers.dev';
+      try {
+        expect(isSafeRedirectHost('kanto-admin-cf.workers.dev')).toBe(true);
+      } finally {
+        if (previousAdminUrl === undefined) {
+          delete process.env.ADMIN_FRONTEND_URL;
+        } else {
+          process.env.ADMIN_FRONTEND_URL = previousAdminUrl;
+        }
+      }
     });
 
-    it('doit bloquer les domaines non autorisés ou malveillants', () => {
+    it('doit bloquer les domaines non autorisés, sous-domaines wildcard et previews Vercel', () => {
       expect(isSafeRedirectHost('evil.com')).toBe(false);
       expect(isSafeRedirectHost('auth-kanto.gastsar.fr.evil.com')).toBe(false);
       expect(isSafeRedirectHost('notgastsar.fr')).toBe(false);
       expect(isSafeRedirectHost('kanto.mg.attacker.org')).toBe(false);
+      expect(isSafeRedirectHost('sub.kanto.mg')).toBe(false);
+      expect(isSafeRedirectHost('evil.gastsar.fr')).toBe(false);
+      expect(isSafeRedirectHost('kanto-admin-pr-12.vercel.app')).toBe(false);
+      expect(isSafeRedirectHost('kanto-admin-evil.vercel.app')).toBe(false);
+    });
+
+    it('doit bloquer localhost et les IP privées/métadonnées en production', () => {
+      const previousEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        expect(isSafeRedirectHost('localhost')).toBe(false);
+        expect(isSafeRedirectHost('127.0.0.1')).toBe(false);
+        expect(isSafeRedirectHost('169.254.169.254')).toBe(false);
+        expect(isSafeRedirectHost('192.168.1.50')).toBe(false);
+      } finally {
+        process.env.NODE_ENV = previousEnv;
+      }
     });
   });
 

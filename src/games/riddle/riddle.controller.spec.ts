@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
+import { AuthGuard } from '../../auth/index.js';
 import { RiddleController } from './riddle.controller.js';
 import { RiddleService } from './riddle.service.js';
 import {
@@ -27,7 +28,10 @@ describe('RiddleController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RiddleController],
       providers: [{ provide: RiddleService, useValue: riddleServiceMock }],
-    }).compile();
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<RiddleController>(RiddleController);
   });

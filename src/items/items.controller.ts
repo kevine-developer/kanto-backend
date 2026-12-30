@@ -22,7 +22,13 @@ import { ReportItemDto } from './dto/report-item.dto.js';
 import { ItemsService } from './items.service.js';
 import { DailyItemsService } from './daily-items.service.js';
 import { ItemsInteractionService } from './items-interaction.service.js';
-import { AuthGuard, Roles, Session, type UserSession } from '../auth/index.js';
+import {
+  AuthGuard,
+  OptionalAuth,
+  Roles,
+  Session,
+  type UserSession,
+} from '../auth/index.js';
 
 @Controller('items')
 export class ItemsController {
@@ -145,8 +151,10 @@ export class ItemsController {
   }
 
   @Post(':id/view')
-  incrementView(@Param('id') id: string) {
-    return this.itemsInteractionService.incrementView(id);
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
+  incrementView(@Param('id') id: string, @Session() session?: UserSession) {
+    return this.itemsInteractionService.incrementView(id, session?.user?.id);
   }
 
   @Post(':id/report')

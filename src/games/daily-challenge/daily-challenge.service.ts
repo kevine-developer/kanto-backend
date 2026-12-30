@@ -3,10 +3,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { REALTIME_CHANNELS } from '../../realtime/realtime.constants.js';
+import { PlayerChallengeService } from '../player-challenge/player-challenge.service.js';
 import {
   CoinsEconomyConfig,
   DEFAULT_COINS_ECONOMY_CONFIG,
@@ -54,6 +56,8 @@ export class DailyChallengeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   getTodayDateString(date: Date = new Date(), timeZone?: string): string {
@@ -1002,6 +1006,14 @@ export class DailyChallengeService {
         txResult.leaderboardUpdate.xpDelta,
         txResult.leaderboardUpdate.streakDays,
       );
+
+      if (this.playerChallengeService) {
+        await this.playerChallengeService.recordVerifiedProgress(userId, {
+          actionType: 'any_game_played',
+          eventId: `daily_challenge:${dateStr}`,
+          timezone: timeZone,
+        });
+      }
     }
 
     return txResult.response;

@@ -4,9 +4,11 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
+import { PlayerChallengeService } from '../games/player-challenge/player-challenge.service.js';
 import { SEED_LEARNING_TRACKS } from './learning.seed-data.js';
 import {
   CompleteLessonDto,
@@ -35,6 +37,8 @@ export class LearningService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   async onModuleInit() {
@@ -592,9 +596,11 @@ export class LearningService implements OnModuleInit {
 
     if (userId && track.id) {
       try {
-        const existingRating = await this.prisma.learningTrackRating.findUnique({
-          where: { userId_trackId: { userId, trackId: track.id } },
-        });
+        const existingRating = await this.prisma.learningTrackRating.findUnique(
+          {
+            where: { userId_trackId: { userId, trackId: track.id } },
+          },
+        );
         if (existingRating) {
           userRating = existingRating.rating;
         }
@@ -1529,6 +1535,14 @@ export class LearningService implements OnModuleInit {
             lastReviewedAt: new Date(),
           },
         });
+
+        if (this.playerChallengeService) {
+          const dayKey = new Date().toISOString().slice(0, 10);
+          await this.playerChallengeService.recordVerifiedProgress(userId, {
+            actionType: 'revision_completed',
+            eventId: `review:${reviewId}:${dayKey}`,
+          });
+        }
       }
     } catch (err) {
       this.logger.warn(
@@ -1650,10 +1664,11 @@ export class LearningService implements OnModuleInit {
         isEligible = totalLessons > 0 && completedCount >= totalLessons;
       }
 
-      const userRatingRecord =
-        await this.prisma.learningTrackRating.findUnique({
+      const userRatingRecord = await this.prisma.learningTrackRating.findUnique(
+        {
           where: { userId_trackId: { userId, trackId: track.id } },
-        });
+        },
+      );
 
       if (userRatingRecord) {
         userRating = userRatingRecord.rating;

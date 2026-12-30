@@ -17,14 +17,21 @@ async function main() {
 
   console.log(`📋 Administrateurs trouvés (${admins.length}) :`, admins);
 
-  const targetEmail =
-    process.env.DEFAULT_ADMIN_EMAIL || 'yvesnarsonkevine@gmail.com';
-  console.log(`🗑️ Suppression de l'administrateur (${targetEmail})...`);
+  const targetEmail = process.env.DEFAULT_ADMIN_EMAIL?.trim();
+  const deleteConditions: Array<{ role: 'ADMIN' } | { email: string }> = [
+    { role: 'ADMIN' },
+  ];
+  if (targetEmail) {
+    deleteConditions.push({ email: targetEmail });
+    console.log(`🗑️ Suppression des administrateurs et de ${targetEmail}...`);
+  } else {
+    console.log(`🗑️ Suppression des administrateurs (rôle ADMIN)...`);
+  }
 
   // Supprimer les utilisateurs correspondants
   const deleteResult = await prisma.user.deleteMany({
     where: {
-      OR: [{ role: 'ADMIN' }, { email: targetEmail }],
+      OR: deleteConditions,
     },
   });
 

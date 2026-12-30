@@ -491,5 +491,83 @@ describe('UserQuizService', () => {
         }),
       );
     });
+
+    it('crédite playerXpAwarded plafonné à 50 XP et déclenche any_game_played lorsque le deck est complété', async () => {
+      const progressionMock = {
+        awardVerifiedXp: jest.fn<any, any>().mockResolvedValue({
+          awarded: true,
+          xpAwarded: 25,
+          totalXp: 25,
+          level: 0,
+          coins: 0,
+          streakDays: 0,
+        }),
+      };
+      const playerChallengeMock = {
+        recordVerifiedProgress: jest.fn<any, any>().mockResolvedValue(undefined),
+      };
+      const wired = new UserQuizService(
+        prismaMock as any,
+        redisMock as any,
+        notificationsMock as any,
+        undefined,
+        undefined,
+        progressionMock as any,
+        playerChallengeMock as any,
+      );
+
+      (prismaMock.userQuizSet.findUnique as jest.Mock).mockResolvedValue({
+        id: 'deck-player-1',
+        title: 'Deck Test',
+        authorId: mockUser1,
+        questions: validQuestions,
+      });
+      (prismaMock.userQuizSet.update as jest.Mock).mockResolvedValue({
+        id: 'deck-player-1',
+        playsCount: 1,
+      });
+      (prismaMock.xpTransaction.findFirst as jest.Mock).mockResolvedValue(null);
+      (prismaMock.userProgress.findUnique as jest.Mock).mockResolvedValue({
+        userId: mockUser1,
+        totalXp: 0,
+        level: 0,
+        coins: 0,
+        streakDays: 0,
+      });
+      (prismaMock.userProgress.upsert as jest.Mock).mockResolvedValue({
+        userId: mockUser1,
+        totalXp: 50,
+        level: 0,
+        coins: 0,
+        streakDays: 0,
+      });
+      (prismaMock.user.findUnique as jest.Mock).mockResolvedValue({
+        name: 'Author',
+        image: null,
+      });
+
+      const res = await wired.recordPlay('deck-player-1', mockUser2, {
+        correctCount: 5,
+        totalQuestions: 5,
+        completed: true,
+      });
+
+      expect((res as any).playerXpAwarded).toBe(25);
+      expect(progressionMock.awardVerifiedXp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: mockUser2,
+          amount: 25,
+          source: 'ugc_player_xp:deck-player-1',
+          deduplicate: true,
+        }),
+      );
+      expect(playerChallengeMock.recordVerifiedProgress).toHaveBeenCalledWith(
+        mockUser2,
+        expect.objectContaining({
+          actionType: 'any_game_played',
+          eventId: 'ugc_play:deck-player-1',
+        }),
+      );
+    });
   });
 });

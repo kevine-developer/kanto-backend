@@ -1,5 +1,10 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { Session, type UserSession } from '../../auth/index.js';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  AuthGuard,
+  OptionalAuth,
+  Session,
+  type UserSession,
+} from '../../auth/index.js';
 import { RiddleService } from './riddle.service.js';
 import {
   StartRiddleSessionDto,
@@ -18,6 +23,8 @@ export class RiddleController {
   }
 
   @Post('start')
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
   startSession(
     @Body() dto: StartRiddleSessionDto,
     @Session() session?: UserSession,
@@ -45,6 +52,8 @@ export class RiddleController {
   }
 
   @Post('finish')
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
   finishSession(@Body() dto: FinishRiddleSessionDto) {
     return this.riddleService.finishSession(
       dto.sessionId,

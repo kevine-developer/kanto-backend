@@ -244,4 +244,82 @@ describe('TrueFalseService', () => {
       });
     });
   });
+
+  describe('finishSession (KANTO-SEC-001 : idempotence, awardVerifiedXp & PlayerChallenge)', () => {
+    it('crédite les XP vérifiés, déclenche PlayerChallenge et bloque la double réclamation', async () => {
+      const progressionMock = {
+        awardVerifiedXp: jest.fn<any, any>().mockResolvedValue({
+          awarded: true,
+          xpAwarded: 135,
+          totalXp: 135,
+          level: 0,
+          coins: 0,
+          streakDays: 0,
+        }),
+      };
+      const playerChallengeMock = {
+        recordVerifiedProgress: jest.fn<any, any>().mockResolvedValue(undefined),
+      };
+      const wiredService = new TrueFalseService(
+        prismaMock as any,
+        redisMock as any,
+        progressionMock as any,
+        playerChallengeMock as any,
+      );
+
+      (prismaMock.trueFalseSession.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: 'tf_sess_1',
+        userId: 'usr_1',
+        theme: 'PROVERBS',
+        difficulty: 'EASY',
+        score: 9,
+        totalQuestions: 10,
+        streakMax: 5,
+        isCompleted: false,
+        xpEarned: 0,
+      });
+      (prismaMock.trueFalseSession.update as jest.Mock).mockResolvedValueOnce({
+        id: 'tf_sess_1',
+        userId: 'usr_1',
+        score: 9,
+        totalQuestions: 10,
+        streakMax: 5,
+        isCompleted: true,
+        xpEarned: 135,
+      });
+
+      const first = await wiredService.finishSession('tf_sess_1', 42);
+      expect(first.xpEarned).toBe(135);
+      expect(progressionMock.awardVerifiedXp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'usr_1',
+          amount: 135,
+          source: 'GAME_TRUE_FALSE:tf_sess_1',
+          deduplicate: true,
+        }),
+      );
+      expect(playerChallengeMock.recordVerifiedProgress).toHaveBeenCalledWith(
+        'usr_1',
+        expect.objectContaining({
+          actionType: 'true_false_victory',
+          eventId: 'true_false:tf_sess_1',
+        }),
+      );
+
+      // Rejeu de la même session déjà terminée : aucun second crédit
+      (prismaMock.trueFalseSession.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: 'tf_sess_1',
+        userId: 'usr_1',
+        score: 9,
+        totalQuestions: 10,
+        streakMax: 5,
+        isCompleted: true,
+        xpEarned: 135,
+      });
+
+      const replay = await wiredService.finishSession('tf_sess_1', 42);
+      expect(replay.xpEarned).toBe(135);
+      expect(progressionMock.awardVerifiedXp).toHaveBeenCalledTimes(1);
+    });
+  });
 });

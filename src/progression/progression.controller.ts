@@ -13,6 +13,10 @@ import { SyncProgressionDto } from './dto/sync-progression.dto.js';
 import { ReplaceProgressionDto } from './dto/replace-progression.dto.js';
 import { AdjustXpDto } from './dto/adjust-xp.dto.js';
 import {
+  ClaimReadingXpDto,
+  CompleteTimelineStageDto,
+} from './dto/verified-progress.dto.js';
+import {
   AuthGuard,
   OptionalAuth,
   Roles,
@@ -103,5 +107,29 @@ export class ProgressionController {
     @Session() session: UserSession,
   ) {
     return this.progressionService.syncProgression(session.user.id, dto);
+  }
+
+  /**
+   * Valide et crédite les gains d'XP de lecture culturelle ou de palier de découverte.
+   */
+  @Post('reading/claim')
+  @UseGuards(AuthGuard)
+  async claimReadingXp(
+    @Body() dto: ClaimReadingXpDto,
+    @Session() session: UserSession,
+  ) {
+    return this.progressionService.claimReadingXp(session.user.id, dto);
+  }
+
+  /**
+   * Valide et crédite la fin d'un niveau du jeu Fil du Temps (Timeline) côté serveur.
+   */
+  @Post('timeline/complete')
+  @UseGuards(AuthGuard)
+  async completeTimelineStage(
+    @Body() dto: CompleteTimelineStageDto,
+    @Session() session: UserSession,
+  ) {
+    return this.progressionService.completeTimelineStage(session.user.id, dto);
   }
 }

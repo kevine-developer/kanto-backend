@@ -1,11 +1,18 @@
 import {
+  ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
+  Matches,
+  Max,
+  MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -162,4 +169,80 @@ export class ReorderQuestionsDto {
   @IsArray()
   @IsString({ each: true })
   questionIds!: string[];
+}
+
+export class MissingWordAnswerSubmissionDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  questionId!: string;
+
+  @IsString()
+  @MaxLength(160)
+  selectedWord!: string;
+}
+
+export class CompleteMissingWordLevelDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  @Matches(/^[a-zA-Z0-9_-]+$/)
+  themeId!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  levelNumber!: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => MissingWordAnswerSubmissionDto)
+  answers?: MissingWordAnswerSubmissionDto[];
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(30)
+  correctCount!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(30)
+  totalQuestions!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(3)
+  stars!: number;
+
+  @IsBoolean()
+  passed!: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(3600)
+  durationSeconds?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  unlockedLevelIndex?: number;
+
+  @IsOptional()
+  @IsObject()
+  levelStars?: Record<string, number>;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
 }

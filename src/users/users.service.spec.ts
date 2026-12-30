@@ -7,6 +7,9 @@ import { UsersService } from './users.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service.js';
 import { ResendService } from '../integrations/resend/resend.service.js';
+import { RedisService } from '../redis/redis.service.js';
+import { CACHE_KEYS } from '../common/constants/cache.constant.js';
+import { REALTIME_CHANNELS } from '../realtime/realtime.constants.js';
 import {
   createPrismaMock,
   type PrismaMock,
@@ -29,6 +32,11 @@ describe('UsersService', () => {
     sendSecurityChangeEmail: jest.Mock<any>;
     sendPasswordResetEmail: jest.Mock<any>;
     isConfigured: jest.Mock<any>;
+  };
+  let redisMock: {
+    delByPattern: jest.Mock<any>;
+    publish: jest.Mock<any>;
+    del: jest.Mock<any>;
   };
 
   beforeEach(async () => {
@@ -55,6 +63,11 @@ describe('UsersService', () => {
         .mockResolvedValue({ simulated: true }),
       isConfigured: jest.fn<any>().mockReturnValue(false),
     };
+    redisMock = {
+      delByPattern: jest.fn<any>().mockResolvedValue(true),
+      publish: jest.fn<any>().mockResolvedValue(undefined),
+      del: jest.fn<any>().mockResolvedValue(true),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -62,6 +75,7 @@ describe('UsersService', () => {
         { provide: PrismaService, useValue: prismaMock },
         { provide: CloudinaryService, useValue: cloudinaryMock },
         { provide: ResendService, useValue: resendMock },
+        { provide: RedisService, useValue: redisMock },
       ],
     }).compile();
 
@@ -360,6 +374,51 @@ describe('UsersService', () => {
       expect(result.user).not.toHaveProperty('password');
       expect(result.user).not.toHaveProperty('passwordHash');
     });
+
+    it('should invalidate leaderboard Redis cache and publish USER_PROFILE event on name or username change', async () => {
+      const userId = 'user-1';
+      const updatedUser = {
+        ...buildUser({ id: userId, name: 'Fara Kanto', username: 'fara_mg' }),
+        updatedAt: new Date('2026-12-30T12:00:00.000Z'),
+      };
+      prismaMock.user.findUnique.mockResolvedValue(null);
+      prismaMock.user.update.mockResolvedValue(updatedUser);
+
+      await service.updateMe(userId, {
+        name: 'Fara Kanto',
+        username: 'Fara_MG',
+      });
+
+      expect(redisMock.delByPattern).toHaveBeenCalledWith(
+        CACHE_KEYS.LEADERBOARD_PATTERN,
+      );
+      expect(redisMock.publish).toHaveBeenCalledWith(
+        REALTIME_CHANNELS.USER_PROFILE,
+        expect.objectContaining({
+          userId,
+          user: expect.objectContaining({
+            id: userId,
+            name: 'Fara Kanto',
+            username: 'fara_mg',
+          }),
+          source: 'users.updateMe',
+        }),
+      );
+    });
+
+    it('should NOT invalidate cache or publish event when email update conflicts', async () => {
+      const userId = 'user-1';
+      prismaMock.user.findUnique.mockResolvedValue(
+        buildUser({ id: 'other-user', email: 'taken@kanto.mg' }),
+      );
+
+      await expect(
+        service.updateMe(userId, { email: 'taken@kanto.mg' }),
+      ).rejects.toThrow(ConflictException);
+
+      expect(redisMock.delByPattern).not.toHaveBeenCalled();
+      expect(redisMock.publish).not.toHaveBeenCalled();
+    });
   });
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -462,8 +521,41 @@ describe('UsersService', () => {
         expect.objectContaining({
           where: { id: 'user-1' },
           data: { image: expectedUrl },
+          select: expect.objectContaining({
+            username: true,
+            emailVerified: true,
+            uiLocale: true,
+            preferredContentLanguages: true,
+          }),
         }),
       );
+      expect(redisMock.delByPattern).toHaveBeenCalledWith(
+        CACHE_KEYS.LEADERBOARD_PATTERN,
+      );
+      expect(redisMock.publish).toHaveBeenCalledWith(
+        REALTIME_CHANNELS.USER_PROFILE,
+        expect.objectContaining({
+          userId: 'user-1',
+          user: expect.objectContaining({ image: expectedUrl }),
+          source: 'users.uploadAvatar',
+        }),
+      );
+    });
+
+    it('should NOT update database or publish event when image validation fails', async () => {
+      const user = buildUser({ id: 'user-1', image: 'https://old.png' });
+      prismaMock.user.findUnique.mockResolvedValue(user);
+      cloudinaryMock.validateAndDecodeBase64Image.mockImplementation(() => {
+        throw new Error('Format image invalide');
+      });
+
+      await expect(
+        service.uploadAvatar('user-1', 'invalid-base64'),
+      ).rejects.toThrow('Format image invalide');
+
+      expect(prismaMock.user.update).not.toHaveBeenCalled();
+      expect(redisMock.delByPattern).not.toHaveBeenCalled();
+      expect(redisMock.publish).not.toHaveBeenCalled();
     });
 
     it('should fall back to local storage if Cloudinary upload fails', async () => {
@@ -532,6 +624,23 @@ describe('UsersService', () => {
         expect.objectContaining({
           where: { id: 'user-1' },
           data: { image: null },
+          select: expect.objectContaining({
+            username: true,
+            emailVerified: true,
+            uiLocale: true,
+            preferredContentLanguages: true,
+          }),
+        }),
+      );
+      expect(redisMock.delByPattern).toHaveBeenCalledWith(
+        CACHE_KEYS.LEADERBOARD_PATTERN,
+      );
+      expect(redisMock.publish).toHaveBeenCalledWith(
+        REALTIME_CHANNELS.USER_PROFILE,
+        expect.objectContaining({
+          userId: 'user-1',
+          user: expect.objectContaining({ image: null }),
+          source: 'users.deleteAvatar',
         }),
       );
     });

@@ -21,6 +21,10 @@ import { LocksService } from '../locks/locks.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { CACHE_KEYS } from '../common/constants/cache.constant.js';
 import {
+  REALTIME_CHANNELS,
+  type UserProfileRealtimePayload,
+} from '../realtime/realtime.constants.js';
+import {
   buildLeaderboardUserWhere,
   formatPublicHandle,
   getVisibleStreakDays,
@@ -38,6 +42,20 @@ import { FriendshipStatus } from '../../generated/prisma/client.js';
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
+
+  private static readonly PROFILE_USER_SELECT = {
+    id: true,
+    name: true,
+    username: true,
+    email: true,
+    emailVerified: true,
+    image: true,
+    role: true,
+    tier: true,
+    uiLocale: true,
+    preferredContentLanguages: true,
+    updatedAt: true,
+  } as const;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -680,19 +698,17 @@ export class UsersService {
           preferredContentLanguages: validatedContentLanguages,
         }),
       },
-      select: {
-        id: true,
-        name: true,
-        username: true,
-        email: true,
-        emailVerified: true,
-        image: true,
-        role: true,
-        tier: true,
-        uiLocale: true,
-        preferredContentLanguages: true,
-        updatedAt: true,
-      },
+      select: UsersService.PROFILE_USER_SELECT,
+    });
+
+    const shouldInvalidateLeaderboard =
+      dto.name !== undefined ||
+      dto.username !== undefined ||
+      dto.image !== undefined;
+
+    await this.syncAfterProfileMutation(userId, user, {
+      invalidateLeaderboard: shouldInvalidateLeaderboard,
+      source: 'users.updateMe',
     });
 
     return { success: true, user };
@@ -818,21 +834,18 @@ export class UsersService {
     const updatedUser = await this.prisma.user.update({
       where: { id: userId },
       data: { image: imageUrl },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        role: true,
-        tier: true,
-        updatedAt: true,
-      },
+      select: UsersService.PROFILE_USER_SELECT,
     });
 
     // Suppression automatique de l'ancien avatar sur Cloudinary ou en local
     if (oldImageUrl && oldImageUrl !== imageUrl) {
       this.cloudinaryService.deleteMediaFromUrl(oldImageUrl).catch(() => {});
     }
+
+    await this.syncAfterProfileMutation(userId, updatedUser, {
+      invalidateLeaderboard: true,
+      source: 'users.uploadAvatar',
+    });
 
     return { success: true, url: imageUrl, user: updatedUser };
   }
@@ -853,15 +866,7 @@ export class UsersService {
     const updatedUser = await this.prisma.user.update({
       where: { id: userId },
       data: { image: null },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        role: true,
-        tier: true,
-        updatedAt: true,
-      },
+      select: UsersService.PROFILE_USER_SELECT,
     });
 
     // Suppression de l'avatar personnalisé sur Cloudinary ou en local (ne pas supprimer l'avatar par défaut)
@@ -874,7 +879,47 @@ export class UsersService {
       this.cloudinaryService.deleteMediaFromUrl(oldImageUrl).catch(() => {});
     }
 
+    await this.syncAfterProfileMutation(userId, updatedUser, {
+      invalidateLeaderboard: true,
+      source: 'users.deleteAvatar',
+    });
+
     return { success: true, user: updatedUser };
+  }
+
+  /**
+   * Synchronise les caches Redis et notifie les autres sessions actives de l'utilisateur via Pub/Sub.
+   */
+  private async syncAfterProfileMutation(
+    userId: string,
+    user: UserProfileRealtimePayload['user'],
+    options: { invalidateLeaderboard: boolean; source: string },
+  ): Promise<void> {
+    if (!this.redisService) return;
+
+    const tasks: Promise<unknown>[] = [];
+
+    if (options.invalidateLeaderboard) {
+      tasks.push(
+        this.redisService
+          .delByPattern(CACHE_KEYS.LEADERBOARD_PATTERN)
+          .catch(() => {}),
+      );
+    }
+
+    const payload: UserProfileRealtimePayload = {
+      userId,
+      user,
+      source: options.source,
+      timestamp: Date.now(),
+    };
+    tasks.push(
+      this.redisService
+        .publish(REALTIME_CHANNELS.USER_PROFILE, payload)
+        .catch(() => {}),
+    );
+
+    await Promise.all(tasks);
   }
 
   /**

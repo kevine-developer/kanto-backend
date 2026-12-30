@@ -15,6 +15,8 @@ import { RedisService } from '../redis/redis.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationCatalogService } from '../notifications/notification-catalog.service.js';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service.js';
+import { ProgressionService } from '../progression/progression.service.js';
+import { PlayerChallengeService } from '../games/player-challenge/player-challenge.service.js';
 import {
   CoinsEconomyConfig,
   DEFAULT_COINS_ECONOMY_CONFIG,
@@ -67,6 +69,10 @@ export class UserQuizService {
     private readonly cloudinaryService?: CloudinaryService,
     @Optional()
     private readonly notificationCatalogService?: NotificationCatalogService,
+    @Optional()
+    private readonly progressionService?: ProgressionService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   private async getCoinsEconomyConfig(): Promise<CoinsEconomyConfig> {
@@ -1199,12 +1205,36 @@ export class UserQuizService {
       );
     }
 
+    let playerXpAwarded = 0;
+    if (currentUserId && hasValidScore && stats?.completed && this.progressionService) {
+      const boundedPlayerXp = Math.min(50, Math.max(5, stats.correctCount! * 5));
+      const playerReward = await this.progressionService.awardVerifiedXp({
+        userId: currentUserId,
+        amount: boundedPlayerXp,
+        source: `ugc_player_xp:${setId}`,
+        description: `Quiz communautaire complété : "${set.title}"`,
+        deduplicate: true,
+        leaderboardSource: 'ugc_player_xp',
+      });
+      playerXpAwarded = playerReward.xpAwarded;
+    }
+
+    if (currentUserId && hasValidScore && stats?.completed && this.playerChallengeService) {
+      const accuracy = stats.correctCount! / stats.totalQuestions!;
+      await this.playerChallengeService.recordVerifiedProgress(currentUserId, {
+        actionType: 'any_game_played',
+        eventId: `ugc_play:${setId}`,
+        metadata: { accuracy },
+      });
+    }
+
     return {
       ...updated,
       isReplay: false,
       canEarnXp: true,
       royaltyGranted,
       xpAwarded: royaltyGranted ? xpReward : 0,
+      playerXpAwarded,
       coinsAwarded: coinsReward,
     };
   }

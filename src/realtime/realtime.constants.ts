@@ -6,6 +6,7 @@ export const REALTIME_CHANNELS = {
   COMMENTS: 'kanto:events:comments',
   LEADERBOARD: 'kanto:events:leaderboard',
   DUEL: 'kanto:events:duel',
+  USER_PROFILE: 'kanto:events:user_profile',
 } as const;
 
 /**
@@ -18,6 +19,7 @@ export const SOCKET_EVENTS = {
   COMMENT_UPDATED: 'comment:updated',
   COMMENT_DELETED: 'comment:deleted',
   LEADERBOARD_UPDATED: 'leaderboard:updated',
+  USER_PROFILE_UPDATED: 'user:profile_updated',
 
   // Événements reçus du client
   AUTHENTICATE: 'authenticate',
@@ -144,4 +146,23 @@ export interface DuelRealtimeBroadcastPayload {
   code: string;
   data: Record<string, unknown>;
   closeRoom?: boolean;
+}
+
+export interface UserProfileRealtimePayload {
+  userId: string;
+  user: {
+    id: string;
+    name?: string;
+    username?: string | null;
+    email?: string;
+    emailVerified?: boolean;
+    image?: string | null;
+    role?: string;
+    tier?: string;
+    uiLocale?: string | null;
+    preferredContentLanguages?: string[];
+    updatedAt?: string | Date;
+  };
+  source?: string;
+  timestamp: number;
 }

@@ -28,7 +28,7 @@ else
 fi
 
 # ─── Initialisation du compte administrateur par défaut ────────────────────────
-if [ "${AUTO_CREATE_ADMIN:-true}" = "true" ]; then
+if [ "${AUTO_CREATE_ADMIN:-false}" = "true" ]; then
   echo "🔐 [Admin] Vérification et initialisation du compte administrateur..."
   if [ -f "dist/src/scripts/create-admin.js" ]; then
     node dist/src/scripts/create-admin.js || echo "⚠️  [Admin] Étape création admin ignorée ou non bloquante."

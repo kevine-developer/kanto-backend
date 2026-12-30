@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
@@ -11,6 +16,7 @@ import {
 } from '../common/utils/pagination.util.js';
 import { CACHE_KEYS } from '../common/constants/cache.constant.js';
 import { ReportContentDto } from '../common/dto/report-content.dto.js';
+import { PlayerChallengeService } from '../games/player-challenge/player-challenge.service.js';
 
 @Injectable()
 export class CitationsService {
@@ -19,6 +25,8 @@ export class CitationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   private async invalidateCache(id?: string) {
@@ -521,7 +529,7 @@ export class CitationsService {
     return { success: true };
   }
 
-  async incrementView(id: string) {
+  async incrementView(id: string, userId?: string) {
     const existing = await this.prisma.citation.findUnique({
       where: { id },
       select: { id: true, viewCount: true },
@@ -554,6 +562,13 @@ export class CitationsService {
     this.logger.log(
       `👁️ [Citations] Vue incrémentée sur ID ${id} (total: ${finalViews})`,
     );
+
+    if (userId && this.playerChallengeService) {
+      await this.playerChallengeService.recordVerifiedProgress(userId, {
+        actionType: 'proverb_read',
+        eventId: `citation_view:${id}`,
+      });
+    }
 
     return {
       ...citation,

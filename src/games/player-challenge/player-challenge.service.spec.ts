@@ -205,7 +205,7 @@ describe('PlayerChallengeService', () => {
       }),
     );
 
-        // 3. Accuracy valide et nouvel eventId -> passage à COMPLETED
+    // 3. Accuracy valide et nouvel eventId -> passage à COMPLETED
     (prismaMock.userPlayerChallenge.updateMany as jest.Mock).mockResolvedValue({
       count: 1,
     });
@@ -288,5 +288,32 @@ describe('PlayerChallengeService', () => {
     await expect(service.claimReward('user_1', 'assign_1')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('recordVerifiedProgress délègue au suivi interne et ne propage pas les erreurs', async () => {
+    const spy = jest
+      .spyOn(service, 'reportProgress')
+      .mockResolvedValueOnce({} as any);
+
+    await service.recordVerifiedProgress('user_1', {
+      actionType: 'any_game_played',
+      eventId: 'evt_internal_1',
+    });
+
+    expect(spy).toHaveBeenCalledWith(
+      'user_1',
+      expect.objectContaining({
+        actionType: 'any_game_played',
+        eventId: 'evt_internal_1',
+      }),
+    );
+
+    spy.mockRejectedValueOnce(new Error('DB transient error'));
+    await expect(
+      service.recordVerifiedProgress('user_1', {
+        actionType: 'any_game_played',
+        eventId: 'evt_internal_2',
+      }),
+    ).resolves.toBeNull();
   });
 });

@@ -21,6 +21,7 @@ import { auth } from '../auth/auth.js';
 import { DuelService } from '../games/duel/duel.service.js';
 import { DuelGameTypeEnum } from '../games/duel/dto/duel.dto.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { isOriginAllowedForCors } from '../common/security/cors-origins.util.js';
 import {
   REALTIME_CHANNELS,
   SOCKET_EVENTS,
@@ -29,6 +30,7 @@ import {
   CommentRealtimePayload,
   LeaderboardRealtimePayload,
   DuelRealtimeBroadcastPayload,
+  UserProfileRealtimePayload,
 } from './realtime.constants.js';
 
 // Rétro-compatibilité pour les imports existants
@@ -90,43 +92,15 @@ const MAX_ROOMS_PER_SOCKET = 50;
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      // Autoriser les requêtes sans origine (apps mobiles natives, curl, Expo Go)
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-
       const isProduction = process.env.NODE_ENV === 'production';
-      const rawOrigins = process.env.CORS_ORIGINS;
-
-      if (!rawOrigins) {
-        if (!isProduction) {
-          callback(null, true);
-          return;
-        }
-        // En production sans variable CORS_ORIGINS explicite, autoriser les domaines de production
-        const defaultProd = [
-          'https://admin.kanto.mg',
-          'https://app.kanto.mg',
-          'https://kanto.mg',
-          'https://api-kanto.gastsar.fr',
-          'https://auth-kanto.gastsar.fr',
-        ];
-        const isDefaultAllowed =
-          defaultProd.includes(origin) ||
-          origin.endsWith('.gastsar.fr') ||
-          origin.endsWith('.kanto.mg') ||
-          origin === 'https://kanto-admin.vercel.app';
-        callback(null, isDefaultAllowed);
-        return;
+      const allowed = isOriginAllowedForCors(origin, { isProduction });
+      if (!allowed && origin) {
+        Logger.warn(
+          `[Realtime CORS] Origine WebSocket bloquée : ${origin}`,
+          'RealtimeGateway',
+        );
       }
-
-      const allowedList = rawOrigins.split(',').map((o) => o.trim());
-      const isAllowed =
-        allowedList.includes(origin) ||
-        origin.endsWith('.gastsar.fr') ||
-        (!isProduction && origin.startsWith('http://localhost'));
-      callback(null, isAllowed);
+      callback(null, allowed);
     },
     credentials: true,
   },
@@ -149,6 +123,7 @@ export class RealtimeGateway
   private unsubscribeComments: (() => void) | null = null;
   private unsubscribeLeaderboard: (() => void) | null = null;
   private unsubscribeDuel: (() => void) | null = null;
+  private unsubscribeUserProfile: (() => void) | null = null;
   private readonly disconnectTimers = new Map<string, NodeJS.Timeout>();
   private readonly declineCountdownTimers = new Map<string, NodeJS.Timeout>();
   private readonly reactionRateLimits = new Map<string, number>();
@@ -195,6 +170,13 @@ export class RealtimeGateway
         },
       );
 
+      this.unsubscribeUserProfile = await this.redisService.subscribe(
+        REALTIME_CHANNELS.USER_PROFILE,
+        (payload: UserProfileRealtimePayload) => {
+          this.handleRedisUserProfile(payload);
+        },
+      );
+
       this.logger.log(
         '📡 [RealtimeGateway] Écoute active sur les canaux Redis Pub/Sub.',
       );
@@ -211,6 +193,7 @@ export class RealtimeGateway
     this.unsubscribeComments?.();
     this.unsubscribeLeaderboard?.();
     this.unsubscribeDuel?.();
+    this.unsubscribeUserProfile?.();
     this.disconnectTimers.forEach((timer) => clearTimeout(timer));
     this.disconnectTimers.clear();
     this.declineCountdownTimers.forEach((timer) => clearTimeout(timer));
@@ -1584,6 +1567,17 @@ export class RealtimeGateway
     this.logger.log(
       `🏆 [Realtime] Score classement mis à jour pour ${payload.userId} (+${payload.xpDelta || 0} XP, total: ${payload.totalXp})`,
     );
+  }
+
+  private handleRedisUserProfile(payload: UserProfileRealtimePayload) {
+    if (!this.server || !payload?.userId || !payload?.user) return;
+
+    const targetUserId = this.sanitizeId(payload.userId);
+    if (!targetUserId) return;
+
+    this.server
+      .to(RealtimeRooms.user(targetUserId))
+      .emit(SOCKET_EVENTS.USER_PROFILE_UPDATED, payload);
   }
 
   // ───────────────────────────────────────────────────────────────────────────

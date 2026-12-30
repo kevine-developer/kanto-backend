@@ -13,7 +13,13 @@ import { CitationsService } from './citations.service.js';
 import { FindCitationsQueryDto } from './dto/find-citations.dto.js';
 import { CreateCitationDto } from './dto/create-citation.dto.js';
 import { UpdateCitationDto } from './dto/update-citation.dto.js';
-import { AuthGuard, Roles, Session, type UserSession } from '../auth/index.js';
+import {
+  AuthGuard,
+  OptionalAuth,
+  Roles,
+  Session,
+  type UserSession,
+} from '../auth/index.js';
 import { ReportContentDto } from '../common/dto/report-content.dto.js';
 
 @Controller('citations')
@@ -76,8 +82,10 @@ export class CitationsController {
   }
 
   @Post(':id/view')
-  incrementView(@Param('id') id: string) {
-    return this.citationsService.incrementView(id);
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
+  incrementView(@Param('id') id: string, @Session() session?: UserSession) {
+    return this.citationsService.incrementView(id, session?.user?.id);
   }
 
   @Post(':id/report')

@@ -1,8 +1,14 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { CACHE_KEYS } from '../common/constants/cache.constant.js';
 import { ReportItemDto } from './dto/report-item.dto.js';
+import { PlayerChallengeService } from '../games/player-challenge/player-challenge.service.js';
 
 @Injectable()
 export class ItemsInteractionService {
@@ -11,6 +17,8 @@ export class ItemsInteractionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Optional()
+    private readonly playerChallengeService?: PlayerChallengeService,
   ) {}
 
   /**
@@ -204,7 +212,7 @@ export class ItemsInteractionService {
   /**
    * Incrémente le compteur de vues d'un item (avec synchronisation atomique Redis).
    */
-  async incrementView(id: string) {
+  async incrementView(id: string, userId?: string) {
     const existing = await this.prisma.malagasyItem.findUnique({
       where: { id },
       select: { id: true, slug: true, viewCount: true },
@@ -238,6 +246,13 @@ export class ItemsInteractionService {
     this.logger.log(
       `👁️ [Items] Vue incrémentée sur ID ${id} (total: ${finalViews})`,
     );
+
+    if (userId && this.playerChallengeService) {
+      await this.playerChallengeService.recordVerifiedProgress(userId, {
+        actionType: 'proverb_read',
+        eventId: `item_view:${id}`,
+      });
+    }
 
     return {
       id: item.id,

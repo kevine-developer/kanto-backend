@@ -1,5 +1,6 @@
 import { Injectable, ExecutionContext } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { ensureRequestSession } from '../security/request-session.util.js';
 
 /**
  * Garde de limitation de débit adaptative pour Kanto MG.
@@ -12,6 +13,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     req: Record<string, any>,
     _context?: ExecutionContext,
   ): Promise<string> {
+    await ensureRequestSession(req);
     const userId = req.session?.user?.id || req.user?.id || req.session?.userId;
     if (userId) {
       return `usr_${userId}`;

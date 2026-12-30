@@ -9,7 +9,6 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { Session, type UserSession } from '../auth/index.js';
 import { CivicQuizService } from './civic-quiz.service.js';
 import {
   FindCivicQuizQueryDto,
@@ -22,7 +21,13 @@ import {
   AnswerCivicQuestionDto,
   FinishCivicSessionDto,
 } from './dto/civic-session.dto.js';
-import { AuthGuard, Roles } from '../auth/index.js';
+import {
+  AuthGuard,
+  OptionalAuth,
+  Roles,
+  Session,
+  type UserSession,
+} from '../auth/index.js';
 
 @Controller('civic-quiz')
 export class CivicQuizController {
@@ -68,6 +73,8 @@ export class CivicQuizController {
   }
 
   @Post('session/start')
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
   startSession(
     @Body() dto: StartCivicSessionDto,
     @Session() session?: UserSession,
@@ -93,6 +100,8 @@ export class CivicQuizController {
   }
 
   @Post('session/finish')
+  @UseGuards(AuthGuard)
+  @OptionalAuth()
   finishSession(@Body() dto: FinishCivicSessionDto) {
     return this.civicQuizService.finishSession(
       dto.sessionId,

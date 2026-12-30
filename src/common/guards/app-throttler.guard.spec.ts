@@ -1,4 +1,5 @@
 import { AppThrottlerGuard } from './app-throttler.guard.js';
+import { ensureRequestSession } from '../security/request-session.util.js';
 
 describe('AppThrottlerGuard', () => {
   let guard: AppThrottlerGuard;
@@ -54,5 +55,21 @@ describe('AppThrottlerGuard', () => {
     };
     const tracker = await (guard as any).testTracker(req);
     expect(tracker).toBe('ip_41.242.100.5');
+  });
+
+  it('doit suivre par usr_ID dès que la session est hydratée depuis Authorization avant AuthGuard', async () => {
+    const req: any = {
+      headers: { authorization: 'Bearer tok_mobile' },
+      ip: '41.242.100.5',
+    };
+    await ensureRequestSession(req, () =>
+      Promise.resolve({
+        session: { id: 'sess_9', userId: 'user_hydrated' },
+        user: { id: 'user_hydrated', role: 'USER' },
+      }),
+    );
+
+    const tracker = await (guard as any).testTracker(req);
+    expect(tracker).toBe('usr_user_hydrated');
   });
 });
